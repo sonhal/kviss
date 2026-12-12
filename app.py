@@ -1325,6 +1325,15 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         request can't point outside the folder or at another kind of file."""
         return next((f for f in files if f["name"] == name), None)
 
+    @app.get("/lag/lyd")
+    def list_audio():
+        """The audio files in the media folder, for the builder's file picker:
+        [{"name", "size", "modified", "quizzes": [titles of the stored quizzes that use it]}], by name."""
+        files, _ = media_files()
+        return jsonify(sorted(({"name": f["name"], "size": f["size"], "modified": f["modified"],
+                                "quizzes": [q["title"] for q in f["quizzes"]]} for f in files),
+                              key=lambda f: f["name"].casefold()))
+
     @app.get("/lydfiler")
     def media_list():
         return media_page()

@@ -13,28 +13,61 @@ already exists replaces it.** That is how you fix a typo. To keep both, give the
 
 Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category of five questions (100–500);
 the list under it opens a stored quiz for editing. The form covers everything in [the quiz format](#the-quiz-format):
-title, players, categories and questions (add, delete and move them with ↑ ↓ ✕), music under **♪ Musikk** per
-question (a YouTube link, or an audio file you upload right there), and the final question. A pasted YouTube link is turned into the video ID, and `start`/`end` can be typed
-as seconds (`75`) or minutes (`1:15`).
+title, players (under **Innstillinger**), categories and questions, music under **♪ Musikk** per question (a YouTube
+link, or an audio file on the server), and the final question (shown when **Med finale** is ticked). A pasted
+YouTube link is turned into the video ID, and `start`/`end` can be typed as seconds (`75`) or minutes (`1:15`).
+
+- **One category at a time.** The list of categories (a menu on a phone) shows each one's name, how many of its
+  questions are filled in (`4/5`) and ♪ when it has music; pick one to edit it. Its questions are rows with the
+  points, the start of the question and what is missing ("mangler svar"). Tap a row to open the question; one is
+  open at a time. The page remembers the category (`#utkast/<id>/k/2`), so a reload comes back to it.
+- **Move, copy and delete.** ↑ ↓ move a category or a question (on a phone, open the question first). **⧉ Kopi**
+  copies a category, **⧉ Lag en kopi** copies a question to just under it. Delete is at the far end, away from the
+  rest. The limits (12 categories, 20 questions in each) turn the buttons off. **Angre** in the bar at the bottom
+  (or Ctrl/⌘+Z outside a text field) undoes these, up to 20 steps back, while the draft is open.
+- **⇲ Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
+  quizzes by title (drafts in other browsers aren't there), pick one, and either **Legg til hele kategorien** or
+  tick questions, choose where they go (a category of the draft, or a new one) and **Legg til**. A ticked question
+  keeps its points unless you change them first, and copies its music: the YouTube video or the audio file's name,
+  with Start and Slutt (the file itself is not copied). A question the draft already has is pointed out, but can
+  still be copied. The limits are checked first, so nothing is cut off, and **Angre** takes the copy back out. The
+  copies are independent: editing them doesn't change the quiz they came from, and the other way around.
+- **The bar at the bottom** stays in view: "18 av 25 spørsmål utfylt", whether the draft is stored, and **Lagre
+  kvissen**. A question counts as filled in when it has points, a question and an answer, and its video or audio
+  file if it has music. That is not the full check: the server also checks e.g. that the audio file exists.
 
 - **Drafts are kept in the browser**, in `localStorage`, saved a moment after every keystroke. Closing the tab or
   reloading the phone keeps them, and the page lists them under **Utkast**. They are only in that browser: another
   device or a private window doesn't see them, and clearing site data deletes them. If the browser blocks storage
   (some private modes), the page says so, and the quiz is lost if the page is closed before it is saved.
-- **Lagre kvissen** sends the quiz to the server (`POST /lag`), which checks it exactly like an upload. Problems
-  are listed, and the field each one is about is outlined; tap a problem to jump to it. A saved quiz links straight
-  to starting a game, and its draft is deleted, since the server has it now.
+- **Lagre kvissen** first checks what is missing, in Norwegian ("«Geografi», 300: Skriv svaret."), without sending
+  anything. Then the server (`POST /lag`) checks the quiz exactly like an upload; its messages are in English. The
+  problems are listed, the field each one is about is outlined (and the category, in the list), and a tap on a
+  problem opens its category and question and puts the cursor in the field. A saved quiz links straight
+  to starting a game, and its draft is deleted, since the server has it now. The form stays editable while it is
+  being saved: anything typed meanwhile is kept as a draft of the quiz that was just saved, and saving again
+  replaces that quiz.
 - **Editing a stored quiz** (`/lag/<slug>`) makes a draft from it that keeps its slug, so saving replaces it. Coming
   back later continues that draft, with a button to throw it away and start again from the stored version.
+- **⧉ Kopi** next to a stored quiz makes a new draft from it instead, titled "… (kopi)" and with no slug, so saving
+  it adds a new quiz and leaves the original as it is. **Søk** above the list filters the stored quizzes by title
+  and category names.
+- **⊞ Se brettet** shows the draft as the TV board will look (16:9), with a note about empty squares, many
+  categories or long words in category names. Squares with something missing have a red edge; tap one to go to that
+  question.
 - **A new quiz never replaces another one by accident.** If its title gives a slug that is already taken, the page
   asks before replacing that quiz.
 - **▶ Test** under **♪ Musikk** plays the clip as the question screen will: from Start, stopping by itself at Slutt
   (or at the end of the song), with the time shown while it plays. **■ Stopp** stops it, and only one clip plays at a
   time. A YouTube clip plays in the same invisible player as in the game, so a video whose owner blocks playing it
   outside YouTube says so here, before game night.
-- **⤒ Last opp lydfil** (under **♪ Musikk → En lydfil**) uploads a song from the phone or computer to the server's
-  media folder and fills in its file name. See [Upload an audio file](#upload-an-audio-file-in-the-builder).
-- **Last ned som fil** downloads the draft as quiz JSON, for a backup or for **Last opp kviss** on another server.
+- **Lydfil** (under **♪ Musikk → En lydfil**) lists the audio files already on the server. Type part of a name to
+  filter it (case and accents don't matter, and `ø` matches `o`), then pick one with ↓ ↑ and Enter or a tap. Each
+  file shows its size and the stored quizzes that already use it. A name can still be typed by hand, and the server
+  checks that the file exists when the quiz is saved.
+- **⤒ Last opp lydfil** uploads a song from the phone or computer to the server's media folder and fills in its file
+  name. See [Upload an audio file](#upload-an-audio-file-in-the-builder).
+- **⋯ Mer → Last ned som fil** downloads the draft as quiz JSON, for a backup or for **Last opp kviss** on another server.
 - The builder needs JavaScript; without it, the page points to **Last opp kviss**.
 
 ## Uploading from the browser
@@ -135,7 +168,8 @@ Tap **▶ Test** to hear it, and set **Start** and **Slutt**.
 
 The same upload works from a script: `curl -u ":$PW" -F "file=@take-on-me.mp3" "$URL/lag/lyd"` answers
 `{"file": "take-on-me.mp3", "format": "MP3", "reused": false}` (`201`; `200` with `reused: true` for a file
-that was already there), or `400`/`413` with an `error`.
+that was already there), or `400`/`413` with an `error`. `curl -u ":$PW" "$URL/lag/lyd"` lists the files, as the
+builder's **Lydfil** list does: `[{"name", "size", "modified", "quizzes": [titles]}]`, sorted by name.
 
 ### Add a YouTube song
 

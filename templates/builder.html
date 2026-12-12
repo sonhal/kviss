@@ -21,7 +21,9 @@
   {% if source %}<script type="application/json" id="builder-source">{{ source|tojson }}</script>{% endif %}
 
   <div id="builder" data-save-url="{{ url_for('save_built_quiz') }}" data-home-url="{{ url_for('build_quiz') }}"
-       data-audio-url="{{ url_for('build_quiz') }}/lyd/" data-upload-url="{{ url_for('upload_audio') }}"
+       data-audio-url="{{ url_for('build_quiz') }}/lyd/" data-audio-list-url="{{ url_for('list_audio') }}"
+       data-quizzes-url="{{ url_for('api_quizzes') }}"
+       data-upload-url="{{ url_for('upload_audio') }}"
        data-audio-max-mb="{{ audio_max_mb }}" hidden>
     <p class="form-error" id="builder-no-storage" role="alert" hidden>Nettleseren lar ikke kviss lagre utkast
       (privat surfing?). Du kan bygge kvissen, men den blir borte hvis du lukker siden før du lagrer.</p>
@@ -39,17 +41,24 @@
       <section>
         <h2>Rediger en lagret kviss</h2>
         {% if quizzes %}
-        <ul class="quiz-list">
+        <p class="muted">Å redigere en kviss erstatter den når du lagrer. <strong>⧉ Kopi</strong> lager i stedet en ny
+          kviss du kan endre, og originalen blir som den er.</p>
+        <label class="builder-field builder-library-search"><span>Søk</span>
+          <input type="search" autocomplete="off" placeholder="Tittel eller kategori"></label>
+        <ul class="quiz-list builder-library">
           {% for q in quizzes %}
-          <li>
+          <li class="builder-draft" data-search="{{ q.title }} {{ q.categories|map(attribute='name')|join(' ') }}">
             <a class="quiz-pick" href="{{ url_for('edit_quiz', slug=q.slug) }}">
               <strong>{{ q.title }}</strong>
               <span class="muted">{{ q.categories|length }} {{ "kategori" if q.categories|length == 1 else "kategorier" }} · {{ q.questions }} spørsmål
                 {%- if q.final %} · finale{% endif %}</span>
             </a>
+            <button type="button" class="tool" data-action="quiz-copy" data-slug="{{ q.slug }}"
+                    aria-label="Lag en kopi av «{{ q.title }}»">⧉ Kopi</button>
           </li>
           {% endfor %}
         </ul>
+        <p class="muted builder-library-none" hidden>Ingen treff.</p>
         {% else %}
         <p class="muted">Ingen kviss er lagret ennå.</p>
         {% endif %}
@@ -60,44 +69,115 @@
 
     {# --- the editor for one draft; builder.js fills in the categories --- #}
     <form id="builder-editor" class="players-form builder-form" novalidate hidden>
-      <p class="builder-bar">
+      <div class="builder-bar">
         <button type="button" class="tool builder-back">← Alle utkast</button>
-        <span class="muted builder-status" aria-live="polite"></span>
-      </p>
+        <details class="builder-more">
+          <summary class="tool" aria-label="Flere valg">⋯ Mer</summary>
+          <div class="builder-more-menu">
+            <button type="button" class="tool builder-download">Last ned som fil</button>
+            <button type="button" class="tool bad builder-delete">Slett utkastet</button>
+          </div>
+        </details>
+      </div>
       <p class="muted builder-replaces" hidden></p>
 
       <label for="b-title"><h2>Tittel</h2></label>
       <input id="b-title" type="text" maxlength="100" data-path="title" autocomplete="off" placeholder="Fredagskviss">
 
-      <label for="b-players"><h2>Deltakere <span class="muted">(valgfritt)</span></h2></label>
-      <p class="muted">Ett lag eller én person per linje. Foreslås når du starter et spill, og kan endres da.</p>
-      <textarea id="b-players" rows="3" data-path="players"></textarea>
+      <details class="builder-settings">
+        <summary>Innstillinger <span class="muted builder-settings-what"></span></summary>
+        <label for="b-players"><h3>Deltakere <span class="muted">(valgfritt)</span></h3></label>
+        <p class="muted">Ett lag eller én person per linje. Foreslås når du starter et spill, og kan endres da.</p>
+        <textarea id="b-players" rows="3" data-path="players"></textarea>
+      </details>
 
-      <h2>Kategorier</h2>
+      <h2 id="b-categories-heading">Kategorier</h2>
       <p class="muted">Rundt 6 kategorier × 5 spørsmål passer best på en TV (maks 12 × 20). Skriv spørsmålet som et
         hint, og hold svaret kort.</p>
-      <div class="builder-categories"></div>
-      <p><button type="button" class="tool builder-add-category">＋ Kategori</button></p>
+      <div class="builder-layout">
+        <nav class="builder-nav" aria-labelledby="b-categories-heading">
+          <label class="builder-cat-select-label">
+            <span class="muted">Kategori</span>
+            <select class="builder-cat-select"></select>
+          </label>
+          <ol class="builder-cat-list"></ol>
+          <p class="builder-nav-tools">
+            <button type="button" class="tool" data-action="cat-add">＋ Ny kategori</button>
+            <button type="button" class="tool" data-action="import">⇲ Hent fra annen kviss</button>
+            <button type="button" class="tool" data-action="preview">⊞ Se brettet</button>
+          </p>
+        </nav>
+        <div class="builder-categories"></div>
+      </div>
 
       <h2>Finale</h2>
-      <p class="muted">Et ekstra vanskelig spørsmål etter brettet, der lagene satser poeng (Final Jeopardy).</p>
-      <label class="builder-check"><input type="checkbox" data-path="finalOn"> Med finale</label>
+      <label class="builder-check"><input type="checkbox" data-path="finalOn"> Med finale
+        <span class="muted">– et ekstra vanskelig spørsmål etter brettet, der lagene satser poeng</span></label>
       <fieldset class="builder-final" data-loc="final">
         <label>Kategori <input type="text" maxlength="100" data-path="final.category" autocomplete="off"></label>
         <label>Spørsmål <textarea rows="2" maxlength="1000" data-path="final.question"></textarea></label>
         <label>Svar <input type="text" maxlength="1000" data-path="final.answer" autocomplete="off"></label>
       </fieldset>
 
-      <div class="builder-problems upload-failed" role="alert" hidden>
-        <strong>Kvissen ble ikke lagret:</strong>
+      <div class="builder-problems upload-failed" role="alert" tabindex="-1" hidden>
+        <strong>Kvissen ble ikke lagret. Rett dette først:</strong>
         <ul></ul>
       </div>
-      <p class="builder-actions">
+
+      <div class="builder-savebar">
+        <p class="builder-savebar-info">
+          <strong class="builder-progress"></strong>
+          <span class="muted builder-status" aria-live="polite"></span>
+          <span class="builder-announce" aria-live="polite"></span>
+        </p>
+        <button type="button" class="tool bad builder-problems-link" hidden></button>
         <button type="submit" class="start">Lagre kvissen</button>
-        <button type="button" class="tool builder-download">Last ned som fil</button>
-        <button type="button" class="tool bad builder-delete">Slett utkastet</button>
-      </p>
+      </div>
     </form>
+
+    {# --- copying categories and questions from a stored quiz --- #}
+    <dialog id="builder-import" class="builder-dialog" aria-labelledby="b-import-title">
+      <div class="builder-dialog-head">
+        <h2 id="b-import-title">Hent fra annen kviss</h2>
+        <button type="button" class="tool" data-import="close" aria-label="Lukk">✕</button>
+      </div>
+      <div class="builder-dialog-body">
+        <div class="builder-import-pick">
+          <label class="builder-field"><span>Søk etter en lagret kviss</span>
+            <input type="search" class="builder-import-search" autocomplete="off" placeholder="Tittel"></label>
+          <p class="muted">Bare kviss som er lagret på serveren. Utkast i nettleseren er ikke med.</p>
+          <p class="muted builder-import-note" aria-live="polite"></p>
+          <ul class="quiz-list builder-import-quizzes"></ul>
+        </div>
+        <div class="builder-import-browse" hidden>
+          <p><button type="button" class="tool" data-import="back">← Velg en annen kviss</button></p>
+          <h3 class="builder-import-title"></h3>
+          <label class="builder-field"><span>Søk i spørsmål og svar</span>
+            <input type="search" class="builder-import-filter" autocomplete="off"></label>
+          <p class="muted builder-import-count" aria-live="polite"></p>
+          <div class="builder-import-cats"></div>
+        </div>
+      </div>
+      <div class="builder-dialog-foot builder-import-foot" hidden>
+        <label class="builder-field"><span>Legg de valgte spørsmålene i</span>
+          <select class="builder-import-target"></select></label>
+        <button type="button" class="start" data-import="add-selected" disabled>Legg til spørsmål</button>
+        <p class="builder-import-limit" aria-live="polite"></p>
+      </div>
+    </dialog>
+
+    {# --- the board as the TV will show it --- #}
+    <dialog id="builder-board" class="builder-dialog builder-board-dialog" aria-labelledby="b-board-title">
+      <div class="builder-dialog-head">
+        <h2 id="b-board-title">Slik blir brettet</h2>
+        <button type="button" class="tool" data-board="close" aria-label="Lukk">✕</button>
+      </div>
+      <div class="builder-dialog-body">
+        <p class="muted">Som på en TV (16:9). Trykk på en rute for å gå til spørsmålet.</p>
+        <div class="builder-board-frame"></div>
+        <ul class="builder-board-notes"></ul>
+      </div>
+    </dialog>
 
     {# --- after saving --- #}
     <section id="builder-saved" hidden>
