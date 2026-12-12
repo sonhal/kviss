@@ -1012,6 +1012,133 @@ class KvissTest(unittest.TestCase):
         self.judge(1, 0, "wrong", 2)
         self.judge(1, 0, "nobody")
 
+    def device_finalists(self):
+        self.upload({**QUIZ, "final": self.FINAL})
+        self.lobby(final="yes", final_seconds="30")
+        a, b, c = self.join("Ada"), self.join("Bo"), self.join("Cam")
+        self.client.post(self.begin)
+        self.submit = self.invite + "/finale"
+        self.reveal = f"/finale/{self.game.room['code']}/vis/"
+        self.manual = f"/finale/{self.game.room['code']}/lever/"
+        self.assertEqual(a.post(self.submit, data={"phase": "category", "value": "0"}).status_code, 400)
+        for device, tile in ((a, "0/1"), (b, "0/0"), (None, "1/0")):
+            url = "/q/" + tile
+            self.client.get(url)
+            turn = self.client.get(self.live).json["turn"]
+            if device:
+                device.post(self.invite + "/buzz", data={"turn": turn})
+            self.client.post(url + "/judge", data={"result": "correct" if device else "nobody",
+                                                   "player": self.game.buzzer, "turn": turn})
+        self.assertEqual(self.game.state["scores"], [200, 100, 0])
+        return a, b, c
+
+    def test_private_final_entries_and_ordered_reveal(self):
+        a, b, c = self.device_finalists()
+        status = self.invite + "/status"
+        self.assertFalse(c.get(status).json["final"]["eligible"])
+        self.assertNotIn("selvstendig", a.get(status).text)
+        self.assertEqual(self.client.post(self.submit).status_code, 403)
+        for client, value in [(c, "0"), (a, "-1"), (a, "1.5"), (a, "201")]:
+            self.assertEqual(client.post(self.submit, data={"phase": "category", "value": value}).status_code, 400)
+        self.assertEqual(a.post(self.submit, data={"phase": "category", "value": "173", "player": "1"}).status_code, 302)
+        self.assertEqual(self.game.final_wager(0), 173)
+        self.assertEqual(self.client.get(self.live).json["sent"], [0])
+        self.client.post("/finale/sporsmal")
+        self.assertEqual(self.game.final_phase(), "category")
+        self.assertEqual(a.post(self.submit, data={"phase": "category", "value": "0"}).status_code, 400)
+        self.assertEqual(b.post(self.submit, data={"phase": "category", "value": "100"}).status_code, 302)
+        self.client.post("/finale/sporsmal")
+        self.client.post("/finale/innsats")  # paper route cannot bypass the timer
+        self.assertEqual(self.game.final_phase(), "question")
+        self.assertIn("selvstendig", b.get(status).text)
+        self.assertNotIn("1905", b.get(status).text)
+        self.assertEqual(b.post(self.submit, data={"phase": "question", "value": "   "}).status_code, 400)
+        a.post(self.submit, data={"phase": "question", "value": "Ada's guess"})
+        self.client.post(self.reveal + "1")
+        self.assertEqual(self.game.final_phase(), "question")
+        self.assertNotIn("Ada", b.get(status).text)
+        b.post(self.submit, data={"phase": "question", "value": "<Bo>"})
+        self.assertTrue(self.client.get(self.live).json["ready"])
+        self.client = self.make_client()
+        self.client.post(self.reveal + "0")  # can't jump ahead of Bo
+        self.assertEqual(self.game.final_phase(), "question")
+        pages = ("/brett", "/vert", f"/resultat/{self.game.id}")
+        for page in pages:
+            html = self.client.get(page).text
+            self.assertNotIn("&lt;Bo&gt;", html)
+            self.assertNotIn("satset 173", html)
+            self.assertNotIn("Ada&#39;s guess", html)
+        self.client.post(self.reveal + "1")
+        for page in pages:
+            html = self.client.get(page).text
+            self.assertIn("&lt;Bo&gt;", html)
+            self.assertNotIn("Ada&#39;s guess", html)
+        self.client.post("/finale/svar", data={"player": "0", "result": "wrong"})
+        self.assertEqual(self.game.state["scores"], [200, 100, 0])
+        self.client.post("/finale/svar", data={"player": "1", "result": "correct"})
+        self.assertNotIn("Ada&#39;s guess", self.client.get("/brett").text)
+        self.client.post(self.reveal + "0")
+        for page in pages:
+            html = self.client.get(page).text
+            self.assertIn("Ada&#39;s guess", html)
+            self.assertNotRegex(html, r"(?<!\d)173(?!\d)")
+        self.client.post("/finale/svar", data={"player": "0", "result": "wrong"})
+        for page in ("/brett", "/vert"):
+            html = self.client.get(page).text
+            self.assertIn("✗ −173", html)
+            self.assertIn("27 poeng", html)
+        self.assertIn("satset <strong>173</strong>", self.client.get(f"/resultat/{self.game.id}").text)
+        self.client.post("/finale/ferdig")
+        self.assertTrue(self.game.is_over())
+        self.assertEqual(self.game.state["scores"], [27, 200, 0])
+        self.client.post("/undo")
+        self.client.post("/undo")
+        self.assertEqual(self.game.state["scores"], [200, 200, 0])
+        self.assertIn("Ada&#39;s guess", self.client.get("/brett").text)
+        self.assertNotIn("−173", self.client.get("/brett").text)
+
+    def test_private_host_view_can_supply_missing_final_entries(self):
+        a, _, _ = self.device_finalists()
+        self.client.get("/brett")  # TV follows the redirect from the last question to the final
+        url = self.manual + "1?view=host"
+        self.assertIn(url, self.client.get("/vert/panel").text)
+        error = self.client.post(url, data={"phase": "category", "value": "101"})
+        self.assertEqual(error.status_code, 400)
+        self.assertIn("Vertsvisning", error.text)
+        self.assertIn("fra 0 til 100", error.text)
+        a.post(self.submit, data={"phase": "category", "value": "0"})
+        self.assertNotIn(self.manual + "0", self.client.get("/vert").text)
+        wager = self.client.post(url, data={"phase": "category", "value": "76"})
+        self.assertEqual(wager.location, "/vert")
+        self.assertTrue(self.client.get(self.live).json["ready"])
+        self.assertNotIn(url, self.client.get("/vert").text)
+        self.client.post("/finale/sporsmal")
+        self.assertIn(url, self.client.get("/vert/panel").text)
+        answer = self.client.post(url, data={"phase": "question", "value": "Private guess"})
+        self.assertEqual(answer.location, "/vert")
+        self.assertIn(1, self.client.get(self.live).json["sent"])
+        for path in ("/vert", "/brett", self.live):
+            self.assertNotIn("Private guess", self.client.get(path).text)
+
+    def test_final_deadline_and_host_fallback(self):
+        a, b, _ = self.device_finalists()
+        a.post(self.submit, data={"phase": "category", "value": "0"})
+        self.client.post(self.manual + "0", data={"phase": "category", "value": "100"})
+        self.assertEqual(self.game.final_wager(0), 0)
+        self.client.post(self.manual + "1", data={"phase": "category", "value": "90"})
+        self.client.post("/finale/sporsmal")
+        self.game.state["final"]["question_at"] = "2000-01-01T00:00:00+00:00"
+        self.assertEqual(b.get(self.invite + "/status").json["final"]["left"], 0)
+        entry = {"phase": "question", "value": "1905"}
+        self.assertEqual(b.post(self.submit, data=entry).status_code, 400)
+        self.assertEqual(self.client.post(self.manual + "0", data=entry).status_code, 302)
+        self.client.post(self.reveal + "1")
+        self.assertIn("Ikke levert", self.client.get("/brett").text)
+        self.client.post("/finale/svar", data={"player": "1", "result": "correct"})
+        self.assertIsNone(self.game.final_result(1))
+        self.client.post("/finale/svar", data={"player": "1", "result": "wrong"})
+        self.assertEqual(self.game.state["scores"][1], 10)
+
     def test_final_round(self):
         self.start_with_final()
         self.play_board()

@@ -14,6 +14,18 @@
          data-buzz-url="{{ url_for('buzz', code=game.room.code) }}">
       <p class="turn-status" role="status">Venter på spillet …</p>
       <button type="button" class="buzzer" disabled>Svar</button>
+      <div data-player-final hidden>
+        <h2 class="gold"></h2>
+        <p data-question></p>
+        <p data-progress role="status"></p>
+        <form hidden class="players-form" method="post" action="{{ url_for('player_final', code=game.room.code) }}">
+          <input type="hidden" name="phase">
+          <label for="entry"></label>
+          <input type="text" name="value" id="entry" required autocomplete="off">
+          <button class="start"></button>
+        </form>
+        {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      </div>
       <p data-connection role="alert" hidden></p>
     </div>
     {% else %}

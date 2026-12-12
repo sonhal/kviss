@@ -38,7 +38,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 import audio
 from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, AudioTooLarge, audio_files, save_upload, size_text
 from schemas import (AUDIO_TYPES, FINAL_SECONDS, MAX_NAME, MAX_PLAYERS, MIN_WAGER, AdjustForm, ConfigError,
-                     ConfirmForm, FinalJudgeForm, FormError, JoinForm, JudgeForm, NewGameForm, UndoForm,
+                     ConfirmForm, FinalEntryForm, FinalJudgeForm, FormError, JoinForm, JudgeForm, NewGameForm, UndoForm,
                      WagerForm, parse_form, parse_quiz)
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -144,9 +144,8 @@ PRAGMA user_version = 2;
 
 def fresh_final(seconds):
     """Final Jeopardy, before it starts. It goes through these phases once the board is empty:
-    category (shown, teams write their bets on paper) -> question (countdown, teams write their answers)
-    -> bets (the host types in every bet) -> answer (shown; the host marks each team right or wrong)
-    -> done (podium)."""
+    category (wagers) -> question (timed answers) -> bets (paper games only, host enters wagers)
+    -> answer (reveal and judge) -> done (podium)."""
     return {
         "seconds": seconds,   # the countdown
         "phase": "category",
@@ -442,6 +441,66 @@ class Game:
     def final_all_judged(self):
         return all(self.final_result(p) is not None for p in self.state["final"]["order"])
 
+    def device_final(self):
+        # A game already collecting paper answers during an upgrade stays on the paper path.
+        final = self.state["final"]
+        return bool(self.room and final and (final["phase"] == "category" or "answers" in final))
+
+    def final_sent(self, player):
+        final = self.state["final"]
+        entries = final["wagers"] if final["phase"] == "category" else final.get("answers", {})
+        return str(player) in entries
+
+    def final_ready(self):
+        if self.final_phase() == "question" and not self.final_seconds_left():
+            return True
+        return all(self.final_sent(p) for p in self.final_players())
+
+    def final_visible(self, player):
+        """The answer is visible from reveal onward. Device wagers stay hidden until judged."""
+        return (not self.device_final() or self.final_result(player) is not None
+                or self.state["final"].get("revealed") == player)
+
+    def next_final_player(self):
+        return next((p for p in self.final_players() if self.final_result(p) is None), None)
+
+    def submit_final(self, player, entry, *, host=False):
+        """First submission wins, including when a device and the host send at the same time."""
+        with self.lock:
+            if not self.device_final() or not self.board_done() or self.final_phase() != entry.phase:
+                raise FormError("Denne delen av finalen er avsluttet.")
+            if player not in self.final_players():
+                raise FormError("Du er ikke med i finalen.")
+            if self.final_sent(player):
+                raise FormError("Allerede levert.")
+            final = self.state["final"]
+            if entry.phase == "category":
+                score = self.state["scores"][player]
+                if int(entry.value) > score:
+                    raise FormError(f"Du kan satse fra 0 til {score} poeng.")
+                final["wagers"][str(player)] = int(entry.value)
+            else:
+                if not host and not self.final_seconds_left():
+                    raise FormError("Tiden er ute.")
+                final["answers"][str(player)] = entry.value
+            # Undo follows the host's steps. A private submission isn't a separate undo step.
+            self._save()
+
+    def reveal_final(self, player):
+        """Show one entry at a time in pre-final score order, starting after submissions close."""
+        with self.lock:
+            if not self.device_final() or not self.board_done() or self.next_final_player() != player:
+                return
+            final = self.state["final"]
+            if final["phase"] == "question" and self.final_ready():
+                self._final_step("question", "answer")
+            elif final["phase"] == "answer" and final["revealed"] is None:
+                self._checkpoint()
+            else:
+                return
+            final["revealed"] = player
+            self._save()
+
     def final_seconds_left(self):
         final = self.state["final"]
         if not final["question_at"]:
@@ -461,7 +520,11 @@ class Game:
         """Category -> question. Nobody above 0 points: no final, straight to the podium."""
         with self.lock:
             order = self.final_players() if self.state["final"] else []
+            if self.room and self.final_phase() == "category" and not self.final_ready():
+                return
             if self._final_step("category", "question" if order else "done"):
+                if self.room:
+                    self.state["final"]["answers"] = {}
                 self.state["final"]["order"] = order
                 self.state["final"]["question_at"] = datetime.now(timezone.utc).isoformat()  # to the microsecond
                 self._save()
@@ -469,7 +532,7 @@ class Game:
     def start_final_bets(self):
         """Question -> bets: time is up, the host types in what each team bet."""
         with self.lock:
-            if self._final_step("question", "bets"):
+            if not self.device_final() and self._final_step("question", "bets"):
                 self._save()
 
     def set_final_wagers(self, wagers):
@@ -488,12 +551,16 @@ class Game:
             return None
 
     def judge_final(self, player, correct):
-        """Mark one team's answer right (adds its bet) or wrong (subtracts it), in any order."""
+        """Paper games allow any order. Device games only score the entry on screen."""
         with self.lock:
             if self.final_phase() != "answer" or player not in self.state["final"]["order"] \
                     or self.final_result(player) is not None:
                 return  # not in the final, or already judged (a double tap)
+            if self.device_final() and (not self.final_visible(player) or (correct and not self.final_sent(player))):
+                return
             self._checkpoint()
+            if self.device_final():
+                self.state["final"]["revealed"] = None
             wager = self.final_wager(player)
             self.state["scores"][player] += wager if correct else -wager
             self.state["final"]["results"][str(player)] = correct
@@ -579,14 +646,24 @@ class Game:
         return None if player in self.wrong_players(*self.current[:2]) else self.turn
 
     def buzz_status(self, player):
-        """Public view of the live turn. Read under the game lock, never send quiz data."""
+        """Only the live turn and this device's own final status. Read under the game lock."""
         wrong = self.wrong_players(*self.current[:2]) if self.turn else []
-        return {
+        status = {
             "waiting": self.waiting, "over": self.is_over(),
             "turn": self.available_turn(player),
             "first": self.quiz["players"][self.buzzer] if self.buzzer is not None else None,
             "mine": self.buzzer == player, "out": player in wrong,
         }
+        if self.device_final() and self.final_on():
+            phase = self.final_phase()
+            status["final"] = {
+                "phase": phase, "category": self.quiz["final"]["category"],
+                "eligible": player in self.final_players(), "score": self.state["scores"][player],
+                "sent": self.final_sent(player),
+            }
+            if phase == "question":
+                status["final"].update(question=self.quiz["final"]["question"], left=self.final_seconds_left())
+        return status
 
     def buzz(self, player, turn):
         with self.lock:
@@ -681,6 +758,10 @@ class Game:
                 return
             self._checkpoint()
             self.state["scores"][player] += delta
+            if self.device_final() and self.final_phase() == "category":
+                score = self.state["scores"][player]
+                if score <= 0 or (self.final_wager(player) or 0) > score:
+                    self.state["final"]["wagers"].pop(str(player), None)
             self._save()
 
     def undo(self):
@@ -764,7 +845,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     @app.before_request
     def guard():
         # Players only need the invitation. Keep the board, host answers and all controls private.
-        public = request.endpoint in {"join", "player_status", "buzz"} or (
+        public = request.endpoint in {"join", "player_status", "buzz", "player_final"} or (
             request.endpoint == "static" and request.view_args["filename"] in {
                 "style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "manifest.webmanifest"})
         if password and not public:
@@ -882,6 +963,18 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             abort(403)
         return jsonify(game.buzz(player, request.form.get("turn")))
 
+    @app.post("/spill/<code>/finale")
+    def player_final(code):
+        game = invited_game(code)
+        player = device_player(game)
+        if player is None:
+            abort(403)
+        try:
+            game.submit_final(player, parse_form(FinalEntryForm, request.form.to_dict()))
+        except FormError as e:
+            return render_template("player.html", player=game.quiz["players"][player], error=str(e)), 400
+        return redirect(url_for("join", code=code))
+
     @app.post("/brett/start/<code>")
     def start_board(code):
         with kviss.lock:
@@ -898,6 +991,9 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         with game.lock:
             if game.waiting:
                 return jsonify(players=game.quiz["players"])
+            if game.device_final() and game.final_on():
+                return jsonify(phase=game.final_phase(), ready=game.final_ready(),
+                               sent=[p for p in game.final_players() if game.final_sent(p)])
             name = game.quiz["players"][game.buzzer] if game.buzzer is not None else None
             return jsonify(turn=game.turn, first=game.buzzer, name=name, revealed=game.revealed)
 
@@ -925,6 +1021,27 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     @app.post("/finale/sporsmal")
     def final_question():
         current_game().show_final_question()
+        return redirect(url_for("board"))
+
+    @app.post("/finale/<code>/lever/<int:player>")
+    def host_final_entry(code, player):
+        game = invited_game(code)
+        from_host = request.args.get("view") == "host"
+        if not game.device_final() or not game.final_on():
+            if from_host:
+                return redirect(url_for("host"))
+            abort(400)
+        try:
+            game.submit_final(player, parse_form(FinalEntryForm, request.form.to_dict()), host=True)
+        except FormError as e:
+            if from_host:
+                return render_template("host.html", error=str(e), **host_context()), 400
+            return render_template("final_round.html", error=str(e)), 400
+        return redirect(url_for("host" if from_host else "board"))
+
+    @app.post("/finale/<code>/vis/<int:player>")
+    def reveal_final(code, player):
+        invited_game(code).reveal_final(player)
         return redirect(url_for("board"))
 
     @app.post("/finale/innsats")
@@ -1008,7 +1125,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         values = [q["value"] for cat in game.quiz["categories"] for q in cat["questions"]]
         return render_template("rules.html", values=values)
 
-    # Host view for a second device: read-only, follows the TV live.
+    # Host view follows the TV live and can fill in missing device entries in the final.
     def host_context():
         game = kviss.game
         ctx = {"current": None, "version": game.version if game else 0}

@@ -1,17 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Finale · {{ game_name }}{% endblock %}
 {% block body_class %}page-final-round{% endblock %}
+{% block scripts %}
+{% if game.device_final() %}<script defer src="{{ url_for('static', filename='buzz.js') }}"></script>{% endif %}
+{% endblock %}
 {% block content %}
 {# Final Jeopardy, shown on /brett once the board is empty. One page for each phase (see fresh_final in app.py). #}
 {% set final = game.state.final %}
 {% set phase = final.phase %}
 {% include "_topbar.html" %}
 
-<main class="clue finale">
+<main class="clue finale{% if game.device_final() %} device-final{% endif %}">
   <p class="finale-label">Finale</p>
   <p class="finale-category">{{ quiz.final.category }}</p>
 
-  {% if phase == "category" %}
+  {% if game.device_final() and game.final_players() %}
+  {% include "_device_final.html" %}
+  {% elif phase == "category" %}
   {% set playing = game.final_players() %}
   {% if playing %}
   <p class="finale-help">Skriv ned innsatsen på en lapp: fra 0 til hele poengsummen. Riktig svar gir innsatsen,
@@ -34,12 +39,7 @@
   {% endif %}
 
   {% elif phase == "question" %}
-  <p class="clue-text">{{ quiz.final.question }}</p>
-  {% set left = game.final_seconds_left() %}
-  <div class="countdown{% if not left %} over{% endif %}" data-seconds="{{ final.seconds }}" data-left="{{ left }}">
-    <span class="countdown-number">{% if left %}{{ left }}{% else %}Tiden er ute!{% endif %}</span>
-    <div class="countdown-bar"><span style="width: {{ (100 * left / final.seconds)|round(1) }}%"></span></div>
-  </div>
+  {% include "_final_question.html" %}
   <p class="finale-help">Skriv svaret på lappen og legg den med forsiden ned.</p>
   <form method="post" action="{{ url_for('final_bets') }}">
     <button class="dd-go">Skriv inn innsatsene</button>

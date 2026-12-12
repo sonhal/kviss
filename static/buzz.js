@@ -6,6 +6,7 @@
   const connection = view.querySelector("[data-connection]");
   const button = view.querySelector(".buzzer");
   const lobby = view.hasAttribute("data-lobby");
+  const finalPanel = view.querySelector("[data-player-final]");
   let timer, pending, turn;
 
   if (lobby && navigator.clipboard) {
@@ -19,6 +20,34 @@
         copy.textContent = "Kopier lenken manuelt";
       }
     };
+  }
+
+  function renderFinal(final) {
+    const form = finalPanel.querySelector("form");
+    const field = form.querySelector("#entry");
+    const betting = final.phase === "category";
+    const expired = !betting && !final.left;
+    const progress = finalPanel.querySelector("[data-progress]");
+    const message = !final.eligible ? "Du er ikke med i finalen."
+      : final.phase === "answer" ? "Se svarene på skjermen."
+      : final.sent ? (betting ? "Innsatsen er låst." : "Svaret er levert.")
+      : betting ? "Du har " + final.score + " poeng."
+      : expired ? "Tiden er ute!" : final.left + " sekunder igjen";
+    if (progress.textContent !== message) progress.textContent = message;
+    form.hidden = !final.eligible || final.sent || final.phase === "answer" || expired;
+    // Keep focus and unfinished input across polls, clearing the wager when the question opens.
+    if (form.elements.phase.value !== final.phase || field.dataset.score !== String(final.score)) {
+      form.elements.phase.value = final.phase;
+      field.dataset.score = final.score;
+      field.value = "";
+      field.inputMode = betting ? "numeric" : "text";
+      field.maxLength = betting ? 10 : 300;
+      field.pattern = betting ? "[0-9]+" : ".+";
+      finalPanel.querySelector("h2").textContent = final.category;
+      finalPanel.querySelector("[data-question]").textContent = final.question || "";
+      form.querySelector("label").textContent = betting ? "Innsats (0–" + final.score + ")" : "Ditt svar";
+      form.querySelector("button").textContent = betting ? "Lås innsats" : "Lever svar";
+    }
   }
 
   function render(data) {
@@ -35,9 +64,21 @@
         view.querySelector("[data-empty]").hidden = data.players.length > 0;
         view.querySelector(".start").disabled = !data.players.length;
       }
+    } else if (view.hasAttribute("data-final-phase")) {
+      if (data.phase !== view.dataset.finalPhase) return location.reload();
+      view.querySelectorAll("[data-final-player]").forEach(row => {
+        const sent = data.sent.includes(Number(row.dataset.finalPlayer));
+        row.querySelector("[data-sent-label]").hidden = !sent;
+        row.querySelector("details").hidden = sent;
+      });
+      view.querySelector("[data-advance]").disabled = !data.ready;
     } else if (button) {
       turn = data.turn;
       button.disabled = !turn;
+      button.hidden = !!data.final;
+      finalPanel.hidden = !data.final;
+      view.querySelector(".turn-status").hidden = !!data.final;
+      if (data.final) return renderFinal(data.final);
       button.classList.toggle("first", data.mine);
       button.textContent = data.mine ? "Først!" : "Svar";
       const status = view.querySelector(".turn-status");

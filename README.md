@@ -8,7 +8,8 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 - **The classic board.** Categories and point values. The host opens a question, reveals the answer, and taps
   ✓ or ✗ for each team; wrong answers subtract points and lock that team out of the question.
 - **Optional phone buzzers.** Choose **Dynamiske deltakere med svarknapp** when starting a game. Players
-  scan a QR code or open a link to register. The first to buzz gets to answer.
+  scan a QR code or open a link to register. The first to buzz gets to answer. In the final, players
+  submit their wagers and answers privately on the same devices.
 - **Daily Doubles and Final Jeopardy** (*Dagens dobbel*, *Finale*). Both are optional and turned on per game, with
   wagers checked against each team's score and a countdown for the final.
 - **Music questions.** Play a clip from YouTube (sound only, so the title doesn't give it away) or from an audio
@@ -16,6 +17,7 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
   lists the songs with the quizzes that use them, and renames and deletes them.
 - **A podium at the end.** The host reveals 3rd, 2nd and 1st place one tap at a time, with confetti.
 - **A host view** (`/vert`). Open it on a second device to see the answer while the TV shows only the question.
+  In a dynamic final, the host can also enter missing wagers and answers privately.
 - **Quizzes are stored and reusable.** Write them in the browser builder (`/lag`), upload JSON files (`/last-opp`),
   or use the REST API. Each game keeps its own copy of the quiz, so editing a quiz never changes a running game or
   old results.

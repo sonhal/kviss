@@ -29,15 +29,23 @@
   {% set final = g.state.final %}
   <section>
     <h2>Finale</h2>
-    <p><span class="gold">{{ g.quiz.final.category }}</span> · {{ g.quiz.final.question }}
-      <span class="muted">– {{ g.quiz.final.answer }}</span></p>
-    {% if final.wagers %}
+    <p><span class="gold">{{ g.quiz.final.category }}</span>
+      {% if not g.device_final() or final.phase in ("answer", "done") %}
+      · {{ g.quiz.final.question }} <span class="muted">– {{ g.quiz.final.answer }}</span>
+      {% endif %}</p>
+    {% if final.wagers and (not g.device_final() or final.phase in ("answer", "done")) %}
     <ul class="history">
-      {% for p in final.order %}
+      {% for p in final.order if g.final_visible(p) %}
       {% set result = g.final_result(p) %}
       <li>{{ g.quiz.players[p] }}:
-        {% if result is not none %}{{ '✓ riktig' if result else '✗ feil' }}{% else %}<span class="muted">ikke vurdert</span>{% endif %},
-        satset <strong>{{ g.final_wager(p) }}</strong></li>
+        {% if g.device_final() %}{{ final.answers.get(p|string, "Ikke levert") }} ·{% endif %}
+        {% if result is not none %}
+        {{ '✓ riktig' if result else '✗ feil' }},
+        satset <strong>{{ g.final_wager(p) }}</strong>
+        {% else %}
+        <span class="muted">ikke vurdert</span>{% if not g.device_final() %}, satset <strong>{{ g.final_wager(p) }}</strong>{% endif %}
+        {% endif %}
+      </li>
       {% endfor %}
     </ul>
     {% elif final.phase == "done" %}

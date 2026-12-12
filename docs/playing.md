@@ -15,10 +15,30 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
    wins the turn. The TV and **Vertsvisning** show who should answer out loud.
 4. Tap ✓ to award points or ✗ to deduct them and let the other players buzz again.
    Use **Vis svar** after everyone has had their chance. It stops new buzzes while still letting you judge
-   the current player. **Ingen** closes the question. Daily Doubles and the final keep their usual rules.
+   the current player. **Ingen** closes the question. Daily Doubles still go to the player who picked the tile.
 
 Returning to the board cancels the live turn. Reloading a question keeps the turn. After a server restart,
 players keep their places and scores, but the host needs to reopen the question for a fresh buzz.
+
+### Final Jeopardy on player devices
+
+With **Med finale** enabled, the buzzer becomes a private wager form when the board is empty. Everyone
+above zero can wager from zero to their full score with **Lås innsats**. The TV and **Vertsvisning** mark
+each submission **Levert** without showing the amount. Once all wagers are locked, the host selects
+**Vis spørsmålet** to start the countdown. Players enter up to 300 characters and tap **Lever svar**.
+The server uses the original deadline even after a reload.
+
+If a device disconnects, open **Vertsvisning** (`/vert`) on a second device and choose **Lever manuelt**
+next to the player. Check the entry on your screen and tap **Lever**. The TV shows only the submission
+status until the reveal. You can also use **Lever manuelt** on the TV, where typing is masked.
+The host can fill in a missing wager or answer but cannot replace a submission. Enter zero for a player who wants to wager
+nothing. The host can still record a missing answer after time runs out, up to the first reveal.
+
+Once everyone has answered or time is up, **Vis første svar** reveals the lowest-scoring player's answer
+alongside the correct answer. Mark it ✓ or ✗ to show their wager and updated score, then reveal the next
+player's answer. Wagers stay hidden on the TV, host view and results page until each ruling. Missing answers can
+only be marked wrong. Ties follow registration order. **Se sluttresultat** opens the podium after all
+players are judged. The results page includes the revealed answers and wagers.
 
 ## Screens and rules
 
@@ -58,7 +78,8 @@ players keep their places and scores, but the host needs to reopen the question 
 - **Finale** (Final Jeopardy, for quizzes with a [`final`](quizzes.md#the-quiz-format) question): tick **Med finale** on
   **Nytt spill** and set the countdown (30 seconds by default; the next game suggests the time you used last).
   For a quiz without a final question the box is greyed out, and the quiz list marks the quizzes that have one. When the board is empty, the TV shows the final's category instead of the podium, and which teams
-  play: everyone above 0 points. Teams write their bet (0 up to their whole score) and their answer on paper.
+  play: everyone above 0 points. With buzzers, see [Final Jeopardy on player devices](#final-jeopardy-on-player-devices).
+  In manual games, teams write their bet (0 up to their whole score) and their answer on paper.
   **Vis spørsmålet** shows the question with the countdown, and teams write their answer and turn the paper face
   down. **Skriv inn innsatsene** then lets the host type in every team's bet (checked against its score), and only
   then does **Vis svaret** show the correct answer, so nobody can change their paper after seeing it. Each team
@@ -73,7 +94,7 @@ players keep their places and scores, but the host needs to reopen the question 
 - **Regler** (`/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
 - **Vertsvisning** (`/vert`): open this on a **second device** to see the answer while you host. It follows the TV
   live, updating about a second after you open a question. It shows the question, the answer in large text, who
-  has answered wrong and the scores. It is read-only: it has no buttons and can't change the game.
+  has answered wrong and the scores. Its only game controls are for [missing wagers and answers](#final-jeopardy-on-player-devices) in a dynamic final.
   Log in with the same password. The link is also on the admin page.
 - **Music questions**: the question screen gets **▶ Spill av** / **❚❚ Pause** and **↺ Fra start** buttons
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube

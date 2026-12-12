@@ -379,6 +379,23 @@
   if (hostPanel) {
     const live = document.querySelector("[data-live]");
     const answerText = () => (hostPanel.querySelector(".host-answer") || {}).textContent || "";
+    function updatePanel(panel, html) {
+      const next = document.createElement("template");
+      next.innerHTML = html;
+      const entries = panel?.querySelector("[data-entries]");
+      const updated = next.content.querySelector("[data-entries]");
+      if (entries && entries.dataset.entries === updated?.dataset.entries) {
+        // Same game, phase and scores, so the order is unchanged. Keep pending inputs
+        // in the DOM so another player's submission doesn't dismiss the phone keyboard.
+        Array.from(updated.children).forEach((row, index) => {
+          const old = entries.children[index];
+          if (!!old.querySelector("form") !== !!row.querySelector("form")) old.replaceWith(row);
+        });
+        panel.dataset.version = next.content.querySelector(".host-panel").dataset.version;
+      } else {
+        hostPanel.replaceChildren(next.content);
+      }
+    }
     const setLive = (ok) => {
       live.classList.toggle("offline", !ok);
       live.textContent = ok ? "● Live" : "● Frakoblet";
@@ -390,7 +407,7 @@
         const res = await fetch(`${hostPanel.dataset.poll}?v=${encodeURIComponent(v)}`, { cache: "no-store" });
         if (res.status === 200) {
           const before = answerText();
-          hostPanel.innerHTML = await res.text();
+          updatePanel(panel, await res.text());
           const answer = hostPanel.querySelector(".host-answer");
           if (answer && answer.textContent !== before) {
             answer.classList.add("pop-in");
