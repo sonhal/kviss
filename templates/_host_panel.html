@@ -48,8 +48,10 @@
     {% for p in game.final_players() %}
     <li>{{ quiz.players[p] }}:
       {% if game.final_visible(p) %}
-      {{ final.answers.get(p|string, "Ikke levert") }} · satset {{ game.final_wager(p) }}
-      {% if game.final_result(p) is not none %}{{ "✓" if game.final_result(p) else "✗" }}{% endif %}
+      {{ final.answers.get(p|string, "Ikke levert") }}
+      {% if game.final_result(p) is not none %}
+      · {{ "✓ +" if game.final_result(p) else "✗ −" }}{{ game.final_wager(p) }} → {{ game.state.scores[p] }} poeng
+      {% endif %}
       {% elif final.phase == "answer" %}Venter på visning
       {% elif game.final_sent(p) %}<span class="gold">✓ Levert</span>
       {% else %}Venter {{ manual_entry(game, p, host=True) }}{% endif %}

@@ -1078,8 +1078,16 @@ class KvissTest(unittest.TestCase):
         self.client.post("/finale/svar", data={"player": "1", "result": "correct"})
         self.assertNotIn("Ada&#39;s guess", self.client.get("/brett").text)
         self.client.post(self.reveal + "0")
-        self.assertIn("Ada&#39;s guess", self.client.get("/brett").text)
+        for page in pages:
+            html = self.client.get(page).text
+            self.assertIn("Ada&#39;s guess", html)
+            self.assertNotRegex(html, r"(?<!\d)173(?!\d)")
         self.client.post("/finale/svar", data={"player": "0", "result": "wrong"})
+        for page in ("/brett", "/vert"):
+            html = self.client.get(page).text
+            self.assertIn("✗ −173", html)
+            self.assertIn("27 poeng", html)
+        self.assertIn("satset <strong>173</strong>", self.client.get(f"/resultat/{self.game.id}").text)
         self.client.post("/finale/ferdig")
         self.assertTrue(self.game.is_over())
         self.assertEqual(self.game.state["scores"], [27, 200, 0])
@@ -1087,6 +1095,7 @@ class KvissTest(unittest.TestCase):
         self.client.post("/undo")
         self.assertEqual(self.game.state["scores"], [200, 200, 0])
         self.assertIn("Ada&#39;s guess", self.client.get("/brett").text)
+        self.assertNotIn("−173", self.client.get("/brett").text)
 
     def test_private_host_view_can_supply_missing_final_entries(self):
         a, _, _ = self.device_finalists()

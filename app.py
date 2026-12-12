@@ -457,7 +457,7 @@ class Game:
         return all(self.final_sent(p) for p in self.final_players())
 
     def final_visible(self, player):
-        """Shared by the board, host panel and results. Never put future wagers in the HTML."""
+        """The answer is visible from reveal onward. Device wagers stay hidden until judged."""
         return (not self.device_final() or self.final_result(player) is not None
                 or self.state["final"].get("revealed") == player)
 

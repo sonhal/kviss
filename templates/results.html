@@ -39,8 +39,13 @@
       {% set result = g.final_result(p) %}
       <li>{{ g.quiz.players[p] }}:
         {% if g.device_final() %}{{ final.answers.get(p|string, "Ikke levert") }} ·{% endif %}
-        {% if result is not none %}{{ '✓ riktig' if result else '✗ feil' }}{% else %}<span class="muted">ikke vurdert</span>{% endif %},
-        satset <strong>{{ g.final_wager(p) }}</strong></li>
+        {% if result is not none %}
+        {{ '✓ riktig' if result else '✗ feil' }},
+        satset <strong>{{ g.final_wager(p) }}</strong>
+        {% else %}
+        <span class="muted">ikke vurdert</span>{% if not g.device_final() %}, satset <strong>{{ g.final_wager(p) }}</strong>{% endif %}
+        {% endif %}
+      </li>
       {% endfor %}
     </ul>
     {% elif final.phase == "done" %}

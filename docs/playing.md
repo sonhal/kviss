@@ -35,7 +35,8 @@ The host can fill in a missing wager or answer but cannot replace a submission. 
 nothing. The host can still record a missing answer after time runs out, up to the first reveal.
 
 Once everyone has answered or time is up, **Vis første svar** reveals the lowest-scoring player's answer
-and wager alongside the correct answer. Mark it ✓ or ✗, then reveal the next player. Missing answers can
+alongside the correct answer. Mark it ✓ or ✗ to show their wager and updated score, then reveal the next
+player's answer. Wagers stay hidden on the TV, host view and results page until each ruling. Missing answers can
 only be marked wrong. Ties follow registration order. **Se sluttresultat** opens the podium after all
 players are judged. The results page includes the revealed answers and wagers.
 
