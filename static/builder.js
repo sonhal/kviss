@@ -379,7 +379,9 @@
     if (!cat || openQ >= cat.questions.length) openQ = null;
     renderNav();
     $(".builder-categories", editor).replaceChildren(cat ? categoryEl(cat, activeCat)
-      : h("p", { class: "muted builder-empty", text: "Ingen kategorier ennå. Legg til en, eller hent en fra en annen kviss." }));
+      : h("div", { class: "builder-empty" },
+        h("p", { class: "muted", text: "Ingen kategorier ennå. Lag en ny, eller hent en fra en annen kviss." }),
+        h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "⇲ Hent fra annen kviss" }))));
     markProblems();
     renderProgress();
   }
@@ -652,7 +654,7 @@
   }
 
   document.addEventListener("keydown", (e) => {
-    if (views.editor.hidden || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+    if (views.editor.hidden || importDialog.open || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
     if (e.target.closest("input, textarea, select, [contenteditable]")) return; // the field's own undo
     if (!undoStack.length) return;
     e.preventDefault();
@@ -761,6 +763,10 @@
     },
     undo: () => {
       undo();
+      return false;
+    },
+    import: () => {
+      openImport();
       return false;
     },
   };
@@ -1263,6 +1269,269 @@
       },
     };
   }
+
+  // --- copying from another quiz -------------------------------------------------------
+  // "Hent fra annen kviss" lists the stored quizzes (GET /api/quizzes); picking one loads it
+  // (GET /api/quizzes/<slug>) and shows its categories and questions. A whole category, or the
+  // questions ticked, are copied into the draft: copies, so later edits in either quiz don't
+  // touch the other. Audio is copied as the file name and clip, not the file. The limits are
+  // checked first, and the copy can be undone like any other change.
+
+  const importDialog = $("#builder-import");
+  const importEl = (selector) => $(selector, importDialog);
+  let library = null; // [{ slug, title, categories, questions, ... }] of the stored quizzes
+  let importFrom = null; // { slug, title, form } of the quiz being looked at
+  let picked = new Map(); // "ci.qi" -> the points to give the copy (text, as typed)
+
+  const quizzesUrl = root.dataset.quizzesUrl;
+  const sameText = (q) => `${q.question.trim().toLowerCase()}\n${q.answer.trim().toLowerCase()}`;
+
+  function openImport() {
+    importFrom = null;
+    picked = new Map();
+    importEl(".builder-import-search").value = "";
+    showImportPick();
+    importDialog.showModal();
+    importEl(".builder-import-search").focus();
+    importEl(".builder-import-note").textContent = "Henter lagrede kviss …";
+    fetch(quizzesUrl, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((list) => {
+        library = list;
+        renderLibrary();
+      }, () => {
+        importEl(".builder-import-note").textContent = "Fikk ikke hentet de lagrede kvissene. Prøv igjen.";
+      });
+  }
+
+  function showImportPick() {
+    importEl(".builder-import-pick").hidden = false;
+    importEl(".builder-import-browse").hidden = true;
+    importEl(".builder-import-foot").hidden = true;
+  }
+
+  function renderLibrary() {
+    const query = folded(importEl(".builder-import-search").value.trim()).text;
+    const shown = (library || []).filter((q) => !query || folded(q.title).text.includes(query));
+    importEl(".builder-import-note").textContent = !library ? "" : !library.length ? "Ingen kviss er lagret ennå."
+      : !shown.length ? "Ingen treff." : "";
+    importEl(".builder-import-quizzes").replaceChildren(...shown.map((q) => h("li", {},
+      h("button", { type: "button", class: "quiz-pick", "data-import": "quiz", "data-slug": q.slug },
+        h("strong", { text: q.title }),
+        h("span", { class: "muted", text: [count(q.categories, "kategori", "kategorier"), count(q.questions, "spørsmål", "spørsmål"),
+          q.music ? `${q.music} med musikk` : null, current?.origin === q.slug ? "denne kvissen, slik den er lagret" : null]
+          .filter(Boolean).join(" · ") })))));
+  }
+
+  function loadImport(slug) {
+    importEl(".builder-import-note").textContent = "Henter kvissen …";
+    fetch(`${quizzesUrl}/${encodeURIComponent(slug)}`, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((quiz) => {
+        importFrom = { slug, title: quiz.title, form: fromQuiz(quiz) };
+        picked = new Map();
+        importEl(".builder-import-note").textContent = "";
+        importEl(".builder-import-pick").hidden = true;
+        importEl(".builder-import-browse").hidden = false;
+        importEl(".builder-import-foot").hidden = false;
+        importEl(".builder-import-title").textContent = quiz.title;
+        importEl(".builder-import-filter").value = "";
+        renderImport();
+        renderTargets();
+        importEl('[data-import="back"]').focus();
+      }, () => {
+        importEl(".builder-import-note").textContent = "Fikk ikke hentet kvissen. Prøv igjen.";
+      });
+  }
+
+  // Questions already in the draft, by their text, so copies of them can be pointed out.
+  function inDraft() {
+    const found = new Map();
+    current.quiz.categories.forEach((cat, ci) => cat.questions.forEach((q) => {
+      if (q.question.trim()) found.set(sameText(q), cat.name.trim() || `Kategori ${ci + 1}`);
+    }));
+    return found;
+  }
+
+  function renderImport() {
+    const query = folded(importEl(".builder-import-filter").value.trim()).text;
+    const have = inDraft();
+    const full = current.quiz.categories.length >= MAX_CATEGORIES;
+    let shown = 0;
+    const sections = importFrom.form.categories.map((cat, ci) => {
+      const items = cat.questions.map((q, qi) => {
+        const text = folded(`${q.question} ${q.answer}`).text;
+        if (query && !text.includes(query) && !folded(cat.name).text.includes(query)) return null;
+        shown++;
+        const key = `${ci}.${qi}`;
+        const id = `b-import-${ci}-${qi}`;
+        const dup = have.get(sameText(q));
+        const chosen = picked.has(key);
+        return h("li", { class: `builder-import-q${chosen ? " chosen" : ""}` },
+          h("input", { type: "checkbox", id, "data-key": key, checked: chosen }),
+          h("label", { for: id, class: "builder-import-text" },
+            h("span", { class: "builder-q-points", text: q.value }),
+            h("span", {}, q.question, q.source ? h("span", { class: "builder-q-music", text: " ♪" }) : null),
+            h("span", { class: "muted builder-import-answer", text: `Svar: ${q.answer}` }),
+            dup ? h("span", { class: "builder-import-dup", text: `Finnes allerede i «${dup}»` }) : null),
+          chosen ? h("label", { class: "builder-import-points" }, h("span", { class: "muted", text: "Poeng" }),
+            h("input", { type: "number", min: 1, step: 1, inputmode: "numeric", "data-points": key,
+              value: picked.get(key), "aria-label": `Poeng for kopien av «${q.question}»` })) : null);
+      }).filter(Boolean);
+      if (!items.length) return null;
+      return h("section", { class: "builder-import-cat" },
+        h("div", { class: "builder-row" },
+          h("h4", { text: cat.name || `Kategori ${ci + 1}` }),
+          h("button", { type: "button", class: "tool", "data-import": "add-category", "data-ci": ci, disabled: full,
+            title: full ? `Kvissen har allerede ${MAX_CATEGORIES} kategorier.` : null,
+            text: `Legg til hele kategorien (${count(cat.questions.length, "spørsmål", "spørsmål")})` })),
+        h("ul", { class: "builder-import-list" }, ...items));
+    }).filter(Boolean);
+    importEl(".builder-import-cats").replaceChildren(...sections);
+    importEl(".builder-import-count").textContent = query ? `${count(shown, "treff", "treff")}` : "";
+    renderImportLimit();
+  }
+
+  function renderTargets() {
+    const select = importEl(".builder-import-target");
+    const before = select.value;
+    select.replaceChildren(
+      ...current.quiz.categories.map((cat, ci) => h("option", { value: ci,
+        text: `${cat.name.trim() || `Kategori ${ci + 1}`} (${cat.questions.length}/${MAX_QUESTIONS})` })),
+      h("option", { value: "new", disabled: current.quiz.categories.length >= MAX_CATEGORIES, text: "En ny kategori" }));
+    select.value = before && select.querySelector(`option[value="${before}"]:not([disabled])`) ? before
+      : current.quiz.categories.length ? String(activeCat) : "new";
+  }
+
+  // Whether the ticked questions fit where they are going; the button says why not.
+  function renderImportLimit() {
+    const button = importEl('[data-import="add-selected"]');
+    const target = importEl(".builder-import-target").value;
+    const n = picked.size;
+    const room = target === "new" ? MAX_QUESTIONS : MAX_QUESTIONS - (current.quiz.categories[Number(target)]?.questions.length ?? 0);
+    const badPoints = [...picked.values()].some((v) => !positive(v));
+    let why = "";
+    if (target === "new" && current.quiz.categories.length >= MAX_CATEGORIES) why = `Kvissen har allerede ${MAX_CATEGORIES} kategorier.`;
+    else if (n > room) {
+      why = room ? `Kategorien har plass til ${count(room, "spørsmål", "spørsmål")} til (maks ${MAX_QUESTIONS}).`
+        : `Kategorien er full (maks ${MAX_QUESTIONS} spørsmål).`;
+    } else if (badPoints) why = "Poeng må være et helt tall over 0.";
+    button.textContent = n ? `Legg til ${count(n, "spørsmål", "spørsmål")}` : "Velg spørsmål å legge til";
+    button.disabled = !n || Boolean(why);
+    importEl(".builder-import-limit").textContent = why;
+  }
+
+  // The copied questions are marked for a moment, so it's clear where they went.
+  function markFresh(from, to) {
+    for (let qi = from; qi < to; qi++) $(`.builder-question[data-qi="${qi}"]`, editor)?.classList.add("fresh");
+  }
+
+  function noteImport(what) {
+    current.imports = [...(current.imports || []), { slug: importFrom.slug, title: importFrom.title, what,
+      at: new Date().toISOString() }].slice(-50); // only in the draft: the quiz schema has no place for it
+  }
+
+  function finishImport(said, focus) {
+    importDialog.close();
+    history.replaceState(null, "", draftHref(current.id, activeCat));
+    renderCategories();
+    changed();
+    announce(said);
+    focusFirst(...focus);
+  }
+
+  function addCategory(ci) {
+    if (current.quiz.categories.length >= MAX_CATEGORIES) return;
+    const cat = structuredClone(importFrom.form.categories[ci]);
+    remember(`kategori fra «${importFrom.title}»`);
+    current.quiz.categories.push(cat);
+    activeCat = current.quiz.categories.length - 1;
+    openQ = null;
+    noteImport(cat.name);
+    finishImport(`La til kategorien «${cat.name || "uten navn"}» fra «${importFrom.title}».`,
+      [`[data-action="cat-show"][data-index="${activeCat}"]`, ".builder-cat-select"]);
+    markFresh(0, cat.questions.length);
+  }
+
+  function addSelected() {
+    const target = importEl(".builder-import-target").value;
+    const keys = [...picked.keys()].sort((a, b) => {
+      const [ac, aq] = a.split(".").map(Number);
+      const [bc, bq] = b.split(".").map(Number);
+      return ac - bc || aq - bq;
+    });
+    const copies = keys.map((key) => {
+      const [ci, qi] = key.split(".").map(Number);
+      return { ...structuredClone(importFrom.form.categories[ci].questions[qi]), value: picked.get(key).trim() };
+    });
+    const sources = new Set(keys.map((k) => k.split(".")[0]));
+    remember(`${count(copies.length, "spørsmål", "spørsmål")} fra «${importFrom.title}»`);
+    let cat;
+    if (target === "new") {
+      // Named after where they came from, when that was one category.
+      const name = sources.size === 1 ? importFrom.form.categories[Number([...sources][0])].name : "";
+      cat = { name, questions: [] };
+      current.quiz.categories.push(cat);
+      activeCat = current.quiz.categories.length - 1;
+    } else {
+      activeCat = Number(target);
+      cat = current.quiz.categories[activeCat];
+    }
+    const from = cat.questions.length;
+    cat.questions.push(...copies);
+    openQ = null;
+    noteImport(`${copies.length} spørsmål`);
+    finishImport(`La til ${count(copies.length, "spørsmål", "spørsmål")} fra «${importFrom.title}» i `
+      + `«${cat.name.trim() || `Kategori ${activeCat + 1}`}».`, [`.builder-q-row[data-index="${from}"]`]);
+    markFresh(from, cat.questions.length);
+  }
+
+  importDialog.addEventListener("click", (e) => {
+    if (e.target === importDialog) { // the backdrop
+      importDialog.close();
+      return;
+    }
+    const button = e.target.closest("[data-import]");
+    if (!button) return;
+    const what = button.dataset.import;
+    if (what === "close") importDialog.close();
+    else if (what === "back") {
+      showImportPick();
+      renderLibrary();
+      importEl(".builder-import-search").focus();
+    } else if (what === "quiz") loadImport(button.dataset.slug);
+    else if (what === "add-category") addCategory(Number(button.dataset.ci));
+    else if (what === "add-selected") addSelected();
+  });
+
+  importDialog.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.matches(".builder-import-search")) renderLibrary();
+    else if (el.matches(".builder-import-filter")) renderImport();
+    else if (el.dataset.points) {
+      picked.set(el.dataset.points, el.value);
+      renderImportLimit();
+    }
+  });
+
+  importDialog.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.matches(".builder-import-target")) renderImportLimit();
+    else if (el.dataset.key) {
+      const [ci, qi] = el.dataset.key.split(".").map(Number);
+      if (el.checked) picked.set(el.dataset.key, importFrom.form.categories[ci].questions[qi].value);
+      else picked.delete(el.dataset.key);
+      renderImport();
+      $(`[data-key="${el.dataset.key}"]`, importDialog)?.focus();
+    }
+  });
+
+  importDialog.addEventListener("close", () => {
+    // Back to the button that opened it, unless the import moved the focus to the copies.
+    if (!editor.contains(document.activeElement) || document.activeElement === document.body) {
+      focusFirst('[data-action="import"]');
+    }
+  });
 
   // --- problems ------------------------------------------------------------------------
   // From the check before saving, or from the server. Each is listed with where it is; the

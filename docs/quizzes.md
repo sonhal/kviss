@@ -25,6 +25,13 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
   copies a category, **⧉ Lag en kopi** copies a question to just under it. Delete is at the far end, away from the
   rest. The limits (12 categories, 20 questions in each) turn the buttons off. **Angre** in the bar at the bottom
   (or Ctrl/⌘+Z outside a text field) undoes these, up to 20 steps back, while the draft is open.
+- **⇲ Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
+  quizzes by title (drafts in other browsers aren't there), pick one, and either **Legg til hele kategorien** or
+  tick questions, choose where they go (a category of the draft, or a new one) and **Legg til**. A ticked question
+  keeps its points unless you change them first, and copies its music: the YouTube video or the audio file's name,
+  with Start and Slutt (the file itself is not copied). A question the draft already has is pointed out, but can
+  still be copied. The limits are checked first, so nothing is cut off, and **Angre** takes the copy back out. The
+  copies are independent: editing them doesn't change the quiz they came from, and the other way around.
 - **The bar at the bottom** stays in view: "18 av 25 spørsmål utfylt", whether the draft is stored, and **Lagre
   kvissen**. A question counts as filled in when it has points, a question and an answer, and its video or audio
   file if it has music. That is not the full check: the server also checks e.g. that the audio file exists.
