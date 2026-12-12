@@ -6,7 +6,8 @@
 <header class="topbar">
   <h1>{{ g.name }}</h1>
   <nav>
-    {% if not g.ended_at %}<a class="tool" href="{{ url_for('board') }}">Fortsett</a>{% endif %}
+    {% if not g.ended_at %}<a class="tool" href="{{ url_for('board') }}">
+      {%- if g.finished_at %}Til brettet{% else %}Fortsett{% endif %}</a>{% endif %}
     <a class="tool" href="{{ url_for('home') }}">← Hjem</a>
   </nav>
 </header>
@@ -14,7 +15,8 @@
 <main class="admin">
   <section>
     <p class="muted">{% if g.name != g.quiz.title %}Kviss: {{ g.quiz.title }} · {% endif %}Startet {{ g.started_at|when }}
-      {%- if g.ended_at %}, avsluttet {{ g.ended_at|when }}{% else %} · <span class="gold">pågår</span>{% endif %}
+      {%- if g.finished_at %}, ferdig {{ g.finished_at|when }}
+      {%- elif g.ended_at %}, avsluttet {{ g.ended_at|when }}{% else %} · <span class="gold">pågår</span>{% endif %}
       · {{ g.state.used|length }} av {{ g.total_questions() }} spørsmål spilt</p>
     <h2>Resultat</h2>
     <ol class="results-ranking">
@@ -91,7 +93,7 @@
       </table>
     </div>
     <p class="muted">✓ svarte riktig · ✗ svarte feil · – ikke spilt.
-      {%- if g.state.daily_doubles and not g.ended_at %} Dagens dobbel som ikke er funnet ennå, vises ikke.{% endif %}</p>
+      {%- if g.state.daily_doubles and g.status() == "ongoing" %} Dagens dobbel som ikke er funnet ennå, vises ikke.{% endif %}</p>
   </section>
 </main>
 {% endblock %}

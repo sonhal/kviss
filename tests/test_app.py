@@ -423,7 +423,71 @@ class KvissTest(unittest.TestCase):
         self.assertIn("avsluttet etter 1 av 3 spørsmål", home)
         for c, r in [(0, 0), (0, 1), (1, 0)]:
             self.judge(c, r, "nobody")
-        self.assertIn('href="/brett">Se sluttresultat →', self.client.get("/").get_data(as_text=True))
+        # Played to the end: no longer ongoing, listed with the past games, its podium still a click away.
+        home = self.client.get("/").get_data(as_text=True)
+        self.assertIn("Ingen spill pågår", home)
+        self.assertIn('href="/brett">Se sluttresultat for Test →', home)
+        self.assertIn(f'href="/resultat/{self.game.id}"', home)
+        self.assertIn("alle 3 spørsmål spilt", home)
+
+    def finished_at(self, game_id=None):
+        with sqlite3.connect(self.db) as db:
+            return db.execute("SELECT finished_at FROM games WHERE id = ?",
+                              (game_id or self.game.id,)).fetchone()[0]
+
+    def test_game_is_finished_when_the_winner_is_announced(self):
+        self.judge(0, 0, "correct", 0)
+        self.judge(0, 1, "nobody")
+        self.assertIsNone(self.finished_at())
+        self.judge(1, 0, "correct", 1)
+        finished = self.finished_at()
+        self.assertIsNotNone(finished)
+        self.assertEqual(self.game.finished_at, finished)
+        self.assertEqual(self.game.status(), "finished")
+        page = self.client.get(f"/resultat/{self.game.id}").get_data(as_text=True)
+        self.assertIn(", ferdig ", page)
+        self.assertNotIn("pågår", page)
+        self.assertIn('href="/brett">Til brettet</a>', page)  # still on the TV
+        self.assertNotIn("(pågår)", self.client.get("/admin").get_data(as_text=True))
+        self.assertNotIn("Avslutt spillet som pågår", self.client.get("/nytt/test").get_data(as_text=True))
+        # Undo takes the last answer back, so the game is on again; finishing it again sets a new time.
+        self.client.post("/undo")
+        self.assertIsNone(self.finished_at())
+        self.assertEqual(self.game.status(), "ongoing")
+        self.assertIn("pågår", self.client.get(f"/resultat/{self.game.id}").get_data(as_text=True))
+        self.judge(1, 0, "nobody")
+        self.assertIsNotNone(self.finished_at())
+        self.client.post("/reset", data={"confirm": "yes"})
+        self.assertIsNone(self.finished_at())
+        # It survives a restart, and a newer game doesn't change when it finished.
+        self.judge(0, 0, "nobody")
+        self.judge(0, 1, "nobody")
+        self.judge(1, 0, "nobody")
+        finished, first = self.finished_at(), self.game.id
+        self.client = self.make_client()
+        self.assertEqual(self.game.finished_at, finished)
+        self.start("test", ["C", "D"])
+        self.assertEqual(self.finished_at(first), finished)
+        self.assertIsNone(self.finished_at())
+
+    def test_game_with_a_final_is_finished_after_the_final(self):
+        self.start_with_final()
+        for c, r in [(0, 0), (0, 1), (1, 0)]:
+            self.judge(c, r, "nobody")
+        self.assertTrue(self.game.board_done())
+        self.assertIsNone(self.finished_at())  # the final is still to come
+        self.assertIn("pågår", self.client.get(f"/resultat/{self.game.id}").get_data(as_text=True))
+        self.client.post("/finale/sporsmal")  # nobody above 0: straight to the podium
+        self.assertIsNotNone(self.finished_at())
+
+    def test_abandoned_game_is_not_finished(self):
+        self.judge(0, 0, "correct", 0)
+        first = self.game.id
+        self.start("test", ["C", "D"], confirm="yes")
+        self.assertIsNone(self.finished_at(first))
+        page = self.client.get(f"/resultat/{first}").get_data(as_text=True)
+        self.assertIn(", avsluttet ", page)
+        self.assertNotIn(", ferdig ", page)
 
     def test_landing_page_names_every_tied_winner(self):
         self.judge(0, 0, "correct", 0)
@@ -502,7 +566,35 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.game.name, "Test")
         self.assertIn("<h1>Test</h1>", client.get("/brett").get_data(as_text=True))
         with sqlite3.connect(self.db) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.make_client()  # opening it again doesn't try to add the column twice
+
+    def test_database_from_before_finished_games(self):
+        self.db.unlink()
+        quiz = json.dumps({k: v for k, v in QUIZ.items() if k != "players"})
+        played = {"scores": [100, 0], "used": {"0-0": 0, "0-1": None, "1-0": None}, "wrong": {}, "history": [{}]}
+        halfway = {"scores": [100, 0], "used": {"0-0": 0}, "wrong": {}, "history": [{}]}
+        final_left = {**played, "final": {"phase": "answer"}}
+        with sqlite3.connect(self.db) as db:  # the version 2 schema: no finished_at
+            db.executescript("""
+                CREATE TABLE quizzes (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
+                    data TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE games (id INTEGER PRIMARY KEY, quiz_id INTEGER REFERENCES quizzes(id) ON DELETE SET NULL,
+                    quiz TEXT NOT NULL, name TEXT, players TEXT NOT NULL, state TEXT NOT NULL,
+                    started_at TEXT NOT NULL, ended_at TEXT);
+                PRAGMA user_version = 2;
+            """)
+            for state, ended in [(played, "2026-01-01T22:00:00+00:00"), (halfway, "2026-01-02T22:00:00+00:00"),
+                                 (final_left, "2026-01-03T22:00:00+00:00"), (played, None)]:
+                db.execute("INSERT INTO games (quiz, players, state, started_at, ended_at) VALUES (?, ?, ?, ?, ?)",
+                           (quiz, '["A", "B"]', json.dumps(state), "2026-01-01T20:00:00+00:00", ended))
+        self.make_client()
+        with sqlite3.connect(self.db) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            rows = db.execute("SELECT finished_at FROM games ORDER BY id").fetchall()
+        self.assertEqual(rows[:3], [("2026-01-01T22:00:00+00:00",), (None,), (None,)])
+        self.assertIsNotNone(rows[3][0])  # the current game, played to the end
+        self.assertEqual(self.game.status(), "finished")
         self.make_client()  # opening it again doesn't try to add the column twice
 
     def test_untouched_game_is_not_kept(self):

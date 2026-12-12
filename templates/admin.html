@@ -82,7 +82,7 @@
       <li>
         <span class="muted">{{ g.started_at|when }}</span>
         <a href="{{ url_for('results', game_id=g.id) }}"><strong>{{ g.name }}</strong></a>{% if g.name != g.quiz.title %} <span class="muted">({{ g.quiz.title }})</span>{% endif %}
-        {% if not g.ended_at %}<span class="gold">(pågår)</span>{% endif %}
+        {% if g.status() == "ongoing" %}<span class="gold">(pågår)</span>{% endif %}
         <span class="muted">{{ g.state.used|length }} av {{ g.total_questions() }} spilt</span><br>
         {% for p in g.standings() %}{{ p.place }}. {{ p.name }} <strong>{{ p.score }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}
       </li>

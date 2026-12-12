@@ -11,7 +11,7 @@
   <div class="home-actions">
     <section class="home-card">
       <h2>Pågående spill</h2>
-      {% if game %}
+      {% if game and not game.is_over() %}
       <p><strong>{{ game_name }}</strong><br>
         {% if game_name != quiz.title %}<span class="muted">{{ quiz.title }}</span><br>{% endif %}
         <span class="muted">Startet {{ game.started_at|when }} ·
@@ -21,10 +21,12 @@
         <li>{{ p.place }}. {{ p.name }} <strong{% if p.score < 0 %} class="negative"{% endif %}>{{ p.score }}</strong></li>
         {% endfor %}
       </ol>
-      <a class="home-btn" href="{{ url_for('board') }}">
-        {%- if game.is_over() %}Se sluttresultat →{% else %}Fortsett →{% endif %}</a>
+      <a class="home-btn" href="{{ url_for('board') }}">Fortsett →</a>
       {% else %}
       <p class="muted">Ingen spill pågår.</p>
+      {% if game %}{# finished, and still on the TV: its podium is one click away #}
+      <a class="home-btn" href="{{ url_for('board') }}">Se sluttresultat for {{ game_name }} →</a>
+      {% endif %}
       {% endif %}
     </section>
 
@@ -52,7 +54,9 @@
           <span>🏆 {{ g.standings()|selectattr('place', 'equalto', 1)|map(attribute='name')|join(' og ') }}
             <span class="gold">{{ g.standings()[0].score }}</span></span>
           <span class="muted">{{ g.started_at|when }} · {{ g.quiz.players|length }} deltakere ·
-            {% if played < total %}avsluttet etter {{ played }} av {{ total }} spørsmål{% else %}alle {{ total }} spørsmål spilt{% endif %}</span>
+            {% if g.finished_at %}alle {{ total }} spørsmål spilt
+            {%- elif played < total %}avsluttet etter {{ played }} av {{ total }} spørsmål
+            {%- else %}avsluttet før finalen{% endif %}</span>
         </a>
       </li>
       {% endfor %}
