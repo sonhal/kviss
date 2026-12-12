@@ -306,10 +306,10 @@
         h("input", { type: "file", class: "builder-upload-input", hidden: true,
           accept: "audio/*,.mp3,.m4a,.mp4,.aac,.wav" })),
       h("p", { class: "muted builder-upload-status", "aria-live": "polite", hidden: true }),
-      field("Filnavn i media-mappen", "audio", { placeholder: "take-on-me.mp3" }),
+      audioPicker(path, q.audio),
       h("p", { class: "muted builder-audio-help",
-        text: `MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${MAX_AUDIO_MB} MB. Du kan også skrive navnet på en fil som `
-          + "allerede ligger i media-mappen på serveren." }),
+        text: "Velg en fil som allerede ligger på serveren (skriv for å søke), eller last opp en ny: "
+          + `MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${MAX_AUDIO_MB} MB.` }),
       h("div", { class: "builder-row builder-clip" },
         field("Start", "start", { placeholder: "0:00" }),
         field("Slutt", "end", { placeholder: "slutten" }),
@@ -614,6 +614,180 @@
     };
   }
 
+  // --- choosing an audio file that is on the server ------------------------------------
+  // The audio field is a combobox (WAI-ARIA 1.2 pattern, list autocomplete): typing filters the files in the
+  // media folder (GET /lag/lyd), ↓/↑ and Enter or a tap picks one. The text in the field is still the value, so
+  // a name can be typed by hand, and the page still works if the list can't be fetched.
+
+  const MAX_OPTIONS = 50;
+  let audioFiles = null; // [{ name, size, modified, quizzes }] once fetched
+  let audioFetch = null; // the request on its way
+  let audioFetched = 0; // when, for refreshing it at most once a minute
+  let audioFailed = false;
+
+  function audioPicker(path, value) {
+    const id = `b-${path.replaceAll(".", "-")}-audio`;
+    return h("div", { class: "builder-field builder-field-audio builder-combo" },
+      h("label", { for: id }, h("span", { text: "Lydfil" })),
+      h("input", { id, type: "text", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
+        "aria-controls": `${id}-list`, autocomplete: "off", spellcheck: "false", "data-path": `${path}.audio`,
+        placeholder: "Søk, f.eks. take on me", value }),
+      h("ul", { id: `${id}-list`, class: "builder-combo-list", role: "listbox", "aria-label": "Lydfiler på serveren",
+        hidden: true }));
+  }
+
+  function fetchAudioFiles() {
+    if (audioFetch || (audioFiles && Date.now() - audioFetched < 60_000)) return audioFetch;
+    audioFetch = fetch(root.dataset.audioListUrl, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((files) => {
+        audioFiles = files;
+        audioFailed = false;
+        audioFetched = Date.now();
+      }, () => { audioFailed = !audioFiles; })
+      .finally(() => {
+        audioFetch = null;
+        const input = document.activeElement;
+        if (input?.getAttribute("role") === "combobox" && input.getAttribute("aria-expanded") === "true") {
+          renderOptions(input);
+        }
+      });
+    return audioFetch;
+  }
+
+  // Lower case without accents, and æ ø å as ae o a, so "ost" finds "Øst". Also where each character
+  // of the result came from, to mark the match in the original name.
+  function folded(value) {
+    let out = "";
+    const from = [];
+    [...value].forEach((ch, i) => {
+      const plain = ({ æ: "ae", ø: "o", Æ: "ae", Ø: "o" })[ch]
+        ?? ch.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+      for (const c of plain) {
+        out += c;
+        from.push(i);
+      }
+    });
+    return { text: out, from, chars: [...value] };
+  }
+
+  function matches(query) {
+    const q = folded(query.trim()).text;
+    const found = [];
+    for (const file of audioFiles || []) {
+      const name = folded(file.name);
+      const at = q ? name.text.indexOf(q) : 0;
+      if (at < 0) continue;
+      const base = name.text.lastIndexOf("/") + 1;
+      // A match at the start of the file name (or folder) first, then by name.
+      const rank = !q || at === base || at === 0 ? 0 : 1;
+      const end = q ? name.from[at + q.length - 1] + 1 : 0;
+      found.push({ file, rank, start: q ? name.from[at] : 0, end, chars: name.chars });
+    }
+    return found.sort((a, b) => a.rank - b.rank || a.file.name.localeCompare(b.file.name, "nb"));
+  }
+
+  function renderOptions(input) {
+    const list = document.getElementById(input.getAttribute("aria-controls"));
+    const note = (text) => h("li", { class: "builder-combo-note", role: "presentation", text });
+    input.removeAttribute("aria-activedescendant");
+    if (!audioFiles) {
+      list.replaceChildren(note(audioFailed ? "Fant ikke lydfilene. Du kan fortsatt skrive filnavnet."
+        : "Henter lydfiler …"));
+      return;
+    }
+    const found = matches(input.value);
+    const shown = found.slice(0, MAX_OPTIONS);
+    list.replaceChildren(...shown.map(({ file, start, end, chars }, i) => {
+      const name = h("span", { class: "builder-combo-name" }, chars.slice(0, start).join(""),
+        end > start ? h("mark", { text: chars.slice(start, end).join("") }) : null, chars.slice(end).join(""));
+      const meta = [megabytes(file.size), file.quizzes.length ? `brukes i ${file.quizzes.map((t) => `«${t}»`).join(", ")}` : null];
+      return h("li", { id: `${list.id}-${i}`, role: "option", class: "builder-combo-option", "aria-selected": "false",
+        "data-name": file.name }, name, h("span", { class: "muted", text: meta.filter(Boolean).join(" · ") }));
+    }));
+    if (!found.length) {
+      list.append(note(audioFiles.length ? "Ingen treff. Du kan skrive filnavnet selv, eller laste opp filen."
+        : "Ingen lydfiler på serveren ennå. Last opp en."));
+    } else if (found.length > shown.length) {
+      list.append(note(`Viser ${shown.length} av ${found.length}. Skriv mer for å finne resten.`));
+    }
+  }
+
+  function openOptions(input) {
+    const list = document.getElementById(input.getAttribute("aria-controls"));
+    fetchAudioFiles();
+    renderOptions(input);
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+
+  function closeOptions(input) {
+    const list = document.getElementById(input.getAttribute("aria-controls"));
+    if (!list) return;
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function activeOption(input) {
+    const id = input.getAttribute("aria-activedescendant");
+    return id ? document.getElementById(id) : null;
+  }
+
+  function moveActive(input, step) {
+    const options = [...document.getElementById(input.getAttribute("aria-controls"))
+      .querySelectorAll('[role="option"]')];
+    if (!options.length) return;
+    const at = options.indexOf(activeOption(input));
+    const next = options[at < 0 ? (step > 0 ? 0 : options.length - 1) : (at + step + options.length) % options.length];
+    options.forEach((o) => o.setAttribute("aria-selected", String(o === next)));
+    input.setAttribute("aria-activedescendant", next.id);
+    next.scrollIntoView({ block: "nearest" });
+  }
+
+  function chooseFile(input, name) {
+    closeOptions(input);
+    if (input.value === name) return;
+    const question = input.closest(".builder-question");
+    if (clip?.question === question) stopClip();
+    input.value = name;
+    input.dispatchEvent(new Event("input", { bubbles: true })); // saved like typing
+  }
+
+  const isCombo = (el) => el?.getAttribute?.("role") === "combobox";
+
+  editor.addEventListener("focusin", (e) => { if (isCombo(e.target)) openOptions(e.target); });
+  editor.addEventListener("focusout", (e) => {
+    if (isCombo(e.target) && !e.target.parentElement.contains(e.relatedTarget)) closeOptions(e.target);
+  });
+  // Only typing filters: chooseFile's own input event (isTrusted false) leaves the list closed.
+  editor.addEventListener("input", (e) => { if (isCombo(e.target) && e.isTrusted) openOptions(e.target); });
+  editor.addEventListener("keydown", (e) => {
+    const input = e.target;
+    if (!isCombo(input)) return;
+    const open = input.getAttribute("aria-expanded") === "true";
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) openOptions(input);
+      moveActive(input, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter" && open) {
+      e.preventDefault(); // never submits the quiz from here
+      const option = activeOption(input);
+      if (option) chooseFile(input, option.dataset.name); else closeOptions(input);
+    } else if (e.key === "Escape" && open) {
+      e.preventDefault();
+      closeOptions(input);
+    }
+  });
+  // mousedown would take the focus from the field and close the list before the click.
+  editor.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".builder-combo-list")) e.preventDefault();
+  });
+  editor.addEventListener("click", (e) => {
+    const option = e.target.closest(".builder-combo-option");
+    if (option) chooseFile(option.closest(".builder-combo").querySelector("input"), option.dataset.name);
+  });
+
   // --- uploading an audio file -----------------------------------------------------------
   // ⤒ Last opp lydfil sends the file to POST /lag/lyd, which checks what it really is, stores it in the media
   // folder and answers with the file name; that name is put in the question's audio field. XHR rather than
@@ -659,6 +833,10 @@
       }
       q.source = "audio";
       q.audio = reply.file;
+      if (audioFiles && !audioFiles.some((f) => f.name === reply.file)) {
+        audioFiles.push({ name: reply.file, size: file.size, modified: new Date().toISOString(), quizzes: [] });
+        audioFiles.sort((a, b) => a.name.localeCompare(b.name, "nb"));
+      }
       draft.rev = (draft.rev || 0) + 1;
       if (draft === current) {
         const field = question.isConnected && question.querySelector(".builder-field-audio input");

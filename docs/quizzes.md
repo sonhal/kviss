@@ -34,8 +34,12 @@ as seconds (`75`) or minutes (`1:15`).
   (or at the end of the song), with the time shown while it plays. **■ Stopp** stops it, and only one clip plays at a
   time. A YouTube clip plays in the same invisible player as in the game, so a video whose owner blocks playing it
   outside YouTube says so here, before game night.
-- **⤒ Last opp lydfil** (under **♪ Musikk → En lydfil**) uploads a song from the phone or computer to the server's
-  media folder and fills in its file name. See [Upload an audio file](#upload-an-audio-file-in-the-builder).
+- **Lydfil** (under **♪ Musikk → En lydfil**) lists the audio files already on the server. Type part of a name to
+  filter it (case and accents don't matter, and `ø` matches `o`), then pick one with ↓ ↑ and Enter or a tap. Each
+  file shows its size and the stored quizzes that already use it. A name can still be typed by hand, and the server
+  checks that the file exists when the quiz is saved.
+- **⤒ Last opp lydfil** uploads a song from the phone or computer to the server's media folder and fills in its file
+  name. See [Upload an audio file](#upload-an-audio-file-in-the-builder).
 - **Last ned som fil** downloads the draft as quiz JSON, for a backup or for **Last opp kviss** on another server.
 - The builder needs JavaScript; without it, the page points to **Last opp kviss**.
 
@@ -137,7 +141,8 @@ Tap **▶ Test** to hear it, and set **Start** and **Slutt**.
 
 The same upload works from a script: `curl -u ":$PW" -F "file=@take-on-me.mp3" "$URL/lag/lyd"` answers
 `{"file": "take-on-me.mp3", "format": "MP3", "reused": false}` (`201`; `200` with `reused: true` for a file
-that was already there), or `400`/`413` with an `error`.
+that was already there), or `400`/`413` with an `error`. `curl -u ":$PW" "$URL/lag/lyd"` lists the files, as the
+builder's **Lydfil** list does: `[{"name", "size", "modified", "quizzes": [titles]}]`, sorted by name.
 
 ### Add a YouTube song
 

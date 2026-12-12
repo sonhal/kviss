@@ -73,3 +73,59 @@ class DraftsTest(BrowserTest):
         self.assertEqual(self.api_quiz("forste")["title"], "Første")
         self.assertEqual([d["quiz"]["title"] for d in self.drafts()], ["Andre"])
         self.assertIn("endrer «Første»", self.page.inner_text("#builder-drafts"))
+
+
+class AudioPickerTest(BrowserTest):
+    """The audio field lists the files on the server and filters them as you type."""
+
+    def music_question(self):
+        self.put_draft(QUIZ, origin="kilde")  # an edit of the stored quiz, so saving replaces it
+        question = self.page.locator(".builder-question").nth(1)  # Sport, 200: plays 80s/take on me.mp3
+        field = question.locator('[role="combobox"]')
+        return question, field
+
+    def test_typing_filters_and_the_keyboard_picks(self):
+        question, field = self.music_question()
+        field.fill("")
+        field.focus()
+        listbox = question.locator('[role="listbox"]')
+        listbox.locator('[role="option"]').first.wait_for()
+        self.assertEqual(listbox.locator('[role="option"]').count(), 3)
+        self.assertIn("brukes i «Kilde»", listbox.inner_text())
+
+        field.press_sequentially("ost")  # finds "Øst og vest.mp3": ø counts as o
+        self.page.wait_for_function("document.querySelectorAll('[role=option]').length === 1")
+        self.assertEqual(listbox.locator("mark").inner_text(), "Øst")
+        field.press("ArrowDown")
+        self.assertEqual(field.get_attribute("aria-activedescendant"), listbox.locator('[role="option"]').get_attribute("id"))
+        field.press("Enter")
+        self.assertEqual(field.input_value(), "Øst og vest.mp3")
+        self.assertEqual(field.get_attribute("aria-expanded"), "false")
+        self.assertTrue(self.page.is_visible("#builder-editor"))  # Enter picked a file, it didn't submit
+        self.wait_saved()
+        self.assertEqual(self.drafts()[0]["quiz"]["categories"][0]["questions"][1]["audio"], "Øst og vest.mp3")
+
+    def test_clicking_a_file_picks_it(self):
+        question, field = self.music_question()
+        field.fill("applaus")
+        question.locator('[role="option"]', has_text="applaus.wav").click()
+        self.assertEqual(field.input_value(), "applaus.wav")
+        self.assertTrue(question.locator('[role="listbox"]').is_hidden())
+
+    def test_no_match_and_a_name_typed_by_hand(self):
+        question, field = self.music_question()
+        field.fill("finnes ikke")
+        self.page.wait_for_selector("text=Ingen treff")
+        field.press("Escape")
+        self.assertEqual(field.input_value(), "finnes ikke")
+        self.assertTrue(question.locator('[role="listbox"]').is_hidden())
+
+    def test_without_the_list_the_field_still_works(self):
+        self.page.route("**/lag/lyd", lambda route: route.fulfill(status=500, body="nei"))
+        question, field = self.music_question()
+        field.focus()
+        self.page.wait_for_selector("text=Fant ikke lydfilene")
+        field.fill("80s/take on me.mp3")
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        self.assertEqual(self.api_quiz("kilde")["categories"][0]["questions"][1]["audio"], "80s/take on me.mp3")

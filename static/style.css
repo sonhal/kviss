@@ -980,3 +980,37 @@ a.cell:active { transform: scale(0.96); }
 .builder-actions button { font-size: 18px; }
 .builder-clip .builder-test { margin-left: auto; padding: 0 1em; }
 .builder-preview { margin: 0.2rem 0 0; font-size: 14px; }
+
+/* The audio file combobox: a list of the files on the server under the field. */
+.builder-combo { position: relative; }
+.builder-combo > label > span { display: block; margin-bottom: 0.2rem; color: var(--muted); font-size: 14px; }
+.builder-combo-list {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: calc(100% - 0.6rem);
+  max-height: min(20rem, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--used);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.builder-combo-option, .builder-combo-note {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.3rem 0.8rem;
+}
+.builder-combo-option { cursor: pointer; }
+.builder-combo-option .muted { font-size: 13px; }
+.builder-combo-option:hover, .builder-combo-option[aria-selected=true] { background: var(--tile); }
+.builder-combo-option[aria-selected=true] { outline: 2px solid var(--gold); outline-offset: -2px; }
+.builder-combo-name { overflow-wrap: anywhere; }
+.builder-combo-name mark { background: none; color: var(--gold); font-weight: 700; }
+.builder-combo-note { color: var(--muted); font-size: 14px; }
