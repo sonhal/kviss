@@ -50,7 +50,8 @@
     <li class="rule rule-final">
       <span class="rule-icon" aria-hidden="true">✍️</span>
       <h2>Finale</h2>
-      <p>Til slutt ett spørsmål for alle med over 0 poeng. Skriv innsats og svar på en lapp. Riktig gir innsatsen,
+      <p>Til slutt ett spørsmål for alle med over 0 poeng. Skriv innsats og svar på
+        {{ "din egen enhet" if game.device_final() else "en lapp" }}. Riktig gir innsatsen,
         feil trekker den fra.</p>
     </li>
     {% endif %}

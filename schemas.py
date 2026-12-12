@@ -372,6 +372,22 @@ class WagerForm(_Form):
             raise _fail("Skriv innsatsen som et helt tall.") from None
 
 
+class FinalEntryForm(_Form):
+    phase: Literal["category", "question"]
+    value: str
+
+    @field_validator("value")
+    @classmethod
+    def _value(cls, value, info: ValidationInfo):
+        value = value.strip()
+        if info.data.get("phase") == "category":
+            if not re.fullmatch(r"[0-9]{1,10}", value):
+                raise _fail("Skriv innsatsen som et helt tall.")
+        elif not value or len(value) > 300 or not value.isprintable():
+            raise _fail("Skriv et svar på 1–300 tegn.")
+        return value
+
+
 class FinalJudgeForm(_Form):
     """Whether one team's Final Jeopardy answer was right."""
     player: PlayerIndex

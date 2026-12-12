@@ -1,0 +1,6 @@
+<p class="clue-text">{{ quiz.final.question }}</p>
+{% set left = game.final_seconds_left() %}
+<div class="countdown{% if not left %} over{% endif %}" data-seconds="{{ final.seconds }}" data-left="{{ left }}">
+  <span class="countdown-number">{{ left or "Tiden er ute!" }}</span>
+  <div class="countdown-bar"><span style="width: {{ (100 * left / final.seconds)|round(1) }}%"></span></div>
+</div>

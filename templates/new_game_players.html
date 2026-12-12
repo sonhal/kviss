@@ -33,8 +33,8 @@
       </div>
       <h2>Finale</h2>
       {% if chosen.final %}
-      <p class="muted">Når brettet er tomt: kategorien «{{ chosen.final.category }}». Alle med over 0 poeng skriver
-        innsats og svar på en lapp, og du taster inn innsatsene før svaret vises.</p>
+      <p class="muted">Når brettet er tomt: kategorien «{{ chosen.final.category }}». Alle med over 0 poeng
+        leverer innsats og svar på sin egen enhet med dynamiske deltakere, ellers på en lapp.</p>
       {% else %}
       <p class="muted">Denne kvissen har ikke et finalespørsmål. Legg til <code>final</code> i kvissen for å bruke det
         (se <a class="gold" href="{{ url_for('upload_quiz') }}">Last opp kviss</a>).</p>

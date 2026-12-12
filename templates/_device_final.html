@@ -1,0 +1,66 @@
+{% set betting = phase == "category" %}
+{% if phase in ("category", "question") %}
+  {% if betting %}
+  <p class="finale-help">Sats fra 0 til hele poengsummen på din egen enhet.</p>
+  {% else %}
+  {% include "_final_question.html" %}
+  <p class="finale-help">Lever svaret på din egen enhet før tiden går ut.</p>
+  {% endif %}
+  <div class="finale-bets" data-final-phase="{{ phase }}" data-live-url="{{ url_for('board_live', code=game.room.code) }}">
+    <ul class="finale-teams">
+      {% for p in game.final_players() %}
+      <li data-final-player="{{ p }}">
+        <span class="player-name">{{ quiz.players[p] }}</span>
+        <span data-sent-label class="gold" {% if not game.final_sent(p) %}hidden{% endif %}>✓ Levert</span>
+        <details {% if game.final_sent(p) %}hidden{% endif %}>
+          <summary>Lever manuelt</summary>
+          <form method="post" class="finale-bet" action="{{ url_for('host_final_entry', code=game.room.code, player=p) }}">
+            <input type="hidden" name="phase" value="{{ phase }}">
+            <label>{{ 'Innsats 0–' ~ game.state.scores[p] if betting else 'Svar' }}
+              <input type="password" name="value" autocomplete="off" required maxlength="{{ 10 if betting else 300 }}"
+                     {% if betting %}inputmode="numeric" pattern="[0-9]+"{% endif %}>
+            </label>
+            <button class="tool">Lever</button>
+          </form>
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <p data-connection role="alert" hidden></p>
+    <form method="post" action="{{ url_for('final_question') if betting else url_for('reveal_final', code=game.room.code, player=final.order[0]) }}">
+      <button class="dd-go" data-advance {% if not game.final_ready() %}disabled{% endif %}>
+        {{ "Vis spørsmålet" if betting else "Vis første svar" }}
+      </button>
+    </form>
+    {% if not betting %}<p class="finale-help">Manglende svar regnes som feil når du viser første svar.</p>{% endif %}
+  </div>
+{% else %}
+  <p class="finale-question">{{ quiz.final.question }}</p>
+  <p class="clue-answer">Fasit: {{ quiz.final.answer }}</p>
+  {% set p = game.next_final_player() %}
+  {% if p is none %}
+  <form method="post" action="{{ url_for('final_done') }}">
+    <button class="dd-go">Se sluttresultat</button>
+  </form>
+  {% elif final.revealed == p %}
+  <p class="finale-help">Svar fra {{ quiz.players[p] }}</p>
+  <p class="clue-text">{{ final.answers.get(p|string, "Ikke levert") }}</p>
+  <form method="post" action="{{ url_for('final_judge') }}" class="finale-judge">
+    <input type="hidden" name="player" value="{{ p }}">
+    <span class="player-name">{{ quiz.players[p] }}</span> satset {{ game.final_wager(p) }}
+    {% if game.final_sent(p) %}<button name="result" value="correct" class="ok" aria-label="Riktig">✓</button>{% endif %}
+    <button name="result" value="wrong" class="bad" aria-label="Feil">✗</button>
+  </form>
+  {% else %}
+  <form method="post" action="{{ url_for('reveal_final', code=game.room.code, player=p) }}">
+    <button class="dd-go">Vis svaret til {{ quiz.players[p] }}</button>
+  </form>
+  {% endif %}
+  <ol class="finale-reveal">
+    {% for p in final.order if game.final_result(p) is not none %}
+    <li class="{{ 'ok' if game.final_result(p) else 'bad' }}">{{ quiz.players[p] }}
+      {{ '✓ +' if game.final_result(p) else '✗ −' }}{{ game.final_wager(p) }}</li>
+    {% endfor %}
+  </ol>
+{% endif %}
