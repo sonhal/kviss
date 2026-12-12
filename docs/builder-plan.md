@@ -1,7 +1,9 @@
 # Quiz builder improvement plan
 
-Status: proposed, not implemented. Follows the review of the builder (`/lag`) at commit `73cb097`, and covers
-making and editing quizzes, the editor's layout, and reusing questions, categories and audio files.
+Status: implemented (all five steps), with the browser tests in `tests/browser/test_builder.py`. Follows the review
+of the builder (`/lag`) at commit `73cb097`, and covers making and editing quizzes, the editor's layout, and reusing
+questions, categories and audio files. [docs/quizzes.md](quizzes.md#building-a-quiz-in-the-browser) describes the
+result for users; the differences from this plan are listed at the end.
 
 The work is in five steps. Each step leaves the builder usable and can be merged and released on its own. Step 1
 fixes ways to lose data and comes first. Later steps rebuild parts of the editor, and their browser checks build on
@@ -279,3 +281,15 @@ the copies are still in the draft. Save, then check with the API that the source
 - Manual check at 1440 × 1000 and 390 × 844. If possible, check once on a real iPhone in Safari, which the review
   didn't cover, especially for the combobox, the sticky bar and `<dialog>`.
 - `docs/quizzes.md` describes what changed.
+
+## As built: differences from the plan
+
+- **Step 1:** after a save that had edits made during it, the status says so and the ordinary **Lagre kvissen**
+  saves again; there is no separate **Lagre igjen** button.
+- **Step 3:** on a phone, ↑ ↓ for a question show once it is opened, to leave room for the question in each row.
+  Category names in the list get a red outline when something in them needs fixing. Only the builder's own
+  (Norwegian) check prefixes a problem with its place ("«Geografi», 300: …"); the server's messages already name it.
+- **Step 4:** copies are recorded in the draft as `imports` (source slug, title, what, when), which only lives in
+  localStorage. Picking the quiz being edited copies from its stored version.
+- **Step 5:** the board preview reuses the TV board's CSS classes, sized with container query units. The library
+  search filters the server-rendered list in the browser; no search endpoint was needed yet.

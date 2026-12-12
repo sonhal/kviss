@@ -265,8 +265,11 @@
 
   function renderReplaces() {
     const replaces = $(".builder-replaces", editor);
-    replaces.hidden = !current.origin;
+    replaces.hidden = !current.origin && !current.copyOf;
     replaces.replaceChildren();
+    if (!current.origin && current.copyOf) {
+      replaces.append(`En kopi av «${current.copyOf}». Den blir en ny kviss når du lagrer, og originalen blir som den er.`);
+    }
     if (current.origin) {
       replaces.append(`Endrer den lagrede kvissen «${current.originTitle || current.origin}». Når du lagrer, `
         + "erstattes den. Spill som allerede er startet, beholder sin egen kopi.");
@@ -654,7 +657,7 @@
   }
 
   document.addEventListener("keydown", (e) => {
-    if (views.editor.hidden || importDialog.open || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+    if (views.editor.hidden || importDialog.open || boardDialog.open || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
     if (e.target.closest("input, textarea, select, [contenteditable]")) return; // the field's own undo
     if (!undoStack.length) return;
     e.preventDefault();
@@ -769,6 +772,10 @@
       openImport();
       return false;
     },
+    preview: () => {
+      openBoard();
+      return false;
+    },
   };
 
   function moveCategory(i, step) {
@@ -803,6 +810,10 @@
         dropDraft(draft.id);
         renderDrafts();
       }
+      return;
+    }
+    if (action === "quiz-copy") {
+      copyQuiz(button);
       return;
     }
     if (action === "test") {
@@ -1530,6 +1541,94 @@
     // Back to the button that opened it, unless the import moved the focus to the copies.
     if (!editor.contains(document.activeElement) || document.activeElement === document.body) {
       focusFirst('[data-action="import"]');
+    }
+  });
+
+  // --- the stored quizzes on the start page: search, and copies -----------------------------
+  // ⧉ Kopi makes a new draft from a stored quiz, with no slug, so saving it makes a new quiz
+  // (named from the title) instead of replacing the original.
+
+  const librarySearch = $(".builder-library-search input");
+  librarySearch?.addEventListener("input", () => {
+    const query = folded(librarySearch.value.trim()).text;
+    let shown = 0;
+    root.querySelectorAll(".builder-library > li").forEach((li) => {
+      li.hidden = Boolean(query) && !folded(li.dataset.search).text.includes(query);
+      if (!li.hidden) shown++;
+    });
+    $(".builder-library-none").hidden = shown > 0;
+  });
+
+  function copyQuiz(button) {
+    button.disabled = true;
+    fetch(`${quizzesUrl}/${encodeURIComponent(button.dataset.slug)}`, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((quiz) => {
+        const form = fromQuiz(quiz);
+        form.slug = "";
+        form.title = `${form.title} (kopi)`.slice(0, 100);
+        const draft = { id: newId(), origin: null, originTitle: null, copyOf: quiz.title,
+          updated: new Date().toISOString(), rev: 0, quiz: form };
+        putDraft(draft);
+        if (location.pathname === root.dataset.homeUrl) location.hash = draftHref(draft.id);
+        else location.href = root.dataset.homeUrl + draftHref(draft.id);
+      }, () => {
+        button.disabled = false;
+        alert("Fikk ikke hentet kvissen. Prøv igjen.");
+      });
+  }
+
+  // --- the board, as the TV will show it -------------------------------------------------
+
+  const boardDialog = $("#builder-board");
+
+  function openBoard() {
+    const cats = current.quiz.categories;
+    const rows = Math.max(0, ...cats.map((c) => c.questions.length));
+    const board = h("div", { class: "board builder-board", style: `--cols: ${cats.length || 1}; --rows: ${rows || 1}` });
+    cats.forEach((cat) => board.append(h("div", { class: "cat", text: cat.name.trim() || "—" })));
+    for (let r = 0; r < rows; r++) {
+      cats.forEach((cat, ci) => {
+        const q = cat.questions[r];
+        board.append(q
+          ? h("button", { type: "button", class: `cell${missing(q).length ? " builder-board-missing" : ""}`, "data-board": "cell",
+            "data-ci": ci, "data-qi": r, "aria-label": `${cat.name.trim() || `Kategori ${ci + 1}`}, ${q.value.trim() || "uten poeng"}`
+              + `${missing(q).length ? `, mangler ${listing(missing(q))}` : ""}`,
+            text: q.value.trim() || "?" })
+          : h("div", { class: "cell empty" }));
+      });
+    }
+    $(".builder-board-frame", boardDialog).replaceChildren(board);
+    const notes = [];
+    if (!cats.length) notes.push("Kvissen har ingen kategorier ennå.");
+    if (cats.length > 6) notes.push(`${cats.length} kategorier gir smale kolonner. Rundt 6 passer best på en TV.`);
+    const uneven = cats.filter((c) => c.questions.length < rows);
+    if (cats.length && uneven.length) {
+      notes.push(`${listing(uneven.map((c) => `«${c.name.trim() || "uten navn"}»`))} har færre spørsmål enn de andre, `
+        + "så noen ruter blir tomme.");
+    }
+    const long = cats.filter((c) => c.name.trim().split(/\s+/).some((word) => word.length > 14));
+    if (long.length) notes.push(`Lange ord i ${listing(long.map((c) => `«${c.name.trim()}»`))} kan bli delt på TV-en.`);
+    if (cats.some((c) => c.questions.some((q) => missing(q).length))) notes.push("Ruter med rød kant mangler noe.");
+    $(".builder-board-notes", boardDialog).replaceChildren(...notes.map((text) => h("li", { text })));
+    boardDialog.showModal();
+    $('[data-board="close"]', boardDialog).focus();
+  }
+
+  boardDialog.addEventListener("click", (e) => {
+    if (e.target === boardDialog) {
+      boardDialog.close();
+      return;
+    }
+    const button = e.target.closest("[data-board]");
+    if (!button) return;
+    boardDialog.close();
+    if (button.dataset.board === "cell") {
+      const qi = Number(button.dataset.qi);
+      showCategory(Number(button.dataset.ci), qi);
+      focusFirst(`.builder-q-row[data-index="${qi}"]`);
+    } else {
+      focusFirst('[data-action="preview"]');
     }
   });
 

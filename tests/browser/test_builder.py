@@ -116,7 +116,7 @@ class AudioPickerTest(BrowserTest):
     def test_no_match_and_a_name_typed_by_hand(self):
         question, field = self.music_question()
         field.fill("finnes ikke")
-        self.page.wait_for_selector("text=Ingen treff")
+        self.page.wait_for_selector(".builder-combo-list >> text=Ingen treff")
         field.press("Escape")
         self.assertEqual(field.input_value(), "finnes ikke")
         self.assertTrue(question.locator('[role="listbox"]').is_hidden())
@@ -125,7 +125,7 @@ class AudioPickerTest(BrowserTest):
         self.page.route("**/lag/lyd", lambda route: route.fulfill(status=500, body="nei"))
         question, field = self.music_question()
         field.focus()
-        self.page.wait_for_selector("text=Fant ikke lydfilene")
+        self.page.wait_for_selector(".builder-combo-list >> text=Fant ikke lydfilene")
         field.fill("80s/take on me.mp3")
         self.page.click("button[type=submit]")
         self.page.wait_for_selector("#builder-saved:not([hidden])")
@@ -384,3 +384,50 @@ class ImportTest(BrowserTest):
                          {"value": 100, "question": "Regissør av Jaws?", "answer": "Steven Spielberg"})
         self.assertEqual(saved["categories"][0]["questions"][1]["audio"], "80s/take on me.mp3")
         self.assertEqual((self.api_quiz("kilde"), self.api_quiz("bibliotek")), sources)
+
+
+class LibraryTest(BrowserTest):
+    """The stored quizzes on the start page: searching them, and copying one."""
+
+    def test_search_the_stored_quizzes(self):
+        self.api_save({**QUIZ, "title": "Julekviss"})
+        self.open_builder()
+        self.assertEqual(self.page.locator(".builder-library > li:visible").count(), 2)
+        self.page.fill(".builder-library-search input", "jule")
+        self.assertEqual(self.page.locator(".builder-library > li:visible").all_inner_texts()[0].split("\n")[0], "Julekviss")
+        self.page.fill(".builder-library-search input", "geografi")  # category names count too
+        self.assertEqual(self.page.locator(".builder-library > li:visible").count(), 2)
+        self.page.fill(".builder-library-search input", "ingenting")
+        self.assertTrue(self.page.is_visible(".builder-library-none"))
+
+    def test_a_copy_is_a_new_quiz(self):
+        self.open_builder()
+        self.page.click('[data-action="quiz-copy"][data-slug="kilde"]')
+        self.page.wait_for_selector("#builder-editor:not([hidden])")
+        self.assertEqual(self.page.input_value("#b-title"), "Kilde (kopi)")
+        self.assertIn("En kopi av «Kilde»", self.page.inner_text(".builder-replaces"))
+        self.page.click('[data-action="cat-show"][data-index="1"]')
+        self.page.fill('[data-path="categories.1.name"]', "Geografi 2")
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        self.assertEqual(self.api_quiz("kilde-kopi")["categories"][1]["name"], "Geografi 2")
+        self.assertEqual(self.api_quiz("kilde")["categories"][1]["name"], "Geografi")
+
+
+class BoardPreviewTest(BrowserTest):
+    def test_the_board_as_on_tv(self):
+        self.put_draft({**QUIZ, "categories": [*QUIZ["categories"], {"name": "Tom", "questions": [
+            {"value": 100, "question": "Uten svar?"}]}]}, origin="kilde")
+        self.page.click('[data-action="preview"]')
+        board = self.page.locator("#builder-board .board")
+        self.assertEqual(board.locator(".cat").all_inner_texts(), ["SPORT", "GEOGRAFI", "TOM"])
+        self.assertEqual(board.locator("button.cell").count(), 6)
+        self.assertEqual(board.locator(".cell.empty").count(), 3)  # 3 rows × 3 columns, 6 questions
+        notes = self.page.inner_text(".builder-board-notes")
+        self.assertIn("«Sport» og «Tom» har færre spørsmål", notes)
+        self.assertIn("Ruter med rød kant mangler noe.", notes)
+        box = board.bounding_box()
+        self.assertAlmostEqual(box["width"] / box["height"], 16 / 9, places=1)
+        board.locator('button.cell[data-ci="2"]').click()  # goes to the question
+        self.assertFalse(self.page.locator("#builder-board").is_visible())
+        self.assertEqual(self.page.input_value('[data-path="categories.2.questions.0.question"]'), "Uten svar?")

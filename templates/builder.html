@@ -41,17 +41,24 @@
       <section>
         <h2>Rediger en lagret kviss</h2>
         {% if quizzes %}
-        <ul class="quiz-list">
+        <p class="muted">Å redigere en kviss erstatter den når du lagrer. <strong>⧉ Kopi</strong> lager i stedet en ny
+          kviss du kan endre, og originalen blir som den er.</p>
+        <label class="builder-field builder-library-search"><span>Søk</span>
+          <input type="search" autocomplete="off" placeholder="Tittel eller kategori"></label>
+        <ul class="quiz-list builder-library">
           {% for q in quizzes %}
-          <li>
+          <li class="builder-draft" data-search="{{ q.title }} {{ q.categories|map(attribute='name')|join(' ') }}">
             <a class="quiz-pick" href="{{ url_for('edit_quiz', slug=q.slug) }}">
               <strong>{{ q.title }}</strong>
               <span class="muted">{{ q.categories|length }} {{ "kategori" if q.categories|length == 1 else "kategorier" }} · {{ q.questions }} spørsmål
                 {%- if q.final %} · finale{% endif %}</span>
             </a>
+            <button type="button" class="tool" data-action="quiz-copy" data-slug="{{ q.slug }}"
+                    aria-label="Lag en kopi av «{{ q.title }}»">⧉ Kopi</button>
           </li>
           {% endfor %}
         </ul>
+        <p class="muted builder-library-none" hidden>Ingen treff.</p>
         {% else %}
         <p class="muted">Ingen kviss er lagret ennå.</p>
         {% endif %}
@@ -97,6 +104,7 @@
           <p class="builder-nav-tools">
             <button type="button" class="tool" data-action="cat-add">＋ Ny kategori</button>
             <button type="button" class="tool" data-action="import">⇲ Hent fra annen kviss</button>
+            <button type="button" class="tool" data-action="preview">⊞ Se brettet</button>
           </p>
         </nav>
         <div class="builder-categories"></div>
@@ -155,6 +163,19 @@
           <select class="builder-import-target"></select></label>
         <button type="button" class="start" data-import="add-selected" disabled>Legg til spørsmål</button>
         <p class="builder-import-limit" aria-live="polite"></p>
+      </div>
+    </dialog>
+
+    {# --- the board as the TV will show it --- #}
+    <dialog id="builder-board" class="builder-dialog builder-board-dialog" aria-labelledby="b-board-title">
+      <div class="builder-dialog-head">
+        <h2 id="b-board-title">Slik blir brettet</h2>
+        <button type="button" class="tool" data-board="close" aria-label="Lukk">✕</button>
+      </div>
+      <div class="builder-dialog-body">
+        <p class="muted">Som på en TV (16:9). Trykk på en rute for å gå til spørsmålet.</p>
+        <div class="builder-board-frame"></div>
+        <ul class="builder-board-notes"></ul>
       </div>
     </dialog>
 

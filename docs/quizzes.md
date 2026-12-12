@@ -49,6 +49,12 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
   replaces that quiz.
 - **Editing a stored quiz** (`/lag/<slug>`) makes a draft from it that keeps its slug, so saving replaces it. Coming
   back later continues that draft, with a button to throw it away and start again from the stored version.
+- **⧉ Kopi** next to a stored quiz makes a new draft from it instead, titled "… (kopi)" and with no slug, so saving
+  it adds a new quiz and leaves the original as it is. **Søk** above the list filters the stored quizzes by title
+  and category names.
+- **⊞ Se brettet** shows the draft as the TV board will look (16:9), with a note about empty squares, many
+  categories or long words in category names. Squares with something missing have a red edge; tap one to go to that
+  question.
 - **A new quiz never replaces another one by accident.** If its title gives a slug that is already taken, the page
   asks before replacing that quiz.
 - **▶ Test** under **♪ Musikk** plays the clip as the question screen will: from Start, stopping by itself at Slutt
