@@ -1,3 +1,4 @@
+{% from "_manual_final.html" import manual_entry %}
 {% set betting = phase == "category" %}
 {% if phase in ("category", "question") %}
   {% if betting %}
@@ -12,17 +13,7 @@
       <li data-final-player="{{ p }}">
         <span class="player-name">{{ quiz.players[p] }}</span>
         <span data-sent-label class="gold" {% if not game.final_sent(p) %}hidden{% endif %}>✓ Levert</span>
-        <details {% if game.final_sent(p) %}hidden{% endif %}>
-          <summary>Lever manuelt</summary>
-          <form method="post" class="finale-bet" action="{{ url_for('host_final_entry', code=game.room.code, player=p) }}">
-            <input type="hidden" name="phase" value="{{ phase }}">
-            <label>{{ 'Innsats 0–' ~ game.state.scores[p] if betting else 'Svar' }}
-              <input type="password" name="value" autocomplete="off" required maxlength="{{ 10 if betting else 300 }}"
-                     {% if betting %}inputmode="numeric" pattern="[0-9]+"{% endif %}>
-            </label>
-            <button class="tool">Lever</button>
-          </form>
-        </details>
+        {{ manual_entry(game, p) }}
       </li>
       {% endfor %}
     </ul>

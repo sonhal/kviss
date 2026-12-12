@@ -3,7 +3,9 @@
 {% block body_class %}page-host{% endblock %}
 {% block content %}
 {# Fallback without JavaScript: reload every few seconds. app.js polls instead. #}
+{% if not (game and game.device_final() and game.final_on()) %}
 <noscript><meta http-equiv="refresh" content="3"></noscript>
+{% endif %}
 <header class="topbar">
   <h1>Vertsvisning</h1>
   <nav><span class="live" data-live>● Live</span></nav>

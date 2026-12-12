@@ -28,8 +28,10 @@ each submission **Levert** without showing the amount. Once all wagers are locke
 **Vis spørsmålet** to start the countdown. Players enter up to 300 characters and tap **Lever svar**.
 The server uses the original deadline even after a reload.
 
-If a device disconnects, use **Lever manuelt** next to that player on the TV. The host can fill in a
-missing wager or answer but cannot replace a submission. Enter zero for a player who wants to wager
+If a device disconnects, open **Vertsvisning** (`/vert`) on a second device and choose **Lever manuelt**
+next to the player. Check the entry on your screen and tap **Lever**. The TV shows only the submission
+status until the reveal. You can also use **Lever manuelt** on the TV, where typing is masked.
+The host can fill in a missing wager or answer but cannot replace a submission. Enter zero for a player who wants to wager
 nothing. The host can still record a missing answer after time runs out, up to the first reveal.
 
 Once everyone has answered or time is up, **Vis første svar** reveals the lowest-scoring player's answer
@@ -91,7 +93,7 @@ players are judged. The results page includes the revealed answers and wagers.
 - **Regler** (`/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
 - **Vertsvisning** (`/vert`): open this on a **second device** to see the answer while you host. It follows the TV
   live, updating about a second after you open a question. It shows the question, the answer in large text, who
-  has answered wrong and the scores. It is read-only: it has no buttons and can't change the game.
+  has answered wrong and the scores. Its only game controls are for [missing wagers and answers](#final-jeopardy-on-player-devices) in a dynamic final.
   Log in with the same password. The link is also on the admin page.
 - **Music questions**: the question screen gets **▶ Spill av** / **❚❚ Pause** and **↺ Fra start** buttons
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube

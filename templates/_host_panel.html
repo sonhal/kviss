@@ -1,4 +1,5 @@
 <div class="host-panel" data-version="{{ version }}">
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   {% if not game %}
   <p class="host-idle">Ingen spill pågår</p>
   <p class="host-progress">Start et spill fra startsiden.</p>
@@ -40,15 +41,18 @@
   <p class="host-answer">{{ quiz.final.answer }}</p>
   {% endif %}
   {% if game.device_final() %}
+  {% from "_manual_final.html" import manual_entry %}
   <p class="host-progress">{{ {"category": "Innsats", "question": "Svar", "answer": "Vurdering"}[final.phase] }}</p>
-  <ul class="host-final">
+  <ul class="host-final" {% if final.phase in ("category", "question") %}
+      data-entries="{{ game.room.code }}-{{ final.phase }}-{{ game.state.scores|join(',') }}"{% endif %}>
     {% for p in game.final_players() %}
     <li>{{ quiz.players[p] }}:
       {% if game.final_visible(p) %}
       {{ final.answers.get(p|string, "Ikke levert") }} · satset {{ game.final_wager(p) }}
       {% if game.final_result(p) is not none %}{{ "✓" if game.final_result(p) else "✗" }}{% endif %}
       {% elif final.phase == "answer" %}Venter på visning
-      {% elif game.final_sent(p) %}✓ Levert{% else %}Venter{% endif %}
+      {% elif game.final_sent(p) %}<span class="gold">✓ Levert</span>
+      {% else %}Venter {{ manual_entry(game, p, host=True) }}{% endif %}
     </li>
     {% endfor %}
   </ul>

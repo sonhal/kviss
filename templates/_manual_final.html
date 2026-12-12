@@ -1,0 +1,16 @@
+{% macro manual_entry(game, p, host=False) %}
+  {% set phase = game.final_phase() %}
+  {% set betting = phase == "category" %}
+  <details {% if game.final_sent(p) %}hidden{% endif %}>
+    <summary>Lever manuelt</summary>
+    <form method="post" class="finale-bet"
+          action="{{ url_for('host_final_entry', code=game.room.code, player=p, view='host' if host else none) }}">
+      <input type="hidden" name="phase" value="{{ phase }}">
+      <label>{{ 'Innsats 0–' ~ game.state.scores[p] if betting else 'Svar' }}
+        <input type="{{ 'text' if host else 'password' }}" name="value" autocomplete="off" required
+               maxlength="{{ 10 if betting else 300 }}" {% if betting %}inputmode="numeric" pattern="[0-9]+"{% endif %}>
+      </label>
+      <button class="tool">Lever</button>
+    </form>
+  </details>
+{% endmacro %}

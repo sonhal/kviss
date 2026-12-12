@@ -1088,6 +1088,29 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.game.state["scores"], [200, 200, 0])
         self.assertIn("Ada&#39;s guess", self.client.get("/brett").text)
 
+    def test_private_host_view_can_supply_missing_final_entries(self):
+        a, _, _ = self.device_finalists()
+        self.client.get("/brett")  # TV follows the redirect from the last question to the final
+        url = self.manual + "1?view=host"
+        self.assertIn(url, self.client.get("/vert/panel").text)
+        error = self.client.post(url, data={"phase": "category", "value": "101"})
+        self.assertEqual(error.status_code, 400)
+        self.assertIn("Vertsvisning", error.text)
+        self.assertIn("fra 0 til 100", error.text)
+        a.post(self.submit, data={"phase": "category", "value": "0"})
+        self.assertNotIn(self.manual + "0", self.client.get("/vert").text)
+        wager = self.client.post(url, data={"phase": "category", "value": "76"})
+        self.assertEqual(wager.location, "/vert")
+        self.assertTrue(self.client.get(self.live).json["ready"])
+        self.assertNotIn(url, self.client.get("/vert").text)
+        self.client.post("/finale/sporsmal")
+        self.assertIn(url, self.client.get("/vert/panel").text)
+        answer = self.client.post(url, data={"phase": "question", "value": "Private guess"})
+        self.assertEqual(answer.location, "/vert")
+        self.assertIn(1, self.client.get(self.live).json["sent"])
+        for path in ("/vert", "/brett", self.live):
+            self.assertNotIn("Private guess", self.client.get(path).text)
+
     def test_final_deadline_and_host_fallback(self):
         a, b, _ = self.device_finalists()
         a.post(self.submit, data={"phase": "category", "value": "0"})

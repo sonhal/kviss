@@ -1026,13 +1026,18 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     @app.post("/finale/<code>/lever/<int:player>")
     def host_final_entry(code, player):
         game = invited_game(code)
+        from_host = request.args.get("view") == "host"
         if not game.device_final() or not game.final_on():
+            if from_host:
+                return redirect(url_for("host"))
             abort(400)
         try:
             game.submit_final(player, parse_form(FinalEntryForm, request.form.to_dict()), host=True)
         except FormError as e:
+            if from_host:
+                return render_template("host.html", error=str(e), **host_context()), 400
             return render_template("final_round.html", error=str(e)), 400
-        return redirect(url_for("board"))
+        return redirect(url_for("host" if from_host else "board"))
 
     @app.post("/finale/<code>/vis/<int:player>")
     def reveal_final(code, player):
@@ -1120,7 +1125,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         values = [q["value"] for cat in game.quiz["categories"] for q in cat["questions"]]
         return render_template("rules.html", values=values)
 
-    # Host view for a second device: read-only, follows the TV live.
+    # Host view follows the TV live and can fill in missing device entries in the final.
     def host_context():
         game = kviss.game
         ctx = {"current": None, "version": game.version if game else 0}
