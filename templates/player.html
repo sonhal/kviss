@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Bli med · {{ game_name }}{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', filename='buzz.js') }}"></script>{% endblock %}
+{% block content %}
+<main class="admin handset">
+  <section>
+    <p class="muted">{{ game_name }}</p>
+    {% if closed %}
+    <h1>Påmeldingen er stengt</h1>
+    <p>Har du allerede meldt deg på? Åpne lenken i samme nettleser som sist.</p>
+    {% elif player %}
+    <h1>{{ player }}</h1>
+    <div data-handset data-live-url="{{ url_for('player_status', code=game.room.code) }}"
+         data-buzz-url="{{ url_for('buzz', code=game.room.code) }}">
+      <p class="turn-status" role="status">Venter på spillet …</p>
+      <button type="button" class="buzzer" disabled>Svar</button>
+      <p data-connection role="alert" hidden></p>
+    </div>
+    {% else %}
+    <h1>Bli med i spillet</h1>
+    <form class="players-form" method="post">
+      <label for="name">Navn eller lagnavn</label>
+      <input type="text" id="name" name="name" maxlength="{{ limit }}" required autofocus autocomplete="nickname">
+      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      <button class="start">Bli med</button>
+    </form>
+    {% endif %}
+    <noscript>Slå på JavaScript for å bruke svarknappen.</noscript>
+  </section>
+</main>
+{% endblock %}

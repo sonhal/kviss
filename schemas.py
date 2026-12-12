@@ -263,7 +263,8 @@ Checkbox = Annotated[bool, BeforeValidator(lambda v: v == "yes")]  # value="yes"
 
 class NewGameForm(_Form):
     name: Annotated[str, StringConstraints(strip_whitespace=True)] = ""  # empty = named after the quiz
-    players: Annotated[list[str], BeforeValidator(_lines)] = []
+    dynamic: Checkbox = False
+    players: Annotated[list[str], BeforeValidator(_lines)] = Field(default_factory=list, validate_default=True)
     confirm: Checkbox = False
     # Daily Doubles: hidden on this many tiles, picked at random when the game starts.
     daily_double: Checkbox = False
@@ -308,7 +309,9 @@ class NewGameForm(_Form):
 
     @field_validator("players")
     @classmethod
-    def _players(cls, names):
+    def _players(cls, names, info: ValidationInfo):
+        if info.data.get("dynamic"):
+            return []
         if not names:
             raise _fail("Skriv inn minst én deltaker.")
         if len(names) > MAX_PLAYERS:
@@ -320,10 +323,23 @@ class NewGameForm(_Form):
         return names
 
 
+class JoinForm(_Form):
+    name: str = Field(default="", validate_default=True)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, name):
+        name = name.strip()
+        if not name or not name.isprintable() or len(name) > MAX_NAME:
+            raise _fail(f"Skriv et navn på 1–{MAX_NAME} tegn.")
+        return name
+
+
 PlayerIndex = Annotated[int, Field(ge=0, lt=MAX_PLAYERS)]
 
 
 class JudgeForm(_Form):
+    turn: str = ""
     result: Literal["correct", "wrong", "nobody"]
     player: PlayerIndex | None = None  # not sent with "nobody"
     reveal: bool = False  # "1" if the answer was showing when the host judged, else "0"

@@ -5,8 +5,10 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from pathlib import Path
+from threading import Barrier
 from unittest import mock
 
 from app import BASE_DIR, ConfigError, create_app, load_quiz, main
@@ -93,6 +95,113 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.game.state["scores"], [-200, 200])
         self.judge(0, 1, "correct", 0)  # question already used
         self.assertEqual(self.game.state["scores"], [-200, 200])
+
+    def lobby(self, **options):
+        response = self.client.post("/nytt/test", data={"dynamic": "yes", **options})
+        self.assertEqual(response.location, "/brett")
+        self.assertEqual(self.game.quiz["players"], [])
+        code = self.game.room["code"]
+        self.invite = f"/spill/{code}"
+        self.begin = f"/brett/start/{code}"
+        self.live = f"/brett/live/{code}"
+
+    def join(self, name):
+        client = self.app.test_client()
+        response = client.post(self.invite, data={"name": name}, follow_redirects=True)
+        self.assertIn("data-handset", response.text)
+        return client
+
+    def test_dynamic_lobby(self):
+        self.assertEqual(self.client.post("/nytt/test").status_code, 400)
+        self.lobby(players="ignored")
+        self.assertIn(self.invite, self.client.get("/brett").text)
+        self.client.post(self.begin)
+        self.assertEqual(self.client.get("/q/0/0").location, "/brett")
+        a = self.join(" Liv ")
+        a.post(self.invite, data={"name": "Kari"})
+        for name in ("", "  ", "LIV", "A" * 41, "a\nb"):
+            self.assertEqual(self.client.post(self.invite, data={"name": name}).status_code, 400)
+        self.assertEqual(self.client.get(self.live).json["players"], ["Liv"])
+        self.assertTrue(a.get(self.invite + "/status").json["waiting"])
+        self.client.post(self.begin)
+        self.assertEqual(self.client.post(self.invite, data={"name": "Per"}).status_code, 403)
+        token = a.get_cookie("kviss_player", path="/spill").value
+        self.client = self.make_client()
+        self.client.set_cookie("kviss_player", token, path="/spill")
+        self.assertIn("Liv", self.client.get(self.invite).text)
+        self.assertFalse(self.client.get(self.invite + "/status").json["waiting"])
+        self.assertEqual(self.game.state["scores"], [0])
+        self.start("test", ["C"])
+        self.assertEqual(self.client.get(self.invite).status_code, 410)
+
+    def test_invitation_does_not_require_host_login(self):
+        self.lobby()
+        self.client = self.make_client(password="host")
+        a = self.join("A")
+        self.assertNotIn("A1", a.get(self.invite).text)
+        self.assertEqual(a.get(self.invite + "/status").status_code, 200)
+        self.assertEqual(self.client.get(self.invite + "/status").status_code, 403)
+        self.assertEqual(self.client.post(self.invite + "/buzz").status_code, 403)
+        self.assertEqual(a.post(self.invite + "/buzz", headers={"Origin": "https://other.example"}).status_code, 403)
+        for url in ("/vert", "/brett", self.live, "/api/quizzes"):
+            self.assertEqual(a.get(url).status_code, 401)
+        self.assertEqual(a.post(self.begin).status_code, 401)
+
+    def test_competing_buzzes_and_retry(self):
+        self.lobby()
+        devices = [self.join("Liv"), self.join("Per")]
+        self.client.post(self.begin)
+        self.client.get("/q/0/0")
+        turn = devices[0].get(self.invite + "/status").json["turn"]
+        ready = Barrier(2, timeout=5)
+
+        def buzz(client):
+            ready.wait()
+            return client.post(self.invite + "/buzz", data={"turn": turn}).json["mine"]
+
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(buzz, devices))
+        self.assertEqual(sum(results), 1)
+        first, other = results.index(True), results.index(False)
+        self.assertEqual(self.client.get(self.live).json["first"], first)
+        self.assertIn(self.game.quiz["players"][first] + " svarer", self.client.get("/vert").text)
+        judge = "/q/0/0/judge"
+        self.client.post(judge, data={"result": "correct", "player": other, "turn": turn})
+        self.assertEqual(self.game.state["scores"], [0, 0])
+        self.client.post(judge, data={"result": "wrong", "player": first, "turn": turn}, follow_redirects=True)
+        self.assertEqual(self.game.state["scores"][first], -100)
+        retry = devices[other].get(self.invite + "/status").json["turn"]
+        self.assertTrue(retry)
+        buzz_url = self.invite + "/buzz"
+        self.assertFalse(devices[other].post(buzz_url, data={"turn": turn}).json["mine"])
+        self.assertFalse(devices[first].post(buzz_url, data={"turn": retry}).json["mine"])
+        self.assertTrue(devices[other].post(buzz_url, data={"turn": retry}).json["mine"])
+        self.client.post(judge, data={"result": "correct", "player": other, "turn": retry})
+        self.assertEqual(self.game.state["scores"][other], 100)
+        self.client.post("/undo")
+        self.assertIsNone(devices[other].get(self.invite + "/status").json["turn"])
+        self.client.post("/reset", data={"confirm": "yes"})
+        self.client.get("/q/0/0")
+        self.assertTrue(devices[first].get(self.invite + "/status").json["turn"])
+
+    def test_buzz_only_on_live_unrevealed_regular_questions(self):
+        self.lobby(daily_double="yes", daily_doubles="1")
+        a = self.join("Liv")
+        self.client.post(self.begin)
+        dd = self.game.state["daily_doubles"][0].replace("-", "/")
+        regular = next(q for q in ("0/0", "0/1") if q != dd)
+        question = "/q/" + regular
+        status = self.invite + "/status"
+        for url in ("/brett", "/q/" + dd, question + "?test=1"):
+            self.client.get(url)
+            self.assertIsNone(a.get(status).json["turn"])
+        self.client.get(question)
+        turn = a.get(status).json["turn"]
+        self.client.get(question + "?reveal=1")
+        self.assertFalse(a.post(self.invite + "/buzz", data={"turn": turn}).json["mine"])
+        self.client.post(question + "/judge", data={"result": "nobody", "turn": turn})
+        self.assertIsNone(a.get(status).json["turn"])
+        self.assertEqual(self.game.state["scores"], [0])
 
     def test_undo_and_game_over(self):
         self.judge(0, 0, "correct", 0)

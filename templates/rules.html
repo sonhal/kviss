@@ -17,7 +17,11 @@
     <li class="rule">
       <span class="rule-icon" aria-hidden="true">✋</span>
       <h2>Svar</h2>
+      {% if game.room %}
+      <p>Trykk på svarknappen på din egen enhet. Den som er først, får svare.</p>
+      {% else %}
       <p>Rekk opp hånda for å svare. Programlederen avgjør hvem som var først.</p>
+      {% endif %}
     </li>
     <li class="rule rule-ok">
       <span class="rule-icon" aria-hidden="true">✓</span>

@@ -7,6 +7,8 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 
 - **The classic board.** Categories and point values. The host opens a question, reveals the answer, and taps
   ✓ or ✗ for each team; wrong answers subtract points and lock that team out of the question.
+- **Optional phone buzzers.** Choose **Dynamiske deltakere med svarknapp** when starting a game. Players
+  scan a QR code or open a link to register. The first to buzz gets to answer.
 - **Daily Doubles and Final Jeopardy** (*Dagens dobbel*, *Finale*). Both are optional and turned on per game, with
   wagers checked against each team's score and a countdown for the final.
 - **Music questions.** Play a clip from YouTube (sound only, so the title doesn't give it away) or from an audio
@@ -20,8 +22,7 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 - **Nothing is lost on a reload.** Every action is saved to SQLite, so a reloaded phone or restarted server
   picks up the same game. **Angre** (undo) reverts up to 50 steps.
 - **History and results.** Every finished game is kept, with a per-question grid of who answered what.
-- **Works without JavaScript.** The JS adds animations, an in-place answer reveal and a screen wake lock; the
-  game itself is plain forms and links.
+- **Classic games work without JavaScript.** Live registration updates and buzzers need JavaScript.
 
 [docs/playing.md](docs/playing.md) describes every screen and rule in detail.
 

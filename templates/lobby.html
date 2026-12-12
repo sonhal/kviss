@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Påmelding · {{ game_name }}{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', filename='buzz.js') }}"></script>{% endblock %}
+{% block content %}
+<header class="topbar">
+  <h1>{{ game_name }}</h1>
+  <nav><a class="tool" href="{{ url_for('home') }}">← Hjem</a></nav>
+</header>
+<main class="admin lobby" data-lobby data-live-url="{{ url_for('board_live', code=game.room.code) }}">
+  <section>
+    <h2>Bli med i spillet</h2>
+    <img class="join-qr" src="{{ qr }}" alt="Skann for å bli med">
+    <p>Skann QR-koden eller åpne</p>
+    <a class="join-link" href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a>
+    <p><button type="button" data-copy hidden>Kopier lenke</button></p>
+    {% if request.host.split(':')[0] in ('localhost', '127.0.0.1', '0.0.0.0') or request.host.startswith('[::1]') %}
+    <p class="gold">Åpne denne siden med serverens nettverksadresse før du deler lenken med andre enheter.</p>
+    {% endif %}
+  </section>
+  <section>
+    <h2>Deltakere · <span data-count>{{ quiz.players|length }}</span></h2>
+    <p data-empty {% if quiz.players %}hidden{% endif %}>Venter på deltakere …</p>
+    <ul class="roster" aria-live="polite">{% for name in quiz.players %}<li>{{ name }}</li>{% endfor %}</ul>
+    <form class="players-form" method="post" action="{{ url_for('start_board', code=game.room.code) }}">
+      <button class="start" {% if not quiz.players %}disabled{% endif %}>Start spillet →</button>
+    </form>
+    <p class="muted">Påmeldingen stenger når du starter spillet.</p>
+    <p data-connection role="alert" hidden></p>
+    <noscript>Oppdater siden for å se nye deltakere.</noscript>
+  </section>
+</main>
+{% endblock %}

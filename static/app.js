@@ -25,15 +25,31 @@
   // Coming back with the browser's Back button can restore the old page from
   // cache with the name still set; clear it so names stay unique.
   // The same goes for forms already marked as submitted below.
-  addEventListener("pageshow", () => {
+  addEventListener("pageshow", (event) => {
+    // A cached board skips GET /brett, which normally closes the live turn.
+    if (event.persisted && document.querySelector(".board[data-dynamic]")) location.reload();
     document.querySelectorAll("a.cell").forEach((t) => { t.style.viewTransitionName = ""; });
     document.querySelectorAll("form[data-sent]").forEach((f) => { delete f.dataset.sent; });
   });
 
+  const dynamic = document.querySelector('input[name="dynamic"]');
+  if (dynamic) {
+    const updateMode = () => {
+      document.getElementById("manual-players").hidden = dynamic.checked;
+      const players = document.getElementById("players");
+      players.disabled = dynamic.checked;
+      players.required = !dynamic.checked;
+      dynamic.form.querySelector(".start").textContent = dynamic.checked ? "Åpne påmelding" : "Start spillet";
+    };
+    dynamic.addEventListener("change", updateMode);
+    addEventListener("pageshow", updateMode);
+    updateMode();
+  }
+
   // --- Reveal the answer in place -------------------------------------------
   const reveal = document.querySelector("a.reveal");
   const answer = document.querySelector(".clue-answer[hidden]");
-  if (reveal && answer) {
+  if (reveal && answer && !document.querySelector("[data-buzz-judge]")) {
     reveal.addEventListener("click", (e) => {
       e.preventDefault();
       reveal.remove();

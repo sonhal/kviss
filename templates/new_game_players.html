@@ -14,9 +14,14 @@
       <label for="name"><h2>Navn på spillet</h2></label>
       <p class="muted">Vises på TV-en og i historikken. Står det tomt, brukes navnet på kvissen.</p>
       <input id="name" name="name" type="text" maxlength="80" value="{{ name }}" autocomplete="off">
-      <label for="players"><h2>Deltakere</h2></label>
-      <p class="muted">Ett lag eller én person per linje.</p>
-      <textarea id="players" name="players" rows="4" required autofocus>{{ players }}</textarea>
+      <h2>Deltakere</h2>
+      <label><input type="checkbox" name="dynamic" value="yes"{% if dynamic %} checked{% endif %}>
+        Dynamiske deltakere med svarknapp</label>
+      <p class="muted">La deltakerne melde seg på med mobil eller PC. Den som trykker først, får svare.</p>
+      <div id="manual-players">
+        <label for="players">Ett lag eller én person per linje.</label>
+        <textarea id="players" name="players" rows="4">{{ players }}</textarea>
+      </div>
       <h2>Dagens dobbel</h2>
       <p class="muted">Skjult bak tilfeldige ruter. Ingen vet hvor, heller ikke du. Den som finner en, satser
         poeng og svarer alene.</p>
