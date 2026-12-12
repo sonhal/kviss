@@ -3,8 +3,8 @@
 Quizzes (title, categories, questions) are stored in a SQLite database and can be
 played again and again with different players. Quizzes are added as JSON through
 the API (/api/quizzes), uploaded or built in the browser (/last-opp, /lag), or with
-the `import` command. The host picks a quiz and types
-the players on /nytt, which starts a game.
+the `import` command. The host picks a quiz on /nytt, then enters players
+or opens registration for players with their own devices.
 
 Each game keeps a frozen copy of the quiz it was started with, so editing or
 deleting a quiz never changes a running game or the results of earlier ones.
@@ -13,6 +13,7 @@ browser or a restarted server picks up where the game left off.
 """
 
 import copy
+import hashlib
 import json
 import math
 import mimetypes
@@ -29,14 +30,16 @@ from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import segno
 from flask import (Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory,
                    url_for)
 from werkzeug.exceptions import RequestEntityTooLarge
 
 import audio
 from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, AudioTooLarge, audio_files, save_upload, size_text
-from schemas import (AUDIO_TYPES, FINAL_SECONDS, MIN_WAGER, AdjustForm, ConfigError, ConfirmForm, FinalJudgeForm,
-                     FormError, JudgeForm, NewGameForm, UndoForm, WagerForm, parse_form, parse_quiz)
+from schemas import (AUDIO_TYPES, FINAL_SECONDS, MAX_NAME, MAX_PLAYERS, MIN_WAGER, AdjustForm, ConfigError,
+                     ConfirmForm, FinalJudgeForm, FormError, JoinForm, JudgeForm, NewGameForm, UndoForm,
+                     WagerForm, parse_form, parse_quiz)
 
 BASE_DIR = Path(__file__).resolve().parent
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -276,7 +279,7 @@ class Store:
 
     # --- games -------------------------------------------------------------
 
-    def start_game(self, slug, players, name=None, daily_doubles=0, final_seconds=0):
+    def start_game(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False):
         """End the current game and start a new one, with `daily_doubles` Daily Doubles hidden
         on the board, and Final Jeopardy with a countdown of `final_seconds` (0 = none) if the
         quiz has a final question. Returns the new game's row, or None if there is no such quiz.
@@ -293,6 +296,9 @@ class Store:
             data = json.loads(quiz["data"])
             state = fresh_state(len(players), pick_daily_doubles(data, daily_doubles),
                                 final_seconds if data.get("final") else 0)
+            if dynamic:
+                code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))
+                state["room"] = {"code": code, "open": True, "devices": {}}
             game_id = db.execute(
                 "INSERT INTO games (quiz_id, quiz, name, players, state, started_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (quiz["id"], quiz["data"], name or None, json.dumps(players, ensure_ascii=False),
@@ -313,8 +319,10 @@ class Store:
         with self._db() as db:
             return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
 
-    def save_state(self, game_id, state):
+    def save_state(self, game_id, state, players=None):
         with self._db() as db:
+            if players is not None:  # joining: commit names, device bindings and scores together
+                db.execute("UPDATE games SET players = ? WHERE id = ?", (json.dumps(players), game_id))
             db.execute("UPDATE games SET state = ? WHERE id = ?", (json.dumps(state), game_id))
 
     def last_final_seconds(self):
@@ -355,12 +363,15 @@ class Game:
         # Live, in-memory only (not saved, not undoable): the question the TV is
         # showing, and a counter that changes whenever anything a viewer sees changes.
         self.current = None
+        self.turn = None
+        self.buzzer = None
+        self.revealed = False
         self.version = secrets.randbelow(1 << 30) if version is None else version
 
     # --- persistence -------------------------------------------------------
 
-    def _save(self):
-        self.store.save_state(self.id, self.state)
+    def _save(self, players=None):
+        self.store.save_state(self.id, self.state, players)
         self.version += 1
 
     def _checkpoint(self):
@@ -529,16 +540,75 @@ class Game:
             p["place"] = players[i - 1]["place"] if tied else i + 1
         return players
 
+    # --- dynamic players ---------------------------------------------------
+
+    @property
+    def room(self):
+        return self.state.get("room")
+
+    @property
+    def waiting(self):
+        return bool(self.room and self.room["open"])
+
+    def register(self, name, device):
+        """Called under the game lock, before the first checkpoint can exist."""
+        players = self.quiz["players"]
+        if not self.waiting:
+            raise FormError("Påmeldingen er stengt.")
+        if len(players) >= MAX_PLAYERS:
+            raise FormError("Spillet er fullt.")
+        if any(p.casefold() == name.casefold() for p in players):
+            raise FormError("Navnet er i bruk. Velg et annet.")
+        self.room["devices"][device] = len(players)
+        players.append(name)
+        self.state["scores"].append(0)
+        self._save(players)
+
+    def _new_turn(self):
+        # A late tap must never win a different question, or a retry after a wrong answer.
+        self.buzzer = None
+        self.turn = None
+        if self.room and self.current and not self.waiting:
+            c, r, test = self.current
+            if not test and not self.is_daily_double(c, r) and not self.is_used(c, r):
+                self.turn = secrets.token_urlsafe(12)
+
+    def available_turn(self, player):
+        if not self.turn or self.revealed or self.buzzer is not None:
+            return None
+        return None if player in self.wrong_players(*self.current[:2]) else self.turn
+
+    def buzz_status(self, player):
+        """Public view of the live turn. Read under the game lock, never send quiz data."""
+        wrong = self.wrong_players(*self.current[:2]) if self.turn else []
+        return {
+            "waiting": self.waiting, "over": self.is_over(),
+            "turn": self.available_turn(player),
+            "first": self.quiz["players"][self.buzzer] if self.buzzer is not None else None,
+            "mine": self.buzzer == player, "out": player in wrong,
+        }
+
+    def buzz(self, player, turn):
+        with self.lock:
+            if turn and turn == self.available_turn(player):
+                self.buzzer = player
+                self.version += 1
+            return self.buzz_status(player)
+
     # --- actions -----------------------------------------------------------
 
-    def set_current(self, c=None, r=None, test=False):
+    def set_current(self, c=None, r=None, test=False, reveal=False):
         """Remember which question the TV shows (None = the board), for the host view.
         test: opened from the admin page's music check, which doesn't reveal Daily Doubles."""
         current = None if c is None else (c, r, test)
         with self.lock:
             if current != self.current:
                 self.current = current
+                self.revealed = False
+                self._new_turn()
                 self.version += 1
+            if self.turn and reveal:
+                self.revealed = True
 
     def place_wager(self, c, r, player, amount):
         """Bet on a Daily Double. Returns None, or a message for the host if the bet isn't allowed."""
@@ -556,15 +626,20 @@ class Game:
             self._save()
             return None
 
-    def judge(self, c, r, player, result):
+    def judge(self, c, r, player, result, turn=""):
         """Apply a host decision. Returns True if the question is now finished."""
         q = self.question(c, r)
         key = f"{c}-{r}"
         with self.lock:
             if key in self.state["used"]:
                 return True
+            if turn and turn != self.turn:
+                return False
             if self.is_daily_double(c, r):
                 return self._judge_daily_double(key, player, result)
+            if self.room and (self.current != (c, r, False) or not turn
+                              or (result != "nobody" and player != self.buzzer)):
+                return False
             if result == "nobody":
                 self._checkpoint()
                 self.state["used"][key] = None
@@ -580,6 +655,7 @@ class Game:
                     self.state["wrong"].setdefault(key, []).append(player)
             else:
                 return False
+            self._new_turn()
             self._save()
             return key in self.state["used"]
 
@@ -612,6 +688,8 @@ class Game:
             if not self.state["history"]:
                 return
             self.state.update(self.state["history"].pop())
+            self.current = None
+            self._new_turn()
             self._save()
 
     def reset(self):
@@ -619,7 +697,12 @@ class Game:
         with self.lock:
             hidden = pick_daily_doubles(self.quiz, len(self.state["daily_doubles"]))
             final = self.state["final"]
+            room = self.room
             self.state = fresh_state(len(self.quiz["players"]), hidden, final["seconds"] if final else 0)
+            if room:
+                self.state["room"] = room
+            self.current = None
+            self._new_turn()
             self._save()
 
 
@@ -633,9 +716,9 @@ class Kviss:
         row = store.current_game()
         self.game = Game(row, store) if row else None
 
-    def start(self, slug, players, name=None, daily_doubles=0, final_seconds=0):
+    def start(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False):
         with self.lock:
-            row = self.store.start_game(slug, players, name, daily_doubles, final_seconds)
+            row = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic)
             if row is None:
                 return None
             # Continue the version count so the host view always notices the switch.
@@ -680,7 +763,11 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
 
     @app.before_request
     def guard():
-        if password:
+        # Players only need the invitation. Keep the board, host answers and all controls private.
+        public = request.endpoint in {"join", "player_status", "buzz"} or (
+            request.endpoint == "static" and request.view_args["filename"] in {
+                "style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "manifest.webmanifest"})
+        if password and not public:
             auth = request.authorization
             given = (auth.password or "") if auth else ""
             if not secrets.compare_digest(given.encode(), password.encode()):
@@ -714,11 +801,13 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         except FormError:
             abort(400)
 
-    def current_game():
+    def current_game(allow_lobby=False):
         """The game on the TV, or abort with a redirect to the landing page."""
         game = kviss.game
         if game is None:
             abort(redirect(url_for("home")))
+        if game.waiting and not allow_lobby:
+            abort(redirect(url_for("board")))
         return game
 
     # --- landing page and results ------------------------------------------
@@ -739,11 +828,89 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         rows = max(len(cat["questions"]) for cat in game.quiz["categories"])
         return render_template("results.html", g=game, rows=rows)
 
+    # --- player devices and lobby --------------------------------------------
+
+    def invited_game(code):
+        game = kviss.game
+        if not game or not game.room or game.room["code"] != code.upper():
+            abort(410, "Spillet er ikke lenger tilgjengelig.")
+        return game
+
+    def device_id(token):
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def device_player(game):
+        return game.room["devices"].get(device_id(request.cookies.get("kviss_player", "")))
+
+    @app.route("/spill/<code>", methods=["GET", "POST"])
+    def join(code):
+        submitted = request.form.to_dict() if request.method == "POST" else None
+        with kviss.lock:  # don't let a replacement game reuse the row during registration
+            game = invited_game(code)
+            with game.lock:
+                player = device_player(game)
+                if player is None and game.waiting and submitted is not None:
+                    try:
+                        entry = parse_form(JoinForm, submitted)
+                        token = secrets.token_urlsafe(32)
+                        game.register(entry.name, device_id(token))
+                    except FormError as e:
+                        return render_template("player.html", error=str(e), limit=MAX_NAME), 400
+                    response = redirect(url_for("join", code=code))
+                    response.set_cookie("kviss_player", token, httponly=True, samesite="Lax", path="/spill")
+                    return response
+        if player is not None:
+            return render_template("player.html", player=game.quiz["players"][player])
+        if not game.waiting:
+            return render_template("player.html", closed=True), 403
+        return render_template("player.html", limit=MAX_NAME)
+
+    @app.get("/spill/<code>/status")
+    def player_status(code):
+        game = invited_game(code)
+        with game.lock:
+            player = device_player(game)
+            if player is None:
+                abort(403)
+            return jsonify(game.buzz_status(player))
+
+    @app.post("/spill/<code>/buzz")
+    def buzz(code):
+        game = invited_game(code)
+        player = device_player(game)
+        if player is None:
+            abort(403)
+        return jsonify(game.buzz(player, request.form.get("turn")))
+
+    @app.post("/brett/start/<code>")
+    def start_board(code):
+        with kviss.lock:
+            game = invited_game(code)
+            with game.lock:
+                if game.waiting and game.quiz["players"]:
+                    game.room["open"] = False
+                    game._save()
+        return redirect(url_for("board"))
+
+    @app.get("/brett/live/<code>")
+    def board_live(code):
+        game = invited_game(code)
+        with game.lock:
+            if game.waiting:
+                return jsonify(players=game.quiz["players"])
+            name = game.quiz["players"][game.buzzer] if game.buzzer is not None else None
+            return jsonify(turn=game.turn, first=game.buzzer, name=name, revealed=game.revealed)
+
     # --- the game on the TV --------------------------------------------------
 
     @app.get("/brett")
     def board():
-        game = current_game()
+        game = current_game(allow_lobby=True)
+        if game.waiting:
+            scheme = "https" if request.headers.get("X-Forwarded-Proto") == "https" else request.scheme
+            link = url_for("join", code=game.room["code"], _external=True, _scheme=scheme)
+            qr = segno.make_qr(link).png_data_uri(scale=6)
+            return render_template("lobby.html", link=link, qr=qr)
         game.set_current(None)
         if game.is_over():
             return render_template("final.html", ranking=game.standings())
@@ -799,12 +966,13 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         # ?test=1: the admin page's music check. It shows the question without judge buttons
         # and without giving away a Daily Double.
         test = request.args.get("test") == "1"
-        game.set_current(c, r, test)
+        reveal = request.args.get("reveal") == "1" or game.is_used(c, r)
+        game.set_current(c, r, test, reveal)
         category = game.quiz["categories"][c]["name"]
         if game.is_daily_double(c, r) and game.wager(c, r) is None and not game.is_used(c, r) and not test:
             return render_template("daily_double.html", c=c, r=r, q=q, category=category)
-        reveal = request.args.get("reveal") == "1" or game.is_used(c, r)
-        return render_template("question.html", c=c, r=r, q=q, category=category, reveal=reveal, test=test)
+        return render_template("question.html", c=c, r=r, q=q, category=category,
+                               reveal=reveal or game.revealed, test=test)
 
     @app.post("/q/<int:c>/<int:r>/wager")
     def wager(c, r):
@@ -828,7 +996,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         if game.question(c, r) is None:
             abort(404)
         verdict = form(JudgeForm)
-        if game.judge(c, r, verdict.player, verdict.result):
+        if game.judge(c, r, verdict.player, verdict.result, verdict.turn):
             return redirect(url_for("board"))
         # Keep the answer visible if it was already revealed when the host judged.
         reveal = {"reveal": "1"} if verdict.reveal else {}
@@ -853,6 +1021,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                 "category": game.quiz["categories"][c]["name"],
                 "wrong": [game.quiz["players"][p] for p in game.wrong_players(c, r)],
                 "used": game.is_used(c, r), "winner": game.winner(c, r),
+                "buzzer": game.buzzer,
             }
         return ctx
 
@@ -906,11 +1075,12 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         except FormError as e:
             return render_template("new_game_players.html", chosen=chosen, name=request.form.get("name", "").strip(),
                                    players=request.form.get("players", "").strip(), error=str(e),
+                                   dynamic=request.form.get("dynamic") == "yes",
                                    daily_double=request.form.get("daily_double") == "yes",
                                    daily_doubles=request.form.get("daily_doubles", "1"),
                                    with_final=request.form.get("final") == "yes",
                                    final_seconds=request.form.get("final_seconds", FINAL_SECONDS)), 400
-        if kviss.start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds) is None:
+        if kviss.start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic) is None:
             abort(404)  # deleted in the meantime
         return redirect(url_for("board"))
 

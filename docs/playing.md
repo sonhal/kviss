@@ -2,12 +2,31 @@
 
 How each screen behaves, in detail. The screens are in Norwegian; their names are given as they appear.
 
+## Playing with buzzers
+
+1. On **Nytt spill**, choose a quiz and tick **Dynamiske deltakere med svarknapp**. Select **Åpne påmelding**.
+   The lobby replaces the manual list for this game. Use a server address everyone can reach, such as a
+   shared Wi-Fi address or your public HTTPS domain. A QR code for localhost only works on the host device.
+2. Each player or team scans the QR code or opens the invitation link on a phone or computer, enters a unique
+   name and taps **Bli med**. Keep the tab open. The same browser can reopen the link using its cookie.
+   JavaScript is needed for live updates. The host sees the names as people join.
+3. With 1–30 players registered, choose **Start spillet** to close registration and show the board.
+   On a regular question, **Svar** lights up on eligible devices. The first valid tap the server receives
+   wins the turn. The TV and **Vertsvisning** show who should answer out loud.
+4. Tap ✓ to award points or ✗ to deduct them and let the other players buzz again.
+   Use **Vis svar** after everyone has had their chance. It stops new buzzes while still letting you judge
+   the current player. **Ingen** closes the question. Daily Doubles and the final keep their usual rules.
+
+Returning to the board cancels the live turn. Reloading a question keeps the turn. After a server restart,
+players keep their places and scores, but the host needs to reopen the question for a fresh buzz.
+
 ## Screens and rules
 
 - **Landing page** (`/`, where the home-screen icon opens): the game on the TV right now, with its standings and a
   **Fortsett** button back to the board, a **Nytt spill** button, and **Tidligere spill**, the last 50 finished
   games with their date, winner and how far they got. Pages that need a game send you here when none is running.
-- **Nytt spill** (`/nytt`): pick a stored quiz, then name the game and type the teams or players, one per line.
+- **Nytt spill** (`/nytt`): pick a stored quiz, then name the game and type the teams or players, one per line,
+  or open registration as described above.
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
   results. Leave it empty to name the game after the quiz. The list shows how
   many times each quiz has been played and when. Starting a game ends the one on the TV. If that game was
@@ -22,7 +41,7 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
   one is listed with every problem and changes nothing.
 - **Board** (`/brett`): categories, point values, and live scores. Questions that have been played go dark.
 - **Question** (`/q/<cat>/<row>`): the question in big text. Tap **Show answer** to reveal the answer to the room.
-  Each player has ✓ / ✗ buttons:
+  Each player has ✓ / ✗ buttons in manual games. With buzzers, only the first player to buzz gets these controls:
   - ✓ adds the question's value and sends you back to the board.
   - ✗ subtracts the value. That player is locked out of the question and the others can still try.
   - **Nobody** closes the question with no change to any score.

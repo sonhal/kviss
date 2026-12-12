@@ -4,7 +4,12 @@
   Without HTTPS, the Basic Auth password would travel in plain text.
 - POSTs whose `Origin` header points at a different site are rejected, which blocks cross-site form
   attacks (CSRF) from other pages open in the same browser.
-- The quiz API, the upload page and the quiz builder need the password like every other page. Request bodies over 1 MB are refused (`413`). Further
+- Set `KVISS_PASSWORD` to keep host controls and answers private. The invitation at `/spill/<code>`, its
+  status and buzzer endpoints and the static files the player page loads are accessible without that password.
+  Anyone with the link can register while the lobby is open. A random HttpOnly cookie identifies the player
+  for status and buzz requests. Keep the invitation within the group. Without a password anyone can open
+  the host pages too.
+- The quiz API, the upload page and the quiz builder need the host password. Request bodies over 1 MB are refused (`413`). Further
   protection of `/api/` (rate limits, IP allow-lists) belongs in the Caddy config in front of the app.
 - All input is parsed by Pydantic models in `schemas.py` before the app uses it. An upload is checked in full
   before anything is written. Quiz JSON is checked strictly (no type coercion, no unknown fields, no

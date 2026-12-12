@@ -3,7 +3,7 @@
 {% block content %}
 {% include "_topbar.html" %}
 
-<main class="board" style="--cols: {{ quiz.categories|length }}; --rows: {{ rows }}">
+<main class="board" {% if game.room %}data-dynamic{% endif %} style="--cols: {{ quiz.categories|length }}; --rows: {{ rows }}">
   {% for cat in quiz.categories %}
   <div class="cat">{{ cat.name }}</div>
   {% endfor %}

@@ -2,6 +2,8 @@
   {% if not game %}
   <p class="host-idle">Ingen spill pågår</p>
   <p class="host-progress">Start et spill fra startsiden.</p>
+  {% elif game.waiting %}
+  <p class="host-idle">Påmelding · {{ quiz.players|length }} deltakere</p>
   {% elif current %}
   <p class="host-game">{{ game.name }}</p>
   <p class="host-meta">{{ current.category }} · <span class="gold">{{ current.q.value }}</span></p>
@@ -18,6 +20,9 @@
   {% endif %}
   <p class="host-label">Svar</p>
   <p class="host-answer">{{ current.q.answer }}</p>
+  {% if current.buzzer is not none %}
+  <p class="host-status">{{ quiz.players[current.buzzer] }} svarer</p>
+  {% endif %}
   {% if current.used %}
   <p class="host-status">
     {% if current.winner is not none %}✓ {{ quiz.players[current.winner] }} svarte riktig{% else %}Ingen svarte riktig{% endif %}
