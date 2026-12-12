@@ -23,7 +23,9 @@ as seconds (`75`) or minutes (`1:15`).
   (some private modes), the page says so, and the quiz is lost if the page is closed before it is saved.
 - **Lagre kvissen** sends the quiz to the server (`POST /lag`), which checks it exactly like an upload. Problems
   are listed, and the field each one is about is outlined; tap a problem to jump to it. A saved quiz links straight
-  to starting a game, and its draft is deleted, since the server has it now.
+  to starting a game, and its draft is deleted, since the server has it now. The form stays editable while it is
+  being saved: anything typed meanwhile is kept as a draft of the quiz that was just saved, and saving again
+  replaces that quiz.
 - **Editing a stored quiz** (`/lag/<slug>`) makes a draft from it that keeps its slug, so saving replaces it. Coming
   back later continues that draft, with a button to throw it away and start again from the stored version.
 - **A new quiz never replaces another one by accident.** If its title gives a slug that is already taken, the page

@@ -1,7 +1,9 @@
 # Working on kviss
 
 - **Run the checks CI runs before pushing:** `ruff check .` and
-  `python -m unittest discover -s tests -t .`. A `Dockerfile` change should
+  `python -m unittest discover -s tests -t .`. Builder JavaScript changes also
+  need the browser tests (`pip install -r requirements-dev.txt`, then
+  `python -m unittest discover -s tests/browser -t .`). A `Dockerfile` change should
   also build and start (`docker compose up -d --build`).
 - **Commit subjects and PR titles are Conventional Commits.** PRs are
   squash-merged, so the PR title becomes the commit subject on `main`, and

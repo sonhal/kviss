@@ -21,7 +21,8 @@
 
   // --- drafts in localStorage ------------------------------------------------
   // Draft: { id, origin: slug of the stored quiz it was opened from or null,
-  //          originTitle, updated: ISO time, quiz: the form (see fromQuiz) }.
+  //          originTitle, updated: ISO time, rev: count of edits, quiz: the form (see fromQuiz) }.
+  // rev tells a save apart from edits made while it was on its way (see upload).
   // Storage can be missing or full (private browsing); the builder still works,
   // the drafts are then only kept until the page is closed.
 
@@ -187,6 +188,7 @@
   }
 
   function showStart() {
+    flushDraft();
     // A new draft nobody typed anything into isn't worth keeping.
     const blank = JSON.stringify(blankForm());
     if (drafts.some((d) => !d.origin && JSON.stringify(d.quiz) === blank)) {
@@ -218,6 +220,7 @@
   }
 
   function openEditor(draft) {
+    flushDraft();
     current = draft;
     fillEditor();
     show("editor");
@@ -231,6 +234,12 @@
       if (el.type === "checkbox") el.checked = Boolean(value); else el.value = value ?? "";
     });
     $(".builder-final", editor).disabled = !form.finalOn;
+    renderReplaces();
+    renderCategories();
+    setStatus(current.updated ? `Utkast lagret ${when(current.updated)}` : "");
+  }
+
+  function renderReplaces() {
     const replaces = $(".builder-replaces", editor);
     replaces.hidden = !current.origin;
     replaces.replaceChildren();
@@ -243,8 +252,6 @@
             text: "Hent den lagrede versjonen" }));
       }
     }
-    renderCategories();
-    setStatus(current.updated ? `Utkast lagret ${when(current.updated)}` : "");
   }
 
   function renderCategories() {
@@ -341,6 +348,19 @@
     saveTimer = setTimeout(saveNow, 400);
   }
 
+  // Every edit of the open draft goes through here, so a save can tell whether the draft
+  // changed after it was sent.
+  function changed() {
+    current.rev = (current.rev || 0) + 1;
+    saveSoon();
+  }
+
+  // A pending autosave is written before anything that reads the stored drafts again or
+  // leaves the draft: Back in the browser, another tab's draft, the list of drafts.
+  function flushDraft() {
+    if (saveTimer) saveNow();
+  }
+
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -351,10 +371,10 @@
 
   addEventListener("pagehide", () => {
     stopClip();
-    if (saveTimer) saveNow();
+    flushDraft();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && saveTimer) saveNow();
+    if (document.visibilityState === "hidden") flushDraft();
   });
 
   // --- editing -----------------------------------------------------------------
@@ -371,7 +391,7 @@
       if (clip?.question === el.closest(".builder-question")) stopClip();
       showMusicFields(el.closest(".builder-music"), value);
     }
-    saveSoon();
+    changed();
   });
 
   // Show the ID as soon as a whole link has been pasted, so the host sees what is saved.
@@ -382,7 +402,7 @@
     if (id !== el.value) {
       el.value = id;
       setPath(current.quiz, el.dataset.path, id);
-      saveSoon();
+      changed();
     }
   });
 
@@ -440,6 +460,7 @@
     if (action === "reload-source") {
       if (confirm("Forkaste endringene i utkastet og hente kvissen slik den er lagret?")) {
         current.quiz = fromQuiz(source);
+        current.rev = (current.rev || 0) + 1;
         resumedId = null;
         saveNow();
         fillEditor();
@@ -451,7 +472,7 @@
     const result = actions[action]?.(Number(button.dataset.index), ci);
     if (result === false) return;
     renderCategories();
-    saveSoon();
+    changed();
     const focus = typeof result === "string" ? $(result, editor) : null;
     if (focus) {
       focus.scrollIntoView({ block: "center" });
@@ -464,7 +485,7 @@
     if (cats.length >= MAX_CATEGORIES) return;
     cats.push(blankCategory());
     renderCategories();
-    saveSoon();
+    changed();
     const name = $(`[data-path="categories.${cats.length - 1}.name"]`, editor);
     name.scrollIntoView({ block: "start" });
     name.focus({ preventScroll: true });
@@ -477,7 +498,7 @@
   });
 
   $(".builder-back", editor).addEventListener("click", () => {
-    if (saveTimer) saveNow();
+    flushDraft();
     if (location.pathname === root.dataset.homeUrl) location.hash = "";
     else location.href = root.dataset.homeUrl;
   });
@@ -638,6 +659,7 @@
       }
       q.source = "audio";
       q.audio = reply.file;
+      draft.rev = (draft.rev || 0) + 1;
       if (draft === current) {
         const field = question.isConnected && question.querySelector(".builder-field-audio input");
         if (field) {
@@ -766,12 +788,27 @@
 
   // --- saving to the server ---------------------------------------------------------
 
-  const submit = editor.querySelector('button[type="submit"]');
+  // A save sends a snapshot of the draft: { id, rev, origin, quiz, form }. The page stays editable
+  // while it is on its way, so when the server answers, the draft may have changed (rev is higher),
+  // or the author may have gone to another draft. Only a draft still as it was sent is done; one
+  // with later edits is kept, now pointing at the quiz it was saved as.
 
-  async function upload(overwrite) {
-    clearProblems();
-    submit.disabled = true;
-    setStatus("Lagrer …");
+  const submit = editor.querySelector('button[type="submit"]');
+  let saving = null; // the snapshot being saved
+
+  const isOpen = (snapshot) => current?.id === snapshot.id;
+
+  function storedDraft(id) {
+    if (current?.id === id) return current;
+    drafts = readStored() ?? drafts;
+    return drafts.find((d) => d.id === id) ?? null;
+  }
+
+  async function upload(snapshot, overwrite) {
+    if (isOpen(snapshot)) {
+      clearProblems();
+      setStatus("Lagrer …");
+    }
     let resp;
     let body = null;
     try {
@@ -779,38 +816,65 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ quiz: toQuiz(current.quiz), replaces: current.origin, overwrite }),
+        body: JSON.stringify({ quiz: snapshot.quiz, replaces: snapshot.origin, overwrite }),
       });
       body = await resp.json().catch(() => null);
     } catch (_) {
-      setStatus("");
-      showProblems([{ message: "Fikk ikke kontakt med serveren. Utkastet er tatt vare på, så prøv igjen." }]);
+      failed(snapshot, [{ message: "Fikk ikke kontakt med serveren. Utkastet er tatt vare på, så prøv igjen." }]);
       return;
-    } finally {
-      submit.disabled = false;
     }
-    setStatus(`Utkast lagret ${when(current.updated)}`);
     if (resp.status === 409 && body?.conflict) {
       if (confirm(`Det finnes allerede en kviss med samme navn: «${body.conflict.title}». Vil du erstatte den?`)) {
-        await upload(true);
+        await upload(snapshot, true);
       } else {
-        showProblems([{ message: "Ikke lagret. Gi kvissen en annen tittel for å beholde begge.", location: ["title"] }]);
+        failed(snapshot, [{ message: "Ikke lagret. Gi kvissen en annen tittel for å beholde begge.", location: ["title"] }]);
       }
       return;
     }
     if (resp.status === 413) {
-      showProblems([{ message: "Kvissen er for stor (maks 1 MB)." }]);
+      failed(snapshot, [{ message: "Kvissen er for stor (maks 1 MB)." }]);
       return;
     }
     if (!resp.ok || !body) {
-      showProblems(body?.problems || [{ message: `Noe gikk galt (HTTP ${resp.status}). Utkastet er tatt vare på.` }]);
+      failed(snapshot, body?.problems || [{ message: `Noe gikk galt (HTTP ${resp.status}). Utkastet er tatt vare på.` }]);
       return;
     }
-    // Saved: the server has it now, so the draft has done its job.
-    const form = current.quiz;
-    const questions = form.categories.reduce((n, c) => n + c.questions.length, 0);
-    dropDraft(current.id);
+    saved(snapshot, body);
+  }
+
+  function failed(snapshot, problems) {
+    if (!isOpen(snapshot)) return; // the draft is kept; its problems show when it is saved again
+    setStatus(current.updated ? `Utkast lagret ${when(current.updated)}` : "");
+    showProblems(problems);
+  }
+
+  function saved(snapshot, body) {
+    const draft = storedDraft(snapshot.id);
+    if (draft && (draft.rev || 0) !== snapshot.rev) {
+      // Edited while saving: keep those edits as a draft of the quiz that was just saved.
+      draft.origin = body.slug;
+      draft.originTitle = body.title;
+      draft.quiz.slug = body.slug;
+      if (isOpen(snapshot)) {
+        saveNow();
+        renderReplaces();
+        setStatus("Lagret. Du har endringer etter lagringen, som ikke er lagret ennå.");
+      } else {
+        putDraft(draft);
+        if (!views.start.hidden) renderDrafts();
+      }
+      return;
+    }
+    dropDraft(snapshot.id);
+    if (!isOpen(snapshot)) {
+      if (!views.start.hidden) renderDrafts();
+      return;
+    }
+    clearTimeout(saveTimer);
+    saveTimer = null;
     current = null;
+    const form = snapshot.form;
+    const questions = form.categories.reduce((n, c) => n + c.questions.length, 0);
     $(".builder-saved-title").textContent = body.title;
     $(".builder-saved-what").textContent = [
       body.created ? "lagt til" : "erstattet kvissen med samme navn",
@@ -822,10 +886,19 @@
     show("saved");
   }
 
-  editor.addEventListener("submit", (e) => {
+  editor.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (saveTimer) saveNow();
-    upload(false);
+    if (saving) return; // one save at a time; the next one sends whatever came after
+    flushDraft();
+    saving = { id: current.id, rev: current.rev || 0, origin: current.origin, quiz: toQuiz(current.quiz),
+      form: structuredClone(current.quiz) };
+    submit.setAttribute("aria-busy", "true");
+    try {
+      await upload(saving, false);
+    } finally {
+      saving = null;
+      submit.removeAttribute("aria-busy");
+    }
   });
 
   // --- routing: #utkast/<id> opens a draft, no hash lists them -----------------------
