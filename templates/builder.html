@@ -61,43 +61,68 @@
 
     {# --- the editor for one draft; builder.js fills in the categories --- #}
     <form id="builder-editor" class="players-form builder-form" novalidate hidden>
-      <p class="builder-bar">
+      <div class="builder-bar">
         <button type="button" class="tool builder-back">← Alle utkast</button>
-        <span class="muted builder-status" aria-live="polite"></span>
-      </p>
+        <details class="builder-more">
+          <summary class="tool" aria-label="Flere valg">⋯ Mer</summary>
+          <div class="builder-more-menu">
+            <button type="button" class="tool builder-download">Last ned som fil</button>
+            <button type="button" class="tool bad builder-delete">Slett utkastet</button>
+          </div>
+        </details>
+      </div>
       <p class="muted builder-replaces" hidden></p>
 
       <label for="b-title"><h2>Tittel</h2></label>
       <input id="b-title" type="text" maxlength="100" data-path="title" autocomplete="off" placeholder="Fredagskviss">
 
-      <label for="b-players"><h2>Deltakere <span class="muted">(valgfritt)</span></h2></label>
-      <p class="muted">Ett lag eller én person per linje. Foreslås når du starter et spill, og kan endres da.</p>
-      <textarea id="b-players" rows="3" data-path="players"></textarea>
+      <details class="builder-settings">
+        <summary>Innstillinger <span class="muted builder-settings-what"></span></summary>
+        <label for="b-players"><h3>Deltakere <span class="muted">(valgfritt)</span></h3></label>
+        <p class="muted">Ett lag eller én person per linje. Foreslås når du starter et spill, og kan endres da.</p>
+        <textarea id="b-players" rows="3" data-path="players"></textarea>
+      </details>
 
-      <h2>Kategorier</h2>
+      <h2 id="b-categories-heading">Kategorier</h2>
       <p class="muted">Rundt 6 kategorier × 5 spørsmål passer best på en TV (maks 12 × 20). Skriv spørsmålet som et
         hint, og hold svaret kort.</p>
-      <div class="builder-categories"></div>
-      <p><button type="button" class="tool builder-add-category">＋ Kategori</button></p>
+      <div class="builder-layout">
+        <nav class="builder-nav" aria-labelledby="b-categories-heading">
+          <label class="builder-cat-select-label">
+            <span class="muted">Kategori</span>
+            <select class="builder-cat-select"></select>
+          </label>
+          <ol class="builder-cat-list"></ol>
+          <p class="builder-nav-tools">
+            <button type="button" class="tool" data-action="cat-add">＋ Ny kategori</button>
+          </p>
+        </nav>
+        <div class="builder-categories"></div>
+      </div>
 
       <h2>Finale</h2>
-      <p class="muted">Et ekstra vanskelig spørsmål etter brettet, der lagene satser poeng (Final Jeopardy).</p>
-      <label class="builder-check"><input type="checkbox" data-path="finalOn"> Med finale</label>
+      <label class="builder-check"><input type="checkbox" data-path="finalOn"> Med finale
+        <span class="muted">– et ekstra vanskelig spørsmål etter brettet, der lagene satser poeng</span></label>
       <fieldset class="builder-final" data-loc="final">
         <label>Kategori <input type="text" maxlength="100" data-path="final.category" autocomplete="off"></label>
         <label>Spørsmål <textarea rows="2" maxlength="1000" data-path="final.question"></textarea></label>
         <label>Svar <input type="text" maxlength="1000" data-path="final.answer" autocomplete="off"></label>
       </fieldset>
 
-      <div class="builder-problems upload-failed" role="alert" hidden>
-        <strong>Kvissen ble ikke lagret:</strong>
+      <div class="builder-problems upload-failed" role="alert" tabindex="-1" hidden>
+        <strong>Kvissen ble ikke lagret. Rett dette først:</strong>
         <ul></ul>
       </div>
-      <p class="builder-actions">
+
+      <div class="builder-savebar">
+        <p class="builder-savebar-info">
+          <strong class="builder-progress"></strong>
+          <span class="muted builder-status" aria-live="polite"></span>
+          <span class="builder-announce" aria-live="polite"></span>
+        </p>
+        <button type="button" class="tool bad builder-problems-link" hidden></button>
         <button type="submit" class="start">Lagre kvissen</button>
-        <button type="button" class="tool builder-download">Last ned som fil</button>
-        <button type="button" class="tool bad builder-delete">Slett utkastet</button>
-      </p>
+      </div>
     </form>
 
     {# --- after saving --- #}

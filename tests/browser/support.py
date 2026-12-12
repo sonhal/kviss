@@ -124,6 +124,11 @@ class BrowserTest(unittest.TestCase):
         self.page.reload()
         self.page.wait_for_selector("#builder-editor:not([hidden])")
 
+    def open_question(self, qi):
+        """Open a question of the category shown, for editing."""
+        self.page.click(f'.builder-q-row[data-index="{qi}"]')
+        self.page.wait_for_selector(f'.builder-question.open[data-qi="{qi}"]')
+
     def open_builder(self, path="/lag"):
         self.page.goto(path)
         self.page.wait_for_selector("#builder:not([hidden])")

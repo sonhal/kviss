@@ -80,7 +80,8 @@ class AudioPickerTest(BrowserTest):
 
     def music_question(self):
         self.put_draft(QUIZ, origin="kilde")  # an edit of the stored quiz, so saving replaces it
-        question = self.page.locator(".builder-question").nth(1)  # Sport, 200: plays 80s/take on me.mp3
+        self.open_question(1)  # Sport, 200: plays 80s/take on me.mp3
+        question = self.page.locator(".builder-question.open")
         field = question.locator('[role="combobox"]')
         return question, field
 
@@ -129,3 +130,139 @@ class AudioPickerTest(BrowserTest):
         self.page.click("button[type=submit]")
         self.page.wait_for_selector("#builder-saved:not([hidden])")
         self.assertEqual(self.api_quiz("kilde")["categories"][0]["questions"][1]["audio"], "80s/take on me.mp3")
+
+
+class EditorTest(BrowserTest):
+    """One category at a time, questions as rows, and a save bar that is always there."""
+
+    def setUp(self):
+        super().setUp()
+        self.put_draft(QUIZ, origin="kilde")
+
+    def focused(self):
+        return self.page.evaluate("""() => {
+            const el = document.activeElement;
+            return [el.tagName, el.dataset.action || el.dataset.path || el.className, el.dataset.index ?? null];
+        }""")
+
+    def test_one_category_at_a_time(self):
+        self.assertEqual(self.page.locator(".builder-category").count(), 1)
+        self.assertEqual(self.page.input_value('[data-path="categories.0.name"]'), "Sport")
+        self.assertEqual(self.page.inner_text(".builder-cat-list"), "Sport\n2/2 · ♪\nGeografi\n3/3")
+        self.page.click('[data-action="cat-show"][data-index="1"]')
+        self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Geografi")
+        self.assertEqual(self.focused(), ["BUTTON", "cat-show", "1"])
+        self.assertTrue(self.page.url.endswith("/k/1"))
+        self.page.reload()  # the same category after a reload
+        self.page.wait_for_selector('[data-path="categories.1.name"]')
+
+    def test_questions_are_rows_until_opened(self):
+        self.assertEqual(self.page.locator(".builder-q-row").count(), 2)
+        self.assertEqual(self.page.locator('.builder-categories [data-path$=".question"]').count(), 0)
+        self.open_question(0)
+        self.assertEqual(self.page.get_attribute('.builder-q-row[data-index="0"]', "aria-expanded"), "true")
+        self.page.fill('[data-path="categories.0.questions.0.answer"]', "")
+        row = self.page.inner_text('.builder-q-row[data-index="0"]')
+        self.assertIn("mangler svar", row)
+        self.assertEqual(self.page.inner_text(".builder-progress"), "4 av 5 spørsmål utfylt")
+        self.open_question(1)  # opening another closes the first
+        self.assertEqual(self.page.locator(".builder-question.open").count(), 1)
+
+    def test_moving_keeps_the_focus_on_the_button(self):
+        self.page.focus('[data-action="q-down"][data-index="0"]')
+        self.page.keyboard.press("Enter")
+        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Tennis?", "Fotball?"])
+        # On the last place ↓ is disabled, so the focus goes to ↑ of the question it moved.
+        self.assertEqual(self.focused(), ["BUTTON", "q-up", "1"])
+        self.page.keyboard.press("Enter")
+        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Tennis?"])
+        self.assertEqual(self.focused(), ["BUTTON", "q-down", "0"])
+
+    def test_undo_a_delete(self):
+        self.open_question(1)
+        self.page.on("dialog", lambda d: d.accept())
+        self.page.click(".builder-q-delete")
+        self.assertEqual(self.page.locator(".builder-q-row").count(), 1)
+        self.assertIn("Slettet spørsmålet «Tennis?»", self.page.inner_text(".builder-announce"))
+        self.page.click('.builder-announce [data-action="undo"]')
+        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Tennis?"])
+        self.wait_saved()
+        self.assertEqual(len(self.drafts()[0]["quiz"]["categories"][0]["questions"]), 2)
+        # Ctrl+Z outside the fields undoes too.
+        self.page.click('[data-action="cat-dup"]')
+        self.assertEqual(self.page.locator(".builder-cat-pick").count(), 3)
+        self.page.focus('[data-action="cat-show"][data-index="0"]')
+        self.page.keyboard.press("Control+z")
+        self.assertEqual(self.page.locator(".builder-cat-pick").count(), 2)
+
+    def test_copies_and_limits(self):
+        self.page.click('[data-action="cat-dup"]')
+        self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Sport (kopi)")
+        self.assertEqual(self.focused(), ["INPUT", "categories.1.name", None])
+        self.open_question(0)
+        self.page.click('[data-action="q-dup"]')
+        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Fotball?", "Tennis?"])
+        for _ in range(17):
+            self.page.click('[data-action="q-add"]')
+        self.assertTrue(self.page.is_disabled('[data-action="q-add"]'))  # 20 questions
+        self.assertTrue(self.page.is_disabled('[data-action="q-dup"]'))
+
+    def test_problems_in_norwegian_before_sending(self):
+        sent = []
+        self.page.on("request", lambda r: sent.append(r) if r.method == "POST" else None)
+        self.page.click('[data-action="cat-show"][data-index="1"]')
+        self.open_question(2)
+        self.page.fill('[data-path="categories.1.questions.2.answer"]', " ")
+        self.page.click('[data-action="cat-show"][data-index="0"]')
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector(".builder-problems:not([hidden])")
+        self.assertEqual(self.page.inner_text(".builder-problems li"), "«Geografi», 300: Skriv svaret.")
+        self.assertEqual(self.page.inner_text(".builder-problems-link"), "1 ting å rette")
+        self.assertIn("has-problem", self.page.get_attribute('[data-action="cat-show"][data-index="1"]', "class"))
+        self.assertEqual(sent, [])  # never sent to the server
+
+        self.page.click(".builder-problems li a")  # opens Geografi, question 300, and focuses the answer
+        self.assertEqual(self.focused(), ["INPUT", "categories.1.questions.2.answer", None])
+        self.assertEqual(self.page.get_attribute('[data-path="categories.1.questions.2.answer"]', "aria-invalid"), "true")
+        self.page.fill('[data-path="categories.1.questions.2.answer"]', "Galdhøpiggen")
+        self.assertTrue(self.page.is_hidden(".builder-problems"))
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+
+    def test_the_servers_problems_open_their_question(self):
+        (self.media / "80s/take on me.mp3").unlink()  # the server finds it gone
+        self.page.click('[data-action="cat-show"][data-index="1"]')
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector(".builder-problems:not([hidden])")
+        self.assertIn("question #2, 'audio': audio file not found", self.page.inner_text(".builder-problems"))
+        self.page.click(".builder-problems li a")
+        self.assertEqual(self.focused(), ["INPUT", "categories.0.questions.1.audio", None])
+
+    def test_final_only_when_wanted(self):
+        self.assertTrue(self.page.is_hidden(".builder-final"))
+        self.page.check('[data-path="finalOn"]')
+        self.assertTrue(self.page.is_visible('[data-path="final.question"]'))
+
+
+class PhoneTest(BrowserTest):
+    def setUp(self):
+        super().setUp()
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.put_draft(QUIZ, origin="kilde")
+
+    def test_a_select_picks_the_category(self):
+        self.assertTrue(self.page.is_hidden(".builder-cat-list"))
+        self.page.select_option(".builder-cat-select", "1")
+        self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Geografi")
+
+    def test_save_bar_and_buttons_are_in_reach(self):
+        self.open_question(1)
+        self.page.evaluate("document.querySelector('main').scrollTo(0, 99999)")
+        self.page.evaluate("document.querySelector('main').scrollTo(0, 0)")
+        box = self.page.locator(".builder-savebar").bounding_box()
+        self.assertLessEqual(box["y"] + box["height"], 844 + 1)  # on screen at the top…
+        self.assertTrue(self.page.locator("button[type=submit]").is_visible())
+        for button in self.page.locator(".builder-form .tool:visible, .builder-q-row, .builder-form .start").all():
+            size = button.bounding_box()
+            self.assertGreaterEqual(min(size["width"], size["height"]), 44, button.inner_text())
+        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)  # no sideways scroll
