@@ -27,6 +27,8 @@ the question. The screens are in Norwegian; the code and docs are in English.
 - 🖼️ **Picture questions**, with a picture for the question and another for the answer.
 - ✏️ **A quiz builder** in the browser, plus JSON upload and a REST API.
 - 🏆 **A podium** with confetti, and a history of every game played.
+- 📊 **Statistikk**: pick players and compare them across every game, with a leaderboard,
+  trend charts, best categories, head-to-head records and fun awards.
 - 💾 **Nothing gets lost**: every action is saved, and **Angre** undoes up to 50 steps.
 
 See [docs/playing.md](docs/playing.md) for every screen and rule.

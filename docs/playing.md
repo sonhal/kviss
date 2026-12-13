@@ -104,6 +104,26 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   ended early), and a grid of every
   question showing who answered it right (✓), wrong (✗), nobody, or that it was never played. Opened from the
   landing page or the admin history. **Fortsett** opens the game's board again.
+- **Statistikk** (`/statistikk`, linked from the landing page): fun stats across every game that is over
+  (finished, or ended early), to show the players on the TV. Tick one or more players at the top to compare
+  them; with none ticked, it shows everyone. A player is a name: the same name in another game is the same
+  player, whatever its letter case or spacing, so `Ola`, `ola` and `OLA` count as one. The page shows:
+  - totals for the players picked: games, points, right answers and hit rate;
+  - **Tabellen**, the leaderboard: games, wins and podiums (only games played to the end have a winner),
+    points in total, on average and in the best game, right and wrong answers, hit rate, Daily Doubles and
+    finals won, and the form (placings in the last five games; dashed = ended early);
+  - **Utmerkelser**, awards such as *Kvissmester* (most wins), *Skarpskytter* (best hit rate, at least 5
+    answers), *Gambleren* (biggest bet), *Dyreste bom* (most points lost on one answer) and *Erkerivaler*
+    (the pair with the most games together);
+  - **Utvikling**, two charts: points in total after each game, and points in each game. Hover over them (or
+    focus one and use the arrow keys) to read every player's number at a game; **Vis som tabell** shows the same
+    numbers as a table. They chart at most eight players, each in their own colour;
+  - **Beste kategorier** per player (net points won in a category, with their weakest one), **Hvem eier
+    kategorien?** for the categories played most, and **Hvem slår hvem?**, how often each player finished ahead
+    of each other in the games they played together.
+
+  A game only keeps the order of its last few actions (for **Angre**), so trends go game by game, not question
+  by question. Manual score changes from the admin page count in the scores but not in any category.
 - **Regler** (`/brett/<code>/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
 - **Vertsvisning** (`/vert/<code>`): open this on a **second device** to see the answer while you host. It follows the TV
   live, updating about a second after you open a question. It shows the question, the answer in large text, their

@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% block title %}Statistikk · Kviss{% endblock %}
+{% block body_class %}page-admin page-stats{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='stats.js') }}" defer></script>{% endblock %}
+
+{% macro dot(p) %}{% if p.slot %}<span class="series-dot series-{{ p.slot }}" aria-hidden="true"></span>{% endif %}{% endmacro %}
+
+{# A line chart laid out by stats.line_chart: SVG that shows without JavaScript, a hover readout from
+   static/stats.js, and the same numbers as a table. #}
+{% macro line_chart(id, chart, caption, suffix="") %}
+<figure class="stats-chart" data-chart="{{ id }}">
+  <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ caption }}" tabindex="0">
+    <g class="chart-grid">
+      {% for t in chart.y_ticks %}
+      <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ t.y }}" y2="{{ t.y }}"
+            {% if t.value == 0 %}class="chart-zero"{% endif %}></line>
+      <text x="{{ chart.left - 6 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.value }}</text>
+      {% endfor %}
+      {% for t in chart.x_ticks %}
+      <text x="{{ t.x }}" y="{{ chart.bottom + 18 }}" text-anchor="middle">{{ t.label }}</text>
+      {% endfor %}
+    </g>
+    {% for s in chart.series %}
+    <g class="chart-series series-{{ s.slot }}">
+      <path d="{{ s.path }}"></path>
+      {% for m in s.markers %}<circle cx="{{ m.x }}" cy="{{ m.y }}" r="4"></circle>{% endfor %}
+      {% if chart.direct_labels and s.end %}
+      <text class="chart-label" x="{{ s.end.x + 8 }}" y="{{ s.label_y }}">{{ s.name }}</text>
+      {% endif %}
+    </g>
+    {% endfor %}
+    <line class="chart-crosshair" y1="{{ chart.top }}" y2="{{ chart.bottom }}" hidden></line>
+  </svg>
+  <div class="chart-tooltip" role="status" hidden></div>
+  <script type="application/json">{{ chart.data|tojson }}</script>
+  <figcaption>
+    {% if not chart.direct_labels or chart.series|length > 1 %}
+    <ul class="chart-legend">
+      {% for s in chart.series %}<li><span class="legend-line series-{{ s.slot }}"></span>{{ s.name }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <details class="chart-table">
+      <summary>Vis som tabell</summary>
+      <div class="results-scroll">
+        <table class="stats-table">
+          <thead><tr><th scope="col">Spill</th>{% for s in chart.data.series %}<th scope="col">{{ s.name }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for title in chart.data.titles %}{% set i = loop.index0 %}
+            <tr><th scope="row">{{ title }}</th>
+              {% for s in chart.data.series %}<td>{{ s["values"][i] if s["values"][i] is not none else "–" }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </figcaption>
+</figure>
+{% endmacro %}
+
+{% block content %}
+<header class="topbar">
+  <h1>Statistikk</h1>
+  <nav><a class="tool" href="{{ url_for('home') }}">← Hjem</a></nav>
+</header>
+
+<main class="admin stats">
+  {% if not s.everyone %}
+  <section>
+    <p class="muted">Ingen statistikk ennå. Spill et spill ferdig (eller avslutt det), så dukker tallene opp her.</p>
+  </section>
+  {% else %}
+
+  <form class="stats-filter" method="get" action="{{ url_for('stats_page') }}" data-stats-filter>
+    <fieldset>
+      <legend>Velg spillere <span class="muted">· ingen valgt = alle</span></legend>
+      <div class="stats-chips">
+        {% for p in s.everyone %}
+        <label class="stats-chip">
+          <input type="checkbox" name="spiller" value="{{ p.name }}"{% if p.key in s.selected_keys %} checked{% endif %}>
+          <span>{{ dot(p) }}{{ p.name }} <span class="muted">{{ p.played }}</span></span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="stats-filter-actions">
+        <button type="submit" class="tool">Vis</button>
+        {% if s.filtered %}<a class="tool" href="{{ url_for('stats_page') }}">Nullstill</a>{% endif %}
+      </div>
+    </fieldset>
+  </form>
+
+  <section class="stats-wide">
+    <div class="stats-tiles">
+      <div class="stats-tile"><strong>{{ s.summary.games }}</strong><span>spill{% if s.summary.games != s.games %} av {{ s.games }}{% endif %}</span></div>
+      <div class="stats-tile"><strong>{{ s.summary.points }}</strong><span>poeng totalt</span></div>
+      <div class="stats-tile"><strong>{{ s.summary.correct }}</strong><span>riktige svar</span></div>
+      <div class="stats-tile"><strong>{{ s.summary.accuracy }}</strong><span>treffsikkerhet</span></div>
+    </div>
+  </section>
+
+  <section class="stats-wide">
+    <h2>Tabellen</h2>
+    <div class="results-scroll">
+      <table class="stats-table stats-leaderboard">
+        <thead>
+          <tr>
+            <th scope="col">Spiller</th>
+            <th scope="col" title="Spill med i">Spill</th>
+            <th scope="col" title="Førsteplasser i spill som ble spilt ferdig">Seire</th>
+            <th scope="col" title="Topp tre i spill som ble spilt ferdig">Pall</th>
+            <th scope="col">Poeng totalt</th>
+            <th scope="col">Snitt</th>
+            <th scope="col">Beste spill</th>
+            <th scope="col">Riktige</th>
+            <th scope="col">Feil</th>
+            <th scope="col">Treff</th>
+            <th scope="col">Dagens dobbel</th>
+            <th scope="col">Finale</th>
+            <th scope="col" title="De siste spillene, nyeste til høyre">Form</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in s.leaderboard %}{% set row = p.row() %}
+          <tr>
+            <th scope="row">{{ dot(p) }}{{ p.name }}</th>
+            <td>{{ p.played }}</td>
+            <td>{{ p.wins }}</td>
+            <td>{{ p.podiums }}</td>
+            <td class="{{ 'negative' if p.total < 0 else 'gold' }}">{{ p.total }}</td>
+            <td>{{ row.average }}</td>
+            <td>{{ p.best.score }}</td>
+            <td>{{ p.correct }}</td>
+            <td>{{ p.wrong }}</td>
+            <td>{{ row.accuracy }}</td>
+            <td>{{ row.daily_doubles }}</td>
+            <td>{{ row.finals }}</td>
+            <td class="stats-form">
+              {% for f in p.form %}<span class="form-chip{% if f.finished and f.place <= 3 %} form-{{ f.place }}{% endif %}{% if not f.finished %} form-ended{% endif %}"
+                title="{{ f.title }}{% if not f.finished %} (avsluttet tidlig){% endif %}">{{ f.place }}</span>{% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">Seire og pall teller bare spill som ble spilt ferdig. Form: plassering i de siste spillene, nyeste til høyre
+      (stiplet = avsluttet tidlig).</p>
+  </section>
+
+  {% if s.awards %}
+  <section class="stats-wide">
+    <h2>Utmerkelser</h2>
+    <ul class="stats-awards">
+      {% for a in s.awards %}
+      <li><span class="award-icon" aria-hidden="true">{{ a.icon }}</span>
+        <span class="award-title">{{ a.title }}</span>
+        <strong>{{ a.who }}</strong>
+        <span class="muted">{{ a.detail }}</span></li>
+      {% endfor %}
+      {% if s.rivals %}
+      <li><span class="award-icon" aria-hidden="true">⚔️</span>
+        <span class="award-title">Erkerivaler</span>
+        <strong>{{ s.rivals.names }}</strong>
+        <span class="muted">{{ s.rivals.games }} spill sammen · {{ s.rivals.detail }}</span></li>
+      {% endif %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if s.cumulative %}
+  <section class="stats-wide">
+    <h2>Utvikling</h2>
+    {% if s.not_charted %}<p class="muted">Grafene viser de {{ s.charted|length }} som har spilt mest. Velg spillere over for å sammenligne andre.</p>{% endif %}
+    <div class="stats-charts">
+      <div>
+        <h3>Poeng totalt over tid</h3>
+        {{ line_chart("cumulative", s.cumulative, "Poeng totalt etter hvert spill") }}
+      </div>
+      <div>
+        <h3>Poeng per spill</h3>
+        {{ line_chart("per-game", s.per_game, "Poeng i hvert spill") }}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="stats-wide">
+    <h2>Beste kategorier</h2>
+    <div class="stats-cards">
+      {% for p in s.leaderboard %}
+      <div class="stats-card">
+        <h3>{{ dot(p) }}{{ p.name }}</h3>
+        {% if p.best_categories %}
+        <ol>
+          {% for c in p.best_categories %}
+          <li>{{ c.name }} <strong class="gold">+{{ c.net }}</strong>
+            <span class="muted">{{ c.correct }} riktig{% if c.wrong %}, {{ c.wrong }} feil{% endif %}</span></li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <p class="muted">Ingen pluss-kategorier ennå.</p>
+        {% endif %}
+        {% if p.worst_category %}
+        <p class="stats-nemesis">Svakest: {{ p.worst_category.name }} <strong class="negative">{{ p.worst_category.net }}</strong></p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if s.kings %}
+  <section class="stats-wide">
+    <h2>Hvem eier kategorien?</h2>
+    <p class="muted">De kategoriene som har vært mest spilt, og hvem som har tatt flest poeng i dem.</p>
+    <div class="results-scroll">
+      <table class="stats-table">
+        <thead><tr><th scope="col">Kategori</th><th scope="col">Konge</th><th scope="col">Poeng</th><th scope="col">Svar totalt</th></tr></thead>
+        <tbody>
+          {% for k in s.kings %}
+          <tr><th scope="row">{{ k.category }}</th>
+            <td>{% if k.slot %}<span class="series-dot series-{{ k.slot }}" aria-hidden="true"></span>{% endif %}{{ k.who }}</td>
+            <td class="gold">+{{ k.net }}</td><td>{{ k.answers }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if s.head_to_head %}
+  <section class="stats-wide">
+    <h2>Hvem slår hvem?</h2>
+    <p class="muted">Hvor mange av de felles spillene raden endte foran kolonnen.</p>
+    <div class="results-scroll">
+      <table class="stats-table stats-h2h">
+        <thead><tr><td></td>{% for p in s.charted %}<th scope="col">{{ dot(p) }}{{ p.name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for p in s.charted %}{% set row = s.head_to_head[loop.index0] %}
+          <tr><th scope="row">{{ dot(p) }}{{ p.name }}</th>
+            {% for cell in row %}
+            {% if cell is none %}<td class="h2h-self">–</td>
+            {% elif not cell.shared %}<td class="muted" title="Ingen felles spill">·</td>
+            {% else %}<td class="{% if cell.ahead > cell.behind %}h2h-ahead{% elif cell.ahead < cell.behind %}h2h-behind{% endif %}"
+                title="{{ cell.title }}">{{ cell.ahead }}–{{ cell.behind }}</td>{% endif %}
+            {% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+  {% endif %}
+</main>
+{% endblock %}

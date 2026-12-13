@@ -37,6 +37,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 import audio
 import images
+import stats
 from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, FileTooLarge, MediaError, save_upload, size_text
 from images import MAX_IMAGE_MB, MAX_IMAGE_UPLOAD
 from schemas import (AUDIO_TYPES, FINAL_SECONDS, IMAGE_TYPES, MAX_NAME, MAX_PLAYERS, MIN_WAGER, AdjustForm, ConfigError,
@@ -390,6 +391,12 @@ class Store:
         where = "WHERE ended_at IS NOT NULL OR finished_at IS NOT NULL" if past else ""
         with self._db() as db:
             return db.execute(f"SELECT * FROM games {where} ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+    def past_games(self):
+        """Every game that is over (as in games(past=True)), oldest first: what /statistikk counts."""
+        with self._db() as db:
+            return db.execute("SELECT * FROM games WHERE ended_at IS NOT NULL OR finished_at IS NOT NULL "
+                              "ORDER BY id").fetchall()
 
     def save_state(self, game_id, state, finished_at=None, players=None):
         with self._db() as db:
@@ -1059,6 +1066,12 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             abort(404)
         rows = max(len(cat["questions"]) for cat in game.quiz["categories"])
         return render_template("results.html", g=game, rows=rows)
+
+    @app.get("/statistikk")
+    def stats_page():
+        """Stats across the games that are over, for the players picked in the filter (?spiller=<name>, repeated)."""
+        selected = [stats.player_key(name) for name in request.args.getlist("spiller")]
+        return render_template("stats.html", s=stats.build(store.past_games(), selected, tz))
 
     # --- player devices and lobby --------------------------------------------
 
