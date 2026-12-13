@@ -7,7 +7,11 @@
 - Set `KVISS_PASSWORD` to keep host controls and answers private. The invitation at `/spill/<code>`, its
   status and buzzer endpoints and the static files the player page loads are accessible without that password.
   Anyone with the link can register while the lobby is open. A random HttpOnly cookie identifies the player
-  for status and buzz requests. Keep the invitation within the group. Without a password anyone can open
+  for status and buzz requests. Keep the invitation within the group. The code in the link is the game's code:
+  four characters from a 32-letter alphabet, about a million possibilities. That is short enough to read off the
+  TV, but a script could guess it, so it only protects registration while the lobby is open (usually a few
+  minutes, and every name that joins shows on the TV). After the lobby closes, only a registered device's cookie
+  can buzz or answer. The invitation stops working when the game is ended early. Without a password anyone can open
   the host pages too.
 - The quiz API, the upload page and the quiz builder need the host password. Request bodies over 1 MB are refused (`413`). Further
   protection of `/api/` (rate limits, IP allow-lists) belongs in the Caddy config in front of the app.
@@ -22,7 +26,7 @@
 - Builder drafts are stored unencrypted in the browser's `localStorage`, outside the password. Anyone who can use
   that browser profile can read them, so on a shared computer, save or delete drafts when you're done.
 - A `youtube` value must be exactly an 11-character ID (`A-Z a-z 0-9 _ -`), so the quiz file can't point the
-  player at anything else. `/media/` serves only the audio files the current game's quiz names, from inside the `media/`
+  player at anything else. `/media/<code>/` serves only the audio files that game's quiz names, from inside the `media/`
   folder, and is behind the same password as everything else. The builder's **▶ Test** uses `/lag/lyd/`, which serves
   any audio file (`.mp3`, `.m4a`, `.aac`, `.wav`) in `media/`, so a clip can be heard before the quiz is saved. It is
   behind the password too, refuses other file types, and can't reach outside the folder.
@@ -39,9 +43,10 @@
 - **Renaming and deleting audio files** (`/lydfiler`) is behind the password and the same-origin check. The posted
   name must be one of the files the page lists (audio files in `media/`, no hidden files), so a hand-made request
   can't reach another file or outside the folder. A new name is cleaned to `a-z 0-9 -`, keeps the folder and
-  extension, and is claimed with `O_EXCL`, so it never replaces another file. A file a stored quiz or the current
-  game uses can't be deleted, and the current game's files can't be renamed; these checks and the change run under
-  the same lock as starting a game.
+  extension, and is claimed with `O_EXCL`, so it never replaces another file. A file a stored quiz or a game in
+  progress uses can't be deleted, and a game in progress's files can't be renamed; these checks and the change run
+  under the same lock as starting a game. Finished and ended games can be opened again, and play without sound
+  for a file that was renamed or deleted since.
 - The systemd unit runs as an unprivileged user with a read-only filesystem except for `/opt/kviss`.
-- The app deliberately runs a **single** gunicorn worker. The current game is also held in memory in that one
-  process, along with the question the TV shows for the host view, so do not raise `--workers`.
+- The app deliberately runs a **single** gunicorn worker. Each game that has been opened is also held in memory in
+  that one process, along with the question the TV shows for the host view, so do not raise `--workers`.

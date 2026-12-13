@@ -4,16 +4,17 @@
 {% block content %}
 <header class="topbar">
   <h1>Kviss</h1>
-  <nav><a class="tool" href="{{ url_for('admin') }}" aria-label="Admin">⚙</a></nav>
+  <nav><a class="tool" href="{{ url_for('latest_admin') }}" aria-label="Admin">⚙</a></nav>
 </header>
 
 <main class="admin home">
   <div class="home-actions">
     <section class="home-card">
       <h2>Pågående spill</h2>
-      {% if game and not game.is_over() %}
-      <p><strong>{{ game_name }}</strong><br>
-        {% if game_name != quiz.title %}<span class="muted">{{ quiz.title }}</span><br>{% endif %}
+      {% for game in ongoing %}
+      <div class="home-game">
+      <p><strong>{{ game.name }}</strong><br>
+        {% if game.name != game.quiz.title %}<span class="muted">{{ game.quiz.title }}</span><br>{% endif %}
         <span class="muted">Startet {{ game.started_at|when }} ·
           {{ game.state.used|length }} av {{ game.total_questions() }} spørsmål spilt</span></p>
       <ol class="home-standings">
@@ -21,19 +22,20 @@
         <li>{{ p.place }}. {{ p.name }} <strong{% if p.score < 0 %} class="negative"{% endif %}>{{ p.score }}</strong></li>
         {% endfor %}
       </ol>
-      <a class="home-btn" href="{{ url_for('board') }}">Fortsett →</a>
+      <a class="home-btn" href="{{ url_for('board', code=game.code) }}">Fortsett →</a>
+      </div>
       {% else %}
       <p class="muted">Ingen spill pågår.</p>
-      {% if game %}{# finished, and still on the TV: its podium is one click away #}
-      <a class="home-btn" href="{{ url_for('board') }}">Se sluttresultat for {{ game_name }} →</a>
+      {% if latest and latest.finished_at %}{# just finished: its podium is one click away #}
+      <a class="home-btn" href="{{ url_for('board', code=latest.code) }}">Se sluttresultat for {{ latest.name }} →</a>
       {% endif %}
-      {% endif %}
+      {% endfor %}
     </section>
 
     <section class="home-card">
       <h2>Nytt spill</h2>
       <p class="muted">Velg en kviss og hvordan deltakerne skal bli med.
-        {%- if game and game.in_progress() %} Spillet som pågår lagres i historikken.{% endif %}</p>
+</p>
       <a class="home-btn start" href="{{ url_for('new_game') }}">Nytt spill →</a>
       <p class="home-upload muted"><a href="{{ url_for('build_quiz') }}">＋ Lag en kviss</a> ·
         <a href="{{ url_for('upload_quiz') }}">Last opp en kviss</a></p>
@@ -48,7 +50,7 @@
       {% set played = g.state.used|length %}
       {% set total = g.total_questions() %}
       <li>
-        <a class="quiz-pick" href="{{ url_for('results', game_id=g.id) }}">
+        <a class="quiz-pick" href="{{ url_for('results', code=g.code) }}">
           <strong>{{ g.name }}</strong>
           {% if g.name != g.quiz.title %}<span class="muted">{{ g.quiz.title }}</span>{% endif %}
           <span>🏆 {{ g.standings()|selectattr('place', 'equalto', 1)|map(attribute='name')|join(' og ') }}

@@ -289,12 +289,12 @@ class MediaPageTest(AppTestCase):
         self.assertTrue((self.tmp / "kviss.db").exists())
         self.assertTrue((self.media / "notes.txt").exists())
 
-    def test_the_game_on_the_tv_keeps_its_files(self):
-        self.client.post("/nytt/lordag", data={"players": "A\nB"})
+    def test_a_game_in_progress_keeps_its_files(self):
+        code = self.client.post("/nytt/lordag", data={"players": "A\nB"}).headers["Location"].rsplit("/", 1)[1]
         self.client.delete("/api/quizzes/lordag")
         self.client.delete("/api/quizzes/fredag")
-        # No stored quiz uses a.mp3 now, but the game on the TV has its own copy of the quiz that does.
-        self.assertIn("På TV-en nå", self.page())
+        # No stored quiz uses a.mp3 now, but the game in progress has its own copy of the quiz that does.
+        self.assertIn("I spill som pågår", self.page())
         self.assertEqual(self.client.post("/lydfiler/slett", data={"name": "a.mp3"}).status_code, 409)
         resp = self.client.post("/lydfiler/nytt-navn", data={"name": "a.mp3", "new_name": "x"})
         self.assertEqual(resp.status_code, 409)
@@ -302,9 +302,14 @@ class MediaPageTest(AppTestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue((self.media / "a.mp3").exists())
         self.assertFalse((self.media / "b.mp3").exists())
-        resp = self.client.get("/media/a.mp3")
+        resp = self.client.get(f"/media/{code}/a.mp3")
         self.assertEqual(resp.status_code, 200)
         resp.close()
+        # Once the game is ended, the file is free to go.
+        self.client.post(f"/brett/{code}/avslutt", data={"confirm": "yes"})
+        self.assertNotIn("I spill som pågår", self.page())
+        resp = self.client.post("/lydfiler/nytt-navn", data={"name": "a.mp3", "new_name": "x"})
+        self.assertEqual(resp.status_code, 200)
 
     def test_rename_updates_the_quizzes_that_use_the_file(self):
         resp = self.client.post("/lydfiler/nytt-navn", data={"name": "a.mp3", "new_name": "A-ha – Take On Me"})

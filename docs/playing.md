@@ -42,19 +42,27 @@ players are judged. The results page includes the revealed answers and wagers.
 
 ## Screens and rules
 
-- **Landing page** (`/`, where the home-screen icon opens): the game in progress, with its standings and a
-  **Fortsett** button back to the board, a **Nytt spill** button, and **Tidligere spill**, the last 50 games that
+Every game has a four-letter **code** (such as `ATGH`, no `I`, `O`, `0` or `1`), and all its pages carry it:
+`/brett/ATGH` is its board, `/vert/ATGH` its host view, `/admin/ATGH` its admin page, `/resultat/ATGH` its
+results and `/spill/ATGH` the invitation for players' devices. `/brett`, `/vert` and `/admin` without a code
+open the newest game. Any game can be opened again from its results page and played on, finished or not.
+
+If a newer game is started (from a phone, say) while the laptop on the TV still shows an older one, the old
+game's board, questions, host view and admin page get a yellow **Nytt spill startet** banner with a link to the
+new game. They don't switch by themselves, so a question on the screen isn't pulled away.
+
+- **Landing page** (`/`, where the home-screen icon opens): the games in progress (usually one), each with its
+  standings and a **Fortsett** button back to its board, a **Nytt spill** button, and **Tidligere spill**, the last 50 games that
   are over, with their date, winner and how far they got. A game is over once its winner is announced (every
-  question played, and the final's podium if it has one), or when a new game replaced it before that. A finished
-  game stays on the TV with its podium until the next one starts, and **Angre** or **Nullstill spill** makes it a
-  game in progress again. Pages that need a game send you here when none is running.
+  question played, and the final's podium if it has one), or when it was ended early with **Avslutt spill** on
+  the admin page. A game you leave halfway stays in progress until then. **Angre** or **Nullstill spill** on a finished game makes it a game in
+  progress again. Pages that need a game send you here when there is no such game.
 - **Nytt spill** (`/nytt`): pick a stored quiz, then name the game and type the teams or players, one per line,
   or open registration as described above.
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
   results. Leave it empty to name the game after the quiz. The list shows how
-  many times each quiz has been played and when. Starting a game ends the one on the TV. If that game was
-  half-way through you have to tick a box first. A game where nothing was scored is just dropped. The others are
-  kept in the history. When the podium is showing, the top bar gets a **Nytt spill** button.
+  many times each quiz has been played and when. Starting a game leaves the others as they are, except one where
+  nothing was scored yet, which is dropped. When the podium is showing, the top bar gets a **Nytt spill** button.
 - **Lag kviss** (`/lag`, linked from the landing page, **Nytt spill**, upload and admin): write a quiz in the
   browser, or open a stored one to change it. See [Building a quiz in the browser](quizzes.md#building-a-quiz-in-the-browser).
 - **Last opp kviss** (`/last-opp`, linked from the landing page, **Nytt spill** and admin): upload one or more quiz
@@ -62,8 +70,8 @@ players are judged. The results page includes the revealed answers and wagers.
   (`static/kviss-mal.json`) and a prompt for making questions with an AI. Each file is checked like an API upload:
   a valid one is saved (or replaces the quiz with the same slug) and links straight to starting a game, a broken
   one is listed with every problem and changes nothing.
-- **Board** (`/brett`): categories, point values, and live scores. Questions that have been played go dark.
-- **Question** (`/q/<cat>/<row>`): the question in big text. Tap **Show answer** to reveal the answer to the room.
+- **Board** (`/brett/<code>`): categories, point values, and live scores. Questions that have been played go dark.
+- **Question** (`/brett/<code>/q/<cat>/<row>`): the question in big text. Tap **Show answer** to reveal the answer to the room.
   Each player has ✓ / ✗ buttons in manual games. With buzzers, only the first player to buzz gets these controls:
   - ✓ adds the question's value and sends you back to the board.
   - ✗ subtracts the value. That player is locked out of the question and the others can still try.
@@ -91,12 +99,12 @@ players are judged. The results page includes the revealed answers and wagers.
   the podium. If nobody is above 0, the final is skipped. The countdown carries on if the page is reloaded, the host
   view shows the answer and the bets, **Angre** steps back one step at a time, and the results page lists each
   team's bet.
-- **Resultat** (`/resultat/<id>`): one game's final ranking, when it started and when it was finished (or
-  ended early by a new game), and a grid of every
+- **Resultat** (`/resultat/<code>`): one game's final ranking, when it started and when it was finished (or
+  ended early), and a grid of every
   question showing who answered it right (✓), wrong (✗), nobody, or that it was never played. Opened from the
-  landing page or the admin history.
-- **Regler** (`/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
-- **Vertsvisning** (`/vert`): open this on a **second device** to see the answer while you host. It follows the TV
+  landing page or the admin history. **Fortsett** opens the game's board again.
+- **Regler** (`/brett/<code>/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
+- **Vertsvisning** (`/vert/<code>`): open this on a **second device** to see the answer while you host. It follows the TV
   live, updating about a second after you open a question. It shows the question, the answer in large text, who
   has answered wrong and the scores. Its only game controls are for [missing wagers and answers](#final-jeopardy-on-player-devices) in a dynamic final.
   Log in with the same password. The link is also on the admin page.
@@ -104,7 +112,8 @@ players are judged. The results page includes the revealed answers and wagers.
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube
   video is never shown, only heard: the player is invisible because its title is often the answer.
   See [Music questions](quizzes.md#music-questions).
-- **Admin** (`⚙`, `/admin`): start a new game, adjust scores by hand, undo, and reset the game. It also lists
+- **Admin** (`⚙`, `/admin/<code>`): start a new game, adjust scores by hand, undo, reset the game, and
+  **Avslutt spill** to end a game in progress without starting a new one (it moves to the history). It also lists
   every music question, so you can test that each clip plays before the game. **Historikk** lists the last 20
   games with their quiz, date and final standings, each linking to its results page.
 - **Undo** reverts the last scoring action (up to 50 steps), for when you mis-tap.
