@@ -1,4 +1,4 @@
-"""Kviss as an MCP server, so Claude (or another MCP client) can list, read, write and delete quizzes.
+"""Kviss as an MCP server, so Claude (or another MCP client) can manage quizzes and their pictures and audio.
 
 The protocol is MCP's Streamable HTTP transport in its stateless form: every request is one JSON-RPC message
 POSTed to /mcp, answered with one JSON body. Nothing is kept between requests, so there are no sessions and no
@@ -20,12 +20,16 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import jwt
 
-from audio import media_files
-from schemas import AUDIO_TYPES, IMAGE_TYPES, MAX_CATEGORIES, MAX_PLAYERS, MAX_QUESTIONS, ConfigError, Quiz
+import download
+from audio import MediaError, MediaInUse
+from schemas import MAX_CATEGORIES, MAX_PLAYERS, MAX_QUESTIONS, ConfigError, Quiz
 
 # Newest first: an unknown version asked for by a client gets the newest one, which the client may then refuse.
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -191,7 +195,8 @@ final question. The screens are in Norwegian, so write quizzes in Norwegian unle
 - Music: `youtube` (only the 11-character video ID, never a link) or `audio` (a file from list_media), with
   optional `start` and `end` in seconds. `end` must come after `start`.
 - Pictures: `image` (shown with the question) and `answer_image` (shown with the answer), files from list_media.
-  Files must already be on the server: kviss can't fetch them from the internet.
+  To use a picture or an audio file from the internet, add it first with add_media_from_url, then use the file
+  name it returns. For music, a YouTube video ID needs no download.
 - `final` (optional): `category`, `question`, `answer`, and optionally `image` and `answer_image`.
 - `players` (optional, up to {MAX_PLAYERS} unique names): only suggests names on the new-game screen.
 - The checks are strict: numbers must be JSON numbers (100, not "100"), unknown fields are refused, and text
@@ -217,7 +222,8 @@ EXAMPLE = {
 INSTRUCTIONS = ("Kviss is a Jeopardy-style quiz for game night. These tools manage its library of quizzes. "
                 "Call get_quiz_format before writing a quiz, list_media before using audio or pictures, and "
                 "get_quiz before changing a stored quiz; pass its updated_at to save_quiz so another edit made "
-                "meanwhile isn't overwritten. Use validate_quiz to check a draft without saving it.")
+                "meanwhile isn't overwritten. Use validate_quiz to check a draft without saving it. Pictures and "
+                "audio files are added with add_media_from_url and then named in the quiz.")
 
 
 def _quiz_schema():
@@ -249,7 +255,7 @@ def _tools():
          "annotations": read_only},
         {"name": "list_media", "title": "List media files",
          "description": "The audio files and pictures on the server, as the names a quiz's audio, image and "
-                        "answer_image fields use.",
+                        "answer_image fields use, with their size and the quizzes that use them.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
          "annotations": read_only},
         {"name": "validate_quiz", "title": "Check a quiz",
@@ -272,6 +278,27 @@ def _tools():
          }, "required": ["quiz"], "additionalProperties": False, "$defs": defs},
          "annotations": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True,
                          "openWorldHint": False}},
+        {"name": "add_media_from_url", "title": "Add a picture or audio file",
+         "description": "Download a picture (JPEG, PNG, WebP, GIF, up to 20 MB) or an audio file (MP3, M4A/AAC, "
+                        "WAV, up to 25 MB) from a public https:// URL into kviss's media folder. Returns the file "
+                        "name to use in a question's image, answer_image or audio field. Give the URL of the file "
+                        "itself, not of a web page showing it. Pictures are stored without metadata. For music, "
+                        "prefer a YouTube video ID in the question's youtube field.",
+         "inputSchema": {"type": "object", "properties": {
+             "url": {"type": "string", "description": "https:// URL of the picture or audio file."},
+             "name": {"type": "string", "description": "Optional file name to store it under, e.g. "
+                                                       "'eiffeltarnet'. The extension follows the contents."},
+         }, "required": ["url"], "additionalProperties": False},
+         "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True,
+                         "openWorldHint": True}},
+        {"name": "delete_media", "title": "Delete a media file",
+         "description": "Delete an audio file or picture from the media folder. A file a stored quiz or a game in "
+                        "progress uses can't be deleted: remove it from those quizzes first.",
+         "inputSchema": {"type": "object", "properties": {
+             "name": {"type": "string", "description": "The file's name, as list_media gives it."},
+         }, "required": ["name"], "additionalProperties": False},
+         "annotations": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True,
+                         "openWorldHint": False}},
         {"name": "delete_quiz", "title": "Delete a quiz",
          "description": "Delete a quiz from the library. Games already played keep their own copy, but the "
                         "quiz itself can't be restored.",
@@ -286,12 +313,27 @@ class ToolError(Exception):
     """A tool call that can't be done; the message goes back to the model, which can correct the call."""
 
 
-class QuizTools:
-    """The quiz library as MCP tools. `store` is app.Store; `check`, `export` and `summarize` are app.py's
-    validate_quiz, downloadable and summary, so the tools follow exactly the same rules as the API."""
+@dataclass
+class MediaLibrary:
+    """The media folder, through the same functions the media page uses (app.py):
+    files() lists them, save(stream, filename) stores one like an upload (audio.save_upload) and returns
+    (name, format, reused), delete(name) deletes an unused one or raises LookupError or MediaInUse."""
+    folder: Path
+    files: Callable
+    save: Callable
+    delete: Callable
+    user_agent: str = "kviss"
 
-    def __init__(self, store, media_dir, check, export, summarize):
-        self.store, self.media_dir = store, media_dir
+
+class QuizTools:
+    """The quiz library and the media folder as MCP tools. `store` is app.Store; `check`, `export` and
+    `summarize` are app.py's validate_quiz, downloadable and summary, so the tools follow exactly the same rules
+    as the API and the pages."""
+
+    WRITES = frozenset({"save_quiz", "delete_quiz", "add_media_from_url", "delete_media"})
+
+    def __init__(self, store, media, check, export, summarize):
+        self.store, self.media = store, media
         self.check, self.export, self.summarize = check, export, summarize
         self.definitions = _tools()
         self.schemas = {tool["name"]: tool["inputSchema"] for tool in self.definitions}
@@ -319,12 +361,35 @@ class QuizTools:
         return {"guide": FORMAT_GUIDE, "schema": {**quiz_ref, "$defs": defs}, "example": EXAMPLE}
 
     def list_media(self):
-        return {"audio": media_files(self.media_dir, AUDIO_TYPES),
-                "pictures": media_files(self.media_dir, IMAGE_TYPES)}
+        return {"files": [{"name": f["name"], "kind": "picture" if f["kind"] == "image" else "audio",
+                           "size": f["size"], "quizzes": [q["slug"] for q in f["quizzes"]],
+                           "in_game_in_progress": f["in_play"]} for f in self.media.files()]}
+
+    def add_media_from_url(self, url, name=None):
+        if name is not None and not isinstance(name, str):
+            raise ToolError("'name' must be text")
+        try:
+            with download.open_url(url, self.media.user_agent) as d:
+                stored, fmt, reused = self.media.save(d, name or d.filename)
+        except (download.DownloadError, MediaError) as e:
+            raise ToolError(f"The file was not added: {e}") from e
+        return {"file": stored, "format": fmt.label, "already_there": reused}
+
+    def delete_media(self, name):
+        if not isinstance(name, str) or not name:
+            raise ToolError("'name' must be a file name, as list_media gives it")
+        try:
+            self.media.delete(name)
+        except LookupError:
+            raise ToolError(f"no media file {name!r}; list_media lists them") from None
+        except MediaInUse as e:
+            users = ", ".join(q["slug"] for q in e.file["quizzes"]) or "a game in progress"
+            raise ToolError(f"{name!r} is in use ({users}) and can't be deleted") from None
+        return {"deleted": name}
 
     def validate_quiz(self, quiz):
         try:
-            clean = self.check(quiz, self.media_dir)
+            clean = self.check(quiz, self.media.folder)
         except ConfigError as e:
             return {"valid": False, "problems": e.problems}
         return {"valid": True, "slug": clean["slug"], "replaces": self.store.quiz(clean["slug"]) is not None}
@@ -335,7 +400,7 @@ class QuizTools:
         if not isinstance(create_only, bool):
             raise ToolError("'create_only' must be true or false")
         try:
-            clean = self.check(quiz, self.media_dir)
+            clean = self.check(quiz, self.media.folder)
         except ConfigError as e:
             raise ToolError("The quiz was not saved:\n" + "\n".join(f"- {p}" for p in e.problems)) from e
         try:
@@ -421,8 +486,11 @@ class Server:
             data = self.tools.call(name, args)
         except ToolError as e:
             return _result(id_, {"isError": True, "content": [{"type": "text", "text": str(e)}]})
-        if self.log and name in {"save_quiz", "delete_quiz"}:
-            self.log.info("MCP %s %r by %s (client %s)", name, data.get("slug") or data.get("deleted"),
+        if self.log and name in self.tools.WRITES:
+            what = data.get("slug") or data.get("deleted") or data.get("file")
+            if name == "add_media_from_url":
+                what = f"{what} from {args['url']}"
+            self.log.info("MCP %s %r by %s (client %s)", name, what,
                           claims.get("sub"), claims.get("client_id") or claims.get("azp"))
         return _result(id_, {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
                              "structuredContent": data})

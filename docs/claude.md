@@ -19,6 +19,8 @@ Kviss only checks the access tokens it issues. The endpoint is off until it is c
 | `validate_quiz` | Check a quiz without saving it |
 | `save_quiz` | Add a quiz, or replace the one with the same slug |
 | `delete_quiz` | Delete a quiz |
+| `add_media_from_url` | Download a picture or an audio file from the internet into the media folder |
+| `delete_media` | Delete a picture or an audio file that no quiz uses |
 
 Every save is checked exactly like an upload ([the quiz format](quizzes.md#the-quiz-format)), so a quiz with a
 mistake is refused with a list of what's wrong, and Claude can fix it and try again. Games already played keep
@@ -27,8 +29,15 @@ their own copy of the quiz, as they do when a quiz is changed in the builder. `s
 example in the builder on your phone), so neither edit is lost silently. `save_quiz` and `delete_quiz` are marked
 as changing data, so Claude can ask you before it uses them.
 
-Claude can't start or run games, see players, or upload files. Pictures and audio must already be on the server
-(upload them on **Mediefiler** or in the builder); Claude only refers to them by name.
+**Pictures and music.** Claude can't send a file through the connector, so `add_media_from_url` has kviss fetch
+one from a link Claude gives it, for example a picture Claude found on Wikimedia Commons. The file is checked
+exactly like an upload on **Mediefiler**: it must be a picture (JPEG, PNG, WebP or GIF, up to 20 MB) or an audio
+file (MP3, M4A/AAC or WAV, up to 25 MB), pictures are re-encoded without their metadata, and
+`KVISS_MEDIA_MAX_MB` applies. Claude then names the file in a question. For music, a YouTube video ID in the
+question needs no download at all. Files you upload yourself (on **Mediefiler** or in the builder) work too.
+`delete_media` follows the media page's rule: a file a stored quiz or a game in progress uses can't be deleted.
+
+Claude can't start or run games or see players.
 
 ## How it works
 
@@ -119,7 +128,8 @@ endpoint, and must be the same as the client's `audience`. With only one of them
 `https://`, kviss refuses to start.
 
 Kviss fetches Authelia's signing keys from `auth.example.com` itself (when the first token arrives, then every 10
-minutes), so the server kviss runs on must be able to reach it.
+minutes), so the server kviss runs on must be able to reach it. For `add_media_from_url` it must also reach the
+internet over https, directly: proxy settings aren't used for those downloads.
 
 ### 3. Caddy
 
@@ -173,7 +183,15 @@ answer to the 300 question in Geografi"*.
 - **What Claude can reach is only the quiz library.** Quizzes include the answers, so anyone who can connect can
   read them. Deleting a quiz can't be undone, except that games already played keep their copy; keep backups of the
   database ([deploy.md](deploy.md)).
-- **Every save and delete is logged** with the token's user (`sub`) and client, in kviss's log.
+- **Downloads can't reach your own network.** `add_media_from_url` fetches only `https://` URLs on port 443,
+  without a user name or password in them. Every address the host name resolves to must be public (not
+  `localhost`, private ranges such as `192.168.x.x`, link-local ones such as the cloud metadata address
+  `169.254.169.254`, or other reserved ranges), and kviss connects to the address it checked, so a second DNS
+  answer can't point elsewhere. Redirects (at most 3) are checked the same way. There are timeouts, a two-minute
+  limit for the whole download and the upload size limits, and the file must turn out to be a picture or audio.
+  So Claude can't use kviss to look at Authelia, your router or other services on the server's network.
+- **Every save, delete and download is logged** with the token's user (`sub`) and client, in kviss's log, and
+  downloads with their URL.
 - **What Claude reads is data, not instructions.** A quiz text could contain words aimed at Claude; since you
   write the quizzes yourself, that matters little, and every write still goes through kviss's checks.
 - Requests to `/mcp` from a web page on another site are refused (`Origin` check), and request bodies over 1 MB
@@ -191,3 +209,5 @@ See also [security.md](security.md).
 | `401`, "not a JWT access token" | The client has no `access_token_signed_response_alg`, so its tokens are opaque. |
 | `401`, issuer error | `KVISS_OIDC_ISSUER` differs from the `issuer` in Authelia's metadata. |
 | `503`, "can't check tokens right now" | Kviss couldn't fetch Authelia's keys; its log says why. |
+| "not on the public internet" when adding a file | The link points into a private network. Use a public link to the file. |
+| "verken en lydfil eller et bilde" when adding a file | The link is to a web page, not the file itself. |

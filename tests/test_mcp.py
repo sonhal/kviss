@@ -3,6 +3,7 @@
 Tokens are signed here with keys made for the test, standing in for the authorization server's (Authelia's).
 """
 
+import io
 import json
 import tempfile
 import time
@@ -12,7 +13,9 @@ from unittest import mock
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from PIL import Image
 
+import download
 import mcp_server
 from app import create_app
 from mcp_server import AuthError, ConfigurationError, KeysUnavailable, PublishedKeys, TokenVerifier
@@ -76,19 +79,19 @@ class McpTest(unittest.TestCase):
         self.assertEqual(r.status_code, status, r.get_data(as_text=True))
         return r.get_json()
 
-    def call(self, name, **args):
-        result = self.rpc("tools/call", {"name": name, "arguments": args})["result"]
+    def call(self, tool, /, **args):
+        result = self.rpc("tools/call", {"name": tool, "arguments": args})["result"]
         if not result.get("isError"):
             self.assertEqual(json.loads(result["content"][0]["text"]), result["structuredContent"])
         return result
 
-    def ok(self, name, **args):
-        result = self.call(name, **args)
+    def ok(self, tool, /, **args):
+        result = self.call(tool, **args)
         self.assertFalse(result.get("isError"), result)
         return result["structuredContent"]
 
-    def error(self, name, **args):
-        result = self.call(name, **args)
+    def error(self, tool, /, **args):
+        result = self.call(tool, **args)
         self.assertTrue(result.get("isError"), result)
         return result["content"][0]["text"]
 
@@ -241,7 +244,9 @@ class EndpointTest(McpTest):
     def test_tool_list(self):
         tools = {t["name"]: t for t in self.rpc("tools/list")["result"]["tools"]}
         self.assertEqual(set(tools), {"list_quizzes", "get_quiz", "get_quiz_format", "list_media",
-                                      "validate_quiz", "save_quiz", "delete_quiz"})
+                                      "validate_quiz", "save_quiz", "delete_quiz", "add_media_from_url",
+                                      "delete_media"})
+        self.assertTrue(tools["delete_media"]["annotations"]["destructiveHint"])
         self.assertTrue(tools["delete_quiz"]["annotations"]["destructiveHint"])
         self.assertTrue(tools["get_quiz"]["annotations"]["readOnlyHint"])
 
@@ -323,13 +328,69 @@ class ToolTest(McpTest):
         self.assertIn("true or false", self.error("save_quiz", quiz=QUIZ, create_only="yes"))
 
     def test_media(self):
-        self.assertEqual(self.ok("list_media"), {"audio": ["song.mp3"], "pictures": ["photo.jpg"]})
+        listed = {f["name"]: f for f in self.ok("list_media")["files"]}
+        self.assertEqual({n: f["kind"] for n, f in listed.items()}, {"song.mp3": "audio", "photo.jpg": "picture"})
         quiz = {"title": "M", "categories": [{"name": "C", "questions": [
             {"value": 100, "question": "Q", "answer": "A", "audio": "song.mp3", "image": "photo.jpg"}]}]}
         self.ok("save_quiz", quiz=quiz)
+        listed = {f["name"]: f for f in self.ok("list_media")["files"]}
+        self.assertEqual(listed["song.mp3"]["quizzes"], ["m"])
         missing = {**quiz, "categories": [{"name": "C", "questions": [
             {"value": 100, "question": "Q", "answer": "A", "audio": "nope.mp3"}]}]}
         self.assertIn("audio file not found", self.error("save_quiz", quiz=missing))
+
+    def fake_download(self, body, filename="picture.png", error=None):
+        def open_url(url, user_agent):
+            self.assertIn("kviss/", user_agent)
+            if error:
+                raise download.DownloadError(error)
+            d = io.BytesIO(body)
+            d.filename, d.url = filename, url
+            return d
+        return mock.patch("download.open_url", side_effect=open_url)
+
+    def test_add_a_picture_from_a_url_use_it_and_delete_it(self):
+        png = io.BytesIO()
+        Image.new("RGB", (40, 30), "red").save(png, "PNG")
+        with self.fake_download(png.getvalue(), "Eiffel%20Tower.png"):
+            added = self.ok("add_media_from_url", url="https://img.example.org/Eiffel%20Tower.png", name="Eiffeltårnet")
+        self.assertEqual(added, {"file": "eiffeltarnet.jpg", "format": "JPEG, 40 × 30", "already_there": False})
+        self.assertTrue((self.media / "eiffeltarnet.jpg").is_file())
+        with self.fake_download(png.getvalue()):
+            self.assertTrue(self.ok("add_media_from_url", url="https://img.example.org/x.png",
+                                    name="eiffeltarnet")["already_there"])
+        quiz = {"title": "P", "categories": [{"name": "C", "questions": [
+            {"value": 100, "question": "Q", "answer": "A", "image": "eiffeltarnet.jpg"}]}]}
+        self.ok("save_quiz", quiz=quiz)
+        self.assertIn("in use (p)", self.error("delete_media", name="eiffeltarnet.jpg"))
+        self.ok("delete_quiz", slug="p")
+        self.assertEqual(self.ok("delete_media", name="eiffeltarnet.jpg"), {"deleted": "eiffeltarnet.jpg"})
+        self.assertFalse((self.media / "eiffeltarnet.jpg").exists())
+        self.assertIn("no media file", self.error("delete_media", name="eiffeltarnet.jpg"))
+        self.assertIn("no media file", self.error("delete_media", name="../kviss.db"))
+
+    def test_the_name_comes_from_the_url_when_none_is_given(self):
+        png = io.BytesIO()
+        Image.new("RGB", (4, 4)).save(png, "PNG")
+        with self.fake_download(png.getvalue(), "Eiffel Tower.png"):
+            self.assertEqual(self.ok("add_media_from_url", url="https://x.example.org/a")["file"], "eiffel-tower.jpg")
+
+    def test_a_web_page_is_not_a_picture(self):
+        with self.fake_download(b"<!doctype html><title>Eiffel Tower</title>"):
+            text = self.error("add_media_from_url", url="https://example.org/wiki/Eiffel_Tower")
+        self.assertIn("verken en lydfil eller et bilde", text)
+        self.assertEqual(sorted(p.name for p in self.media.iterdir()), ["photo.jpg", "song.mp3"])
+
+    def test_download_errors_are_explained(self):
+        with self.fake_download(b"", error="only https:// URLs can be fetched"):
+            self.assertIn("only https://", self.error("add_media_from_url", url="http://example.org/a.png"))
+
+    def test_media_writes_are_logged(self):
+        png = io.BytesIO()
+        Image.new("RGB", (4, 4)).save(png, "PNG")
+        with self.assertLogs("app", level="INFO") as logs, self.fake_download(png.getvalue()):
+            self.ok("add_media_from_url", url="https://img.example.org/a.png", name="a")
+        self.assertIn("add_media_from_url 'a.jpg from https://img.example.org/a.png' by user-1", logs.output[0])
 
     def test_format_example_is_a_valid_quiz(self):
         fmt = self.ok("get_quiz_format")

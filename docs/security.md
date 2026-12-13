@@ -32,6 +32,13 @@
   kviss hammer the server. A token opens only the quiz tools, never the rest of the app, and the password
   doesn't open `/mcp`. Who may get a token is decided by the authorization server. Saves go through the same
   checks as uploads, and saves and deletes are logged with the token's user. See [claude.md](claude.md).
+- **Downloads for Claude** (`add_media_from_url`, `download.py`) are the one place kviss's server fetches a URL
+  chosen from outside, so they are kept away from the server's own network (SSRF): `https` on port 443 only, no
+  credentials in the URL, every address of the host must be public (`ipaddress.is_global`, IPv4-mapped IPv6
+  addresses unwrapped first), the connection is pinned to the checked address with TLS verified for the host
+  name (no DNS rebinding), redirects are followed by hand and checked again (at most 3), and there are read
+  timeouts and a deadline. Environment proxy settings are not used. What is stored goes through the upload path
+  (`save_upload`: size limits and `KVISS_MEDIA_MAX_MB`, then audio sniffing or Pillow re-encoding).
 - The quiz API, the upload page and the quiz builder need the host password. Request bodies over 1 MB are refused (`413`). Further
   protection of `/api/` (rate limits, IP allow-lists) belongs in the Caddy config in front of the app.
 - All input is parsed by Pydantic models in `schemas.py` before the app uses it. An upload is checked in full

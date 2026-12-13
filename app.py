@@ -40,7 +40,16 @@ import audio
 import images
 import mcp_server
 import stats
-from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, FileTooLarge, MediaError, save_upload, size_text
+from audio import (
+    MAX_AUDIO_MB,
+    MAX_AUDIO_UPLOAD,
+    AudioError,
+    FileTooLarge,
+    MediaError,
+    MediaInUse,
+    save_upload,
+    size_text,
+)
 from images import MAX_IMAGE_MB, MAX_IMAGE_UPLOAD
 from schemas import (
     AUDIO_TYPES,
@@ -1673,16 +1682,27 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                 results.append({"file": upload.filename, "error": str(e)})
         return media_page(400 if all("error" in r for r in results) else 200, results=results)
 
-    @app.post("/mediefiler/slett")
-    def media_delete():
+    def delete_media(name):
+        """Delete a listed file no stored quiz or game in progress uses. Returns the file's entry, or raises
+        LookupError (no such file) or MediaInUse. Used by the media page and by Claude (mcp_server.py)."""
         with kviss.lock:
             files, _ = media_files()
-            f = media_file(files, request.form.get("name", ""))
+            f = media_file(files, name)
             if f is None:
-                return media_page(404, error="Fant ikke den filen. Er den allerede slettet?")
+                raise LookupError(name)
             if not f["unused"]:
-                return media_page(409, error=f"«{f['name']}» er i bruk og kan ikke slettes.")
+                raise MediaInUse(f)
             (kviss.media_dir / f["name"]).unlink(missing_ok=True)
+        return f
+
+    @app.post("/mediefiler/slett")
+    def media_delete():
+        try:
+            f = delete_media(request.form.get("name", ""))
+        except LookupError:
+            return media_page(404, error="Fant ikke den filen. Er den allerede slettet?")
+        except MediaInUse as e:
+            return media_page(409, error=f"«{e.file['name']}» er i bruk og kan ikke slettes.")
         return media_page(notice=f"Slettet «{f['name']}».")
 
     @app.post("/mediefiler/nytt-navn")
@@ -1849,8 +1869,15 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     if mcp is not None:
         verifier = mcp
         app.logger.setLevel(logging.INFO)  # every save and delete through /mcp is logged, with who made it
+        mcp_media = mcp_server.MediaLibrary(
+            folder=kviss.media_dir,
+            files=lambda: media_files()[0],
+            save=lambda stream, filename: save_upload(stream, filename, kviss.media_dir, MAX_AUDIO_UPLOAD, media_max,
+                                                      prepare=prepare_any, fallback="fil"),
+            delete=delete_media,
+            user_agent=f"kviss/{version} (+https://github.com/sonhal/kviss)")
         mcp_handler = mcp_server.Server(
-            mcp_server.QuizTools(store, kviss.media_dir, validate_quiz, downloadable, summary),
+            mcp_server.QuizTools(store, mcp_media, validate_quiz, downloadable, summary),
             version=version, log=app.logger)
 
         def mcp_unauthorized(e):
