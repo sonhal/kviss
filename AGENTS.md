@@ -21,5 +21,10 @@
   branch's own commits are conventional: the squash moves them into the body,
   which the script ignores. If a PR was created with a title you didn't pick,
   rename it to a conventional subject before it is merged.
+- **No real infrastructure in the repo.** The repository is public. Never commit real domains, host
+  names, IP addresses, user names, e-mail addresses, keys or secrets of a deployment, in code, tests, docs,
+  configs or commit messages. Use `example.com` addresses (`kviss.example.com`, `auth.example.com`) and
+  made-up values instead. Links to the project itself (`github.com/sonhal/kviss`, `ghcr.io/sonhal/kviss`)
+  are fine.
 - **Don't merge.** Push the branch, make CI green, and leave merging to the
   owner unless asked.
