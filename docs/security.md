@@ -24,6 +24,21 @@
   6), so the key can't change what the proxy rule matches; the app won't start with any other value. To change it,
   set the new key in both places and restart kviss and Caddy between games: the old links stop working, and so
   do the cookies of players who joined with them.
+- **The MCP endpoint for Claude** (`/mcp`, off unless `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL` are set) doesn't
+  use the host password. It accepts only signed JWT access tokens (`typ: at+jwt`) from the configured
+  authorization server: the signature must match a key the server publishes (fetched from its metadata;
+  asymmetric algorithms only, never `none` or HMAC), and the issuer, the audience (this endpoint's URL) and the
+  expiry must match. An unknown key id fetches the keys again at most once a minute, so forged tokens can't make
+  kviss hammer the server. A token opens only the quiz tools, never the rest of the app, and the password
+  doesn't open `/mcp`. Who may get a token is decided by the authorization server. Saves go through the same
+  checks as uploads, and saves and deletes are logged with the token's user. See [claude.md](claude.md).
+- **Downloads for Claude** (`add_media_from_url`, `download.py`) are the one place kviss's server fetches a URL
+  chosen from outside, so they are kept away from the server's own network (SSRF): `https` on port 443 only, no
+  credentials in the URL, every address of the host must be public (`ipaddress.is_global`, IPv4-mapped IPv6
+  addresses unwrapped first), the connection is pinned to the checked address with TLS verified for the host
+  name (no DNS rebinding), redirects are followed by hand and checked again (at most 3), and there are read
+  timeouts and a deadline. Environment proxy settings are not used. What is stored goes through the upload path
+  (`save_upload`: size limits and `KVISS_MEDIA_MAX_MB`, then audio sniffing or Pillow re-encoding).
 - The quiz API, the upload page and the quiz builder need the host password. Request bodies over 1 MB are refused (`413`). Further
   protection of `/api/` (rate limits, IP allow-lists) belongs in the Caddy config in front of the app.
 - All input is parsed by Pydantic models in `schemas.py` before the app uses it. An upload is checked in full

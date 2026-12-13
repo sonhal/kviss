@@ -15,6 +15,7 @@ browser or a restarted server picks up where the game left off.
 import copy
 import hashlib
 import json
+import logging
 import math
 import mimetypes
 import os
@@ -37,8 +38,18 @@ from werkzeug.routing import BaseConverter, ValidationError
 
 import audio
 import images
+import mcp_server
 import stats
-from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, FileTooLarge, MediaError, save_upload, size_text
+from audio import (
+    MAX_AUDIO_MB,
+    MAX_AUDIO_UPLOAD,
+    AudioError,
+    FileTooLarge,
+    MediaError,
+    MediaInUse,
+    save_upload,
+    size_text,
+)
 from images import MAX_IMAGE_MB, MAX_IMAGE_UPLOAD
 from schemas import (
     AUDIO_TYPES,
@@ -323,12 +334,22 @@ class Store:
 
     # --- quizzes -----------------------------------------------------------
 
-    def save_quiz(self, quiz):
-        """Insert, or replace the quiz with the same slug. Returns True if it is new."""
+    def save_quiz(self, quiz, expected_updated_at=None, create_only=False):
+        """Insert, or replace the quiz with the same slug. Returns True if it is new.
+
+        Raises LookupError, saving nothing, if create_only and the slug is taken, or if expected_updated_at is
+        given and the stored quiz's updated_at is no longer that (it was changed or deleted since it was read).
+        """
         data = {k: v for k, v in quiz.items() if k != "slug"}
         stamp = now()
         with self._db() as db:
-            new = db.execute("SELECT 1 FROM quizzes WHERE slug = ?", (quiz["slug"],)).fetchone() is None
+            row = db.execute("SELECT updated_at FROM quizzes WHERE slug = ?", (quiz["slug"],)).fetchone()
+            new = row is None
+            if create_only and not new:
+                raise LookupError(f"there is already a quiz with the slug {quiz['slug']!r}")
+            if expected_updated_at is not None and (new or row["updated_at"] != expected_updated_at):
+                raise LookupError(f"quiz {quiz['slug']!r} was changed or deleted since it was read; "
+                                  "read it again and redo the change")
             db.execute(
                 "INSERT INTO quizzes (slug, title, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?) "
                 "ON CONFLICT (slug) DO UPDATE SET title = excluded.title, data = excluded.data, "
@@ -990,17 +1011,22 @@ class Kviss:
 # --- web app ------------------------------------------------------------------
 
 PLAYER_ENDPOINTS = {"join", "player_status", "buzz", "player_final"}  # /spill/...: no host login
+MCP_ENDPOINTS = {"mcp", "mcp_metadata"}  # only registered when the MCP endpoint is turned on
 
 
-def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None, join_key=None):
+def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None, join_key=None, mcp=None):
     """seed: quiz files to import when the database has no quizzes yet (first start).
     media_max_mb: the limit for uploaded audio (default: KVISS_MEDIA_MAX_MB, else none).
-    join_key: the secret in the players' links (default: KVISS_JOIN_KEY, else none)."""
+    join_key: the secret in the players' links (default: KVISS_JOIN_KEY, else none).
+    mcp: a mcp_server.TokenVerifier, to turn on /mcp for Claude (default: from KVISS_OIDC_ISSUER and
+    KVISS_MCP_URL, else off; see docs/claude.md)."""
     db_path = db_path or default_db()
     media_dir = Path(media_dir or default_media())
     media_max_mb = media_max_mb or default_media_max_mb()
     media_max = media_max_mb * 1024 * 1024 if media_max_mb else None
     password = password if password is not None else os.environ.get("KVISS_PASSWORD", "")
+    if mcp is None and mcp_server.check_config(os.environ.get("KVISS_OIDC_ISSUER"), os.environ.get("KVISS_MCP_URL")):
+        mcp = mcp_server.TokenVerifier(os.environ["KVISS_OIDC_ISSUER"], os.environ["KVISS_MCP_URL"])
     if seed is None:
         seed = [_env_path("KVISS_CONFIG", BASE_DIR / "quiz.json"), BASE_DIR / "quiz-example.json"]
 
@@ -1030,7 +1056,8 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     def guard():
         # Players only need the invitation. Keep the board, host answers and all controls private.
         # A proxy that lets players past its own login must let through these same paths (deploy/).
-        public = request.endpoint in PLAYER_ENDPOINTS or (
+        # /mcp checks its own access tokens (mcp_server.py) instead of the password.
+        public = request.endpoint in PLAYER_ENDPOINTS or request.endpoint in MCP_ENDPOINTS or (
             request.endpoint == "static" and request.view_args["filename"] in {
                 "style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "manifest.webmanifest"})
         if password and not public:
@@ -1655,16 +1682,27 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                 results.append({"file": upload.filename, "error": str(e)})
         return media_page(400 if all("error" in r for r in results) else 200, results=results)
 
-    @app.post("/mediefiler/slett")
-    def media_delete():
+    def delete_media(name):
+        """Delete a listed file no stored quiz or game in progress uses. Returns the file's entry, or raises
+        LookupError (no such file) or MediaInUse. Used by the media page and by Claude (mcp_server.py)."""
         with kviss.lock:
             files, _ = media_files()
-            f = media_file(files, request.form.get("name", ""))
+            f = media_file(files, name)
             if f is None:
-                return media_page(404, error="Fant ikke den filen. Er den allerede slettet?")
+                raise LookupError(name)
             if not f["unused"]:
-                return media_page(409, error=f"«{f['name']}» er i bruk og kan ikke slettes.")
+                raise MediaInUse(f)
             (kviss.media_dir / f["name"]).unlink(missing_ok=True)
+        return f
+
+    @app.post("/mediefiler/slett")
+    def media_delete():
+        try:
+            f = delete_media(request.form.get("name", ""))
+        except LookupError:
+            return media_page(404, error="Fant ikke den filen. Er den allerede slettet?")
+        except MediaInUse as e:
+            return media_page(409, error=f"«{e.file['name']}» er i bruk og kan ikke slettes.")
         return media_page(notice=f"Slettet «{f['name']}».")
 
     @app.post("/mediefiler/nytt-navn")
@@ -1824,6 +1862,54 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         if not store.delete_quiz(slug):
             return api_error(f"no quiz {slug!r}", 404)
         return Response(status=204)
+
+    # --- MCP endpoint for Claude (mcp_server.py, docs/claude.md) --------------------------------------
+    # Off unless configured. Tokens come from an outside OAuth server (Authelia); the host password isn't used.
+
+    if mcp is not None:
+        verifier = mcp
+        app.logger.setLevel(logging.INFO)  # every save and delete through /mcp is logged, with who made it
+        mcp_media = mcp_server.MediaLibrary(
+            folder=kviss.media_dir,
+            files=lambda: media_files()[0],
+            save=lambda stream, filename: save_upload(stream, filename, kviss.media_dir, MAX_AUDIO_UPLOAD, media_max,
+                                                      prepare=prepare_any, fallback="fil"),
+            delete=delete_media,
+            user_agent=f"kviss/{version} (+https://github.com/sonhal/kviss)")
+        mcp_handler = mcp_server.Server(
+            mcp_server.QuizTools(store, mcp_media, validate_quiz, downloadable, summary),
+            version=version, log=app.logger)
+
+        def mcp_unauthorized(e):
+            challenge = f'Bearer resource_metadata="{verifier.metadata_url}"'
+            if e.error:
+                description = str(e).replace('"', "'")
+                challenge += f', error="{e.error}", error_description="{description}"'
+            body = {"error": e.error or "unauthorized", "error_description": str(e)}
+            return jsonify(body), 401, {"WWW-Authenticate": challenge}
+
+        @app.get("/.well-known/oauth-protected-resource", endpoint="mcp_metadata")
+        @app.get("/.well-known/oauth-protected-resource/mcp", endpoint="mcp_metadata")
+        def mcp_metadata():
+            return jsonify(verifier.metadata())
+
+        @app.route("/mcp", methods=["GET", "POST", "DELETE"], endpoint="mcp")
+        def mcp_endpoint():
+            try:
+                claims = verifier.verify(request.headers.get("Authorization"))
+            except mcp_server.AuthError as e:
+                return mcp_unauthorized(e)
+            except mcp_server.KeysUnavailable as e:
+                app.logger.error("MCP: %s", e)
+                return api_error("can't check tokens right now: the authorization server didn't answer", 503)
+            if request.method != "POST":
+                # Stateless: no event stream to GET and no session to DELETE (MCP's Streamable HTTP allows this).
+                return Response(status=405, headers={"Allow": "POST"})
+            version = request.headers.get("MCP-Protocol-Version")
+            if version is not None and version not in mcp_server.PROTOCOL_VERSIONS:
+                return api_error(f"unsupported MCP-Protocol-Version {version!r}", 400)
+            status, body = mcp_handler.handle(request.get_data(), claims)
+            return (jsonify(body), status) if body is not None else Response(status=status)
 
     return app
 
