@@ -11,29 +11,31 @@
   <div class="home-actions">
     <section class="home-card">
       <h2>Pågående spill</h2>
-      {% if latest and latest.status() == "ongoing" %}
-      <p><strong>{{ latest.name }}</strong><br>
-        {% if latest.name != latest.quiz.title %}<span class="muted">{{ latest.quiz.title }}</span><br>{% endif %}
-        <span class="muted">Startet {{ latest.started_at|when }} ·
-          {{ latest.state.used|length }} av {{ latest.total_questions() }} spørsmål spilt</span></p>
+      {% for game in ongoing %}
+      <div class="home-game">
+      <p><strong>{{ game.name }}</strong><br>
+        {% if game.name != game.quiz.title %}<span class="muted">{{ game.quiz.title }}</span><br>{% endif %}
+        <span class="muted">Startet {{ game.started_at|when }} ·
+          {{ game.state.used|length }} av {{ game.total_questions() }} spørsmål spilt</span></p>
       <ol class="home-standings">
-        {% for p in latest.standings() %}
+        {% for p in game.standings() %}
         <li>{{ p.place }}. {{ p.name }} <strong{% if p.score < 0 %} class="negative"{% endif %}>{{ p.score }}</strong></li>
         {% endfor %}
       </ol>
-      <a class="home-btn" href="{{ url_for('board', code=latest.code) }}">Fortsett →</a>
+      <a class="home-btn" href="{{ url_for('board', code=game.code) }}">Fortsett →</a>
+      </div>
       {% else %}
       <p class="muted">Ingen spill pågår.</p>
       {% if latest and latest.finished_at %}{# just finished: its podium is one click away #}
       <a class="home-btn" href="{{ url_for('board', code=latest.code) }}">Se sluttresultat for {{ latest.name }} →</a>
       {% endif %}
-      {% endif %}
+      {% endfor %}
     </section>
 
     <section class="home-card">
       <h2>Nytt spill</h2>
       <p class="muted">Velg en kviss og hvordan deltakerne skal bli med.
-        {%- if latest and latest.in_progress() %} Spillet som pågår lagres i historikken.{% endif %}</p>
+</p>
       <a class="home-btn start" href="{{ url_for('new_game') }}">Nytt spill →</a>
       <p class="home-upload muted"><a href="{{ url_for('build_quiz') }}">＋ Lag en kviss</a> ·
         <a href="{{ url_for('upload_quiz') }}">Last opp en kviss</a></p>

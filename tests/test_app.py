@@ -56,6 +56,10 @@ class KvissTest(unittest.TestCase):
     def start(self, slug, players, **form):
         return self.client.post(f"/nytt/{slug}", data={"players": "\n".join(players), **form})
 
+    def end(self):
+        """Avslutt: end the newest game early."""
+        return self.client.post(f"/brett/{self.code}/avslutt", data={"confirm": "yes"})
+
     def judge(self, c, r, result, player=None):
         data = {"result": result}
         if player is not None:
@@ -420,8 +424,14 @@ class KvissTest(unittest.TestCase):
         self.assertIn("Ingen ferdige spill", home)  # the current game isn't listed as a past one
         self.judge(0, 0, "correct", 1)
         first = self.game.code
-        self.start("test", ["C", "D"], confirm="yes")
+        self.start("test", ["C", "D"])
+        home = self.client.get("/").get_data(as_text=True)  # both games are in progress
+        self.assertIn(f'href="/brett/{first}">Fortsett →', home)
+        self.assertIn(f'href="/brett/{self.code}">Fortsett →', home)
+        self.assertIn("Ingen ferdige spill", home)
+        self.client.post(f"/brett/{first}/avslutt", data={"confirm": "yes"})
         home = self.client.get("/").get_data(as_text=True)
+        self.assertNotIn(f'href="/brett/{first}">Fortsett →', home)
         self.assertIn(f'href="/resultat/{first}"', home)
         self.assertIn("🏆 B", home)
         self.assertIn("avsluttet etter 1 av 3 spørsmål", home)
@@ -487,7 +497,7 @@ class KvissTest(unittest.TestCase):
     def test_abandoned_game_is_not_finished(self):
         self.judge(0, 0, "correct", 0)
         first, first_id = self.code, self.game.id
-        self.start("test", ["C", "D"], confirm="yes")
+        self.end()
         self.assertIsNone(self.finished_at(first_id))
         page = self.client.get(f"/resultat/{first}").get_data(as_text=True)
         self.assertIn(", avsluttet ", page)
@@ -496,7 +506,7 @@ class KvissTest(unittest.TestCase):
     def test_landing_page_names_every_tied_winner(self):
         self.judge(0, 0, "correct", 0)
         self.judge(1, 0, "correct", 1)
-        self.start("test", ["C", "D"], confirm="yes")
+        self.end()
         self.assertIn("🏆 A og B", self.client.get("/").get_data(as_text=True))
 
     def test_results_page(self):
@@ -507,7 +517,8 @@ class KvissTest(unittest.TestCase):
         page = self.client.get(f"/resultat/{first}").get_data(as_text=True)
         self.assertIn("pågår", page)  # the current game, read live
         self.assertIn(f'href="/brett/{first}">Fortsett', page)
-        self.start("test", ["C", "D"], confirm="yes")
+        self.end()
+        self.start("test", ["C", "D"])
         page = self.client.get(f"/resultat/{first.lower()}").get_data(as_text=True)  # any letter case
         self.assertIn("avsluttet", page)
         self.assertIn(f'href="/brett/{first}">Fortsett', page)  # an ended game can still be played on
@@ -526,7 +537,7 @@ class KvissTest(unittest.TestCase):
         self.assertRegex(page, r'name="name" type="text" maxlength="80" value="Test · \d\d\.\d\d\.\d{4}"')
         self.judge(0, 0, "correct", 0)
         first = self.code
-        self.start("test", ["C", "D"], name="  Julebord <2026>  ", confirm="yes")
+        self.start("test", ["C", "D"], name="  Julebord <2026>  ")
         self.assertEqual(self.game.name, "Julebord <2026>")  # trimmed, stored as typed
         for url in (f"/brett/{self.code}", "/", f"/vert/{self.code}", f"/admin/{self.code}", f"/resultat/{self.code}"):
             page = self.client.get(url).get_data(as_text=True)
@@ -621,7 +632,7 @@ class KvissTest(unittest.TestCase):
         first = self.code
         self.assertRegex(first, r"^[A-HJ-NP-Z2-9]{4}$")
         self.judge(0, 0, "correct", 0)
-        self.start("test", ["C", "D"], confirm="yes")
+        self.start("test", ["C", "D"])
         second = self.code
         self.assertNotEqual(first, second)
         # Without a code, the start pages lead to the newest game.
@@ -645,7 +656,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn(f'data-newer-poll="/brett/{first}/nyere" hidden>', self.client.get(f"/brett/{first}").text)
         self.assertEqual(self.client.get(f"/brett/{first}/nyere").status_code, 204)
         self.judge(0, 0, "correct", 0)
-        self.start("test", ["C", "D"], name="Runde 2", confirm="yes")
+        self.start("test", ["C", "D"], name="Runde 2")
         second = self.code
         self.assertEqual(self.client.get(f"/brett/{first}/nyere").get_json(),
                          {"name": "Runde 2", "url": f"/brett/{second}"})
@@ -676,12 +687,22 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.start("test", ["C", "D"]).status_code, 302)
         self.assertNotEqual(self.code, code)
 
-    def test_starting_a_game_ends_the_one_in_progress(self):
+    def test_starting_a_game_leaves_the_others_in_progress(self):
         self.judge(0, 0, "correct", 0)
         first = self.game
-        self.start("test", ["C", "D"], confirm="yes")
-        self.assertEqual(first.status(), "abandoned")  # the loaded game knows, not just the database
-        self.assertEqual(self.client.get(f"/brett/{first.code}").status_code, 200)
+        self.assertNotIn("Avslutt spillet som pågår", self.client.get("/nytt/test").get_data(as_text=True))
+        self.assertEqual(self.start("test", ["C", "D"]).status_code, 302)  # no checkbox to tick
+        self.assertEqual(self.game.quiz["players"], ["C", "D"])
+        self.assertEqual(first.status(), "ongoing")
+        self.judge(0, 1, "correct", 1)  # on the new game; the first one carries on as it was
+        self.client.post(f"/brett/{first.code}/q/0/1/judge", data={"result": "correct", "player": "0"})
+        self.assertEqual(first.state["scores"], [300, 0])
+        # A game where nothing was scored is dropped, so one started by mistake doesn't stay around.
+        mistake = self.code
+        self.client.post(f"/brett/{mistake}/undo")
+        self.start("test", ["E", "F"])
+        self.assertIsNone(self.app.config["KVISS"].get(mistake))
+        self.assertEqual([g.code for g in self.app.config["KVISS"].ongoing()], [self.code, first.code])
 
     def test_player_link_is_gone_once_the_game_is_ended(self):
         self.lobby()
@@ -695,14 +716,6 @@ class KvissTest(unittest.TestCase):
         self.start("test", ["C", "D"])
         self.assertEqual(a.get(f"/spill/{self.code}").status_code, 410)
 
-    def test_ending_a_game_in_progress_needs_confirm(self):
-        self.judge(0, 0, "correct", 0)
-        resp = self.start("test", ["C", "D"])
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("Kryss av", resp.get_data(as_text=True))
-        self.assertEqual(self.game.quiz["players"], ["A", "B"])
-        self.start("test", ["C", "D"], confirm="yes")
-        self.assertEqual(self.game.quiz["players"], ["C", "D"])
 
     def test_player_names_are_checked(self):
         for names, message in [([" ", ""], "minst én"), (["Ola", "ola"], "samme navn"),
@@ -722,7 +735,7 @@ class KvissTest(unittest.TestCase):
         self.assertFalse(resp.get_json()["created"])
         self.assertIn("Q2", self.client.get(f"/brett/{self.code}/q/0/1").get_data(as_text=True))
         self.assertEqual(self.game.state["scores"], [100, 0])
-        self.start("test", ["A", "B"], confirm="yes")
+        self.start("test", ["A", "B"])
         self.assertIn("Changed", self.client.get(f"/brett/{self.code}/q/0/1").get_data(as_text=True))
 
     def test_deleting_a_quiz_keeps_games(self):
@@ -1040,7 +1053,7 @@ class KvissTest(unittest.TestCase):
     # --- Daily Doubles ---------------------------------------------------------
 
     def start_with_daily_doubles(self, count=1):
-        resp = self.start("test", ["A", "B"], daily_double="yes", daily_doubles=str(count), confirm="yes")
+        resp = self.start("test", ["A", "B"], daily_double="yes", daily_doubles=str(count))
         self.assertEqual(resp.status_code, 302)
         return [tuple(map(int, key.split("-"))) for key in self.game.state["daily_doubles"]]
 
@@ -1159,7 +1172,7 @@ class KvissTest(unittest.TestCase):
         self.judge(*normal, "correct", 0)
         results = f"/resultat/{self.code}"
         self.assertEqual(self.client.get(results).get_data(as_text=True).count('class="results-dd"'), 0)
-        self.start("test", ["C", "D"], confirm="yes")  # ends it with both still hidden
+        self.end()  # with both still hidden
         self.assertEqual(self.client.get(results).get_data(as_text=True).count('class="results-dd"'), 2)
 
     # --- Final Jeopardy --------------------------------------------------------
@@ -1168,7 +1181,7 @@ class KvissTest(unittest.TestCase):
 
     def start_with_final(self, players=("A", "B", "C"), seconds="30"):
         self.upload({**QUIZ, "slug": "finale", "final": self.FINAL})
-        resp = self.start("finale", list(players), final="yes", final_seconds=seconds, confirm="yes")
+        resp = self.start("finale", list(players), final="yes", final_seconds=seconds)
         self.assertEqual(resp.status_code, 302)
 
     def test_final_question_in_quiz(self):
@@ -1341,7 +1354,6 @@ class KvissTest(unittest.TestCase):
         self.play_board()
         self.assertTrue(self.game.board_done())
         self.assertFalse(self.game.is_over())
-        self.assertTrue(self.game.in_progress())
         # 1. The category, and who plays: C is out at -100.
         page = self.client.get(f"/brett/{self.code}").get_data(as_text=True)
         self.assertIn("Norsk historie", page)

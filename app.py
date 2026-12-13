@@ -317,18 +317,17 @@ class Store:
         """Start a new game, with `daily_doubles` Daily Doubles hidden on the board, and Final Jeopardy
         with a countdown of `final_seconds` (0 = none) if the quiz has a final question.
 
-        Only one game is meant to be played at a time, so the games still in progress are ended:
-        kept in the history if something was scored, else dropped. Returns (the new game's row,
-        when the others ended, the ids of the ended games, the ids of the dropped games), or None
-        if there is no such quiz."""
+        Other games in progress carry on: they can still be played, and end when they are finished or
+        with Avslutt. Only those where nothing was scored are dropped, so a game started by mistake
+        doesn't stay around. Returns (the new game's row, the ids of the dropped games), or None if
+        there is no such quiz."""
         with self._db() as db:
             quiz = db.execute("SELECT id, data FROM quizzes WHERE slug = ?", (slug,)).fetchone()
             if quiz is None:
                 return None
-            stamp, ended, dropped = now(), [], []
-            for row in db.execute("SELECT id, state FROM games WHERE ended_at IS NULL AND finished_at IS NULL"):
-                (ended if json.loads(row["state"])["history"] else dropped).append(row["id"])
-            db.executemany("UPDATE games SET ended_at = ? WHERE id = ?", [(stamp, i) for i in ended])
+            dropped = [row["id"] for row in db.execute(
+                "SELECT id, state FROM games WHERE ended_at IS NULL AND finished_at IS NULL")
+                if not json.loads(row["state"])["history"]]
             db.executemany("DELETE FROM games WHERE id = ?", [(i,) for i in dropped])
             data = json.loads(quiz["data"])
             state = fresh_state(len(players), pick_daily_doubles(data, daily_doubles),
@@ -338,8 +337,8 @@ class Store:
             game_id = db.execute(
                 "INSERT INTO games (quiz_id, quiz, name, players, state, started_at, code) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (quiz["id"], quiz["data"], name or None, json.dumps(players, ensure_ascii=False),
-                 json.dumps(state), stamp, new_code(db))).lastrowid
-            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone(), stamp, ended, dropped
+                 json.dumps(state), now(), new_code(db))).lastrowid
+            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone(), dropped
 
     def end_game(self, game_id):
         """Avslutt: end a game that is still in progress. Returns when, or None if it already was over."""
@@ -357,11 +356,11 @@ class Store:
         with self._db() as db:
             return db.execute("SELECT * FROM games ORDER BY id DESC LIMIT 1").fetchone()
 
-    def ongoing_quizzes(self):
-        """The quizzes of the games in progress, as they were frozen when each game started."""
+    def ongoing_codes(self):
+        """The codes of the games in progress (not finished and not ended), newest first."""
         with self._db() as db:
-            rows = db.execute("SELECT quiz FROM games WHERE ended_at IS NULL AND finished_at IS NULL").fetchall()
-        return [json.loads(row["quiz"]) for row in rows]
+            return [row["code"] for row in db.execute(
+                "SELECT code FROM games WHERE ended_at IS NULL AND finished_at IS NULL ORDER BY id DESC")]
 
     def games(self, limit=20, past=False):
         """The newest games first. past=True keeps only the games that are over: played to the end
@@ -466,10 +465,6 @@ class Game:
     def status(self):
         """finished (played to the end), abandoned (replaced by a newer game before that) or ongoing."""
         return "finished" if self.finished_at else "abandoned" if self.ended_at else "ongoing"
-
-    def in_progress(self):
-        """Something was scored, the game isn't over and wasn't ended: starting another game would cut it short."""
-        return bool(self.state["history"]) and not self.is_over() and not self.ended_at
 
     def can_undo(self):
         return bool(self.state["history"])
@@ -885,13 +880,11 @@ class Kviss:
             started = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic)
             if started is None:
                 return None
-            row, stamp, ended, dropped = started
+            row, dropped = started
             with self._loading:
                 for code, game in list(self._loaded.items()):
                     if game.id in dropped:
                         del self._loaded[code]
-                    elif game.id in ended:
-                        game.ended_at = stamp
                 game = self._loaded[row["code"]] = Game(row, self.store)
             self.latest_code = game.code
             return game
@@ -903,10 +896,13 @@ class Kviss:
             if stamp:
                 game.ended_at = stamp
 
+    def ongoing(self):
+        """The games in progress, newest first."""
+        return [game for game in map(self.get, self.store.ongoing_codes()) if game]
+
     def ongoing_audio(self):
         """The audio files of the games in progress, which must keep their names."""
-        return {q["audio"] for quiz in self.store.ongoing_quizzes() for cat in quiz["categories"]
-                for q in cat["questions"] if q.get("audio")}
+        return {name for game in self.ongoing() for name in game.audio_files}
 
 
 # --- web app ------------------------------------------------------------------
@@ -1026,8 +1022,8 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     @app.get("/")
     def home():
         past = [Game(row) for row in store.games(limit=50, past=True)]
-        latest = kviss.latest()
-        return render_template("home.html", past=past, version=version, latest=latest)
+        return render_template("home.html", past=past, version=version, ongoing=kviss.ongoing(),
+                               latest=kviss.latest())
 
     @app.get("/resultat/<code>")
     def results():
@@ -1324,22 +1320,16 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         chosen = store.quiz(slug)
         if chosen is None:
             abort(404)
-        # Starting ends the game in progress, so the page warns about it.
-        latest = kviss.latest()
-        ongoing = latest if latest and latest.in_progress() else None
         if request.method == "GET":
             players = chosen["players"] or store.last_players()
             name = f"{chosen['title']} · {datetime.now(tz):%d.%m.%Y}"  # a suggestion the host can change
             return render_template("new_game_players.html", chosen=chosen, name=name, players="\n".join(players),
-                                   with_final=False, final_seconds=store.last_final_seconds() or FINAL_SECONDS,
-                                   ongoing=ongoing)
+                                   with_final=False, final_seconds=store.last_final_seconds() or FINAL_SECONDS)
         try:
             entry = parse_form(NewGameForm, request.form.to_dict())
             if entry.daily_doubles > chosen["questions"]:
                 raise FormError(f"Kvissen har bare {chosen['questions']} spørsmål, så det kan ikke være flere "
                                 "Dagens dobbel enn det.")
-            if ongoing and not entry.confirm:
-                raise FormError("Kryss av for å avslutte spillet som pågår.")
         except FormError as e:
             return render_template("new_game_players.html", chosen=chosen, name=request.form.get("name", "").strip(),
                                    players=request.form.get("players", "").strip(), error=str(e),
@@ -1347,8 +1337,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                                    daily_double=request.form.get("daily_double") == "yes",
                                    daily_doubles=request.form.get("daily_doubles", "1"),
                                    with_final=request.form.get("final") == "yes",
-                                   final_seconds=request.form.get("final_seconds", FINAL_SECONDS),
-                                   ongoing=ongoing), 400
+                                   final_seconds=request.form.get("final_seconds", FINAL_SECONDS)), 400
         game = kviss.start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic)
         if game is None:
             abort(404)  # deleted in the meantime

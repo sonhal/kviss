@@ -51,19 +51,18 @@ If a newer game is started (from a phone, say) while the laptop on the TV still 
 game's board, questions, host view and admin page get a yellow **Nytt spill startet** banner with a link to the
 new game. They don't switch by themselves, so a question on the screen isn't pulled away.
 
-- **Landing page** (`/`, where the home-screen icon opens): the game in progress, with its standings and a
-  **Fortsett** button back to the board, a **Nytt spill** button, and **Tidligere spill**, the last 50 games that
+- **Landing page** (`/`, where the home-screen icon opens): the games in progress (usually one), each with its
+  standings and a **Fortsett** button back to its board, a **Nytt spill** button, and **Tidligere spill**, the last 50 games that
   are over, with their date, winner and how far they got. A game is over once its winner is announced (every
-  question played, and the final's podium if it has one), or when it was ended early: with **Avslutt spill** on
-  the admin page, or by starting a new game. **Angre** or **Nullstill spill** on a finished game makes it a game in
+  question played, and the final's podium if it has one), or when it was ended early with **Avslutt spill** on
+  the admin page. A game you leave halfway stays in progress until then. **Angre** or **Nullstill spill** on a finished game makes it a game in
   progress again. Pages that need a game send you here when there is no such game.
 - **Nytt spill** (`/nytt`): pick a stored quiz, then name the game and type the teams or players, one per line,
   or open registration as described above.
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
   results. Leave it empty to name the game after the quiz. The list shows how
-  many times each quiz has been played and when. Starting a game ends the one in progress. If that game was
-  half-way through you have to tick a box first. A game where nothing was scored is just dropped. The others are
-  kept in the history. When the podium is showing, the top bar gets a **Nytt spill** button.
+  many times each quiz has been played and when. Starting a game leaves the others as they are, except one where
+  nothing was scored yet, which is dropped. When the podium is showing, the top bar gets a **Nytt spill** button.
 - **Lag kviss** (`/lag`, linked from the landing page, **Nytt spill**, upload and admin): write a quiz in the
   browser, or open a stored one to change it. See [Building a quiz in the browser](quizzes.md#building-a-quiz-in-the-browser).
 - **Last opp kviss** (`/last-opp`, linked from the landing page, **Nytt spill** and admin): upload one or more quiz
