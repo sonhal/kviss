@@ -57,8 +57,8 @@ jobs:
       fail-fast: false
       matrix:
         # 3.11: Debian 12's python3, for the systemd + venv deploy.
-        # 3.12: the Docker image (python:3.12-slim).
-        python: ["3.11", "3.12"]
+        # 3.13: the Docker image (python:3.13-slim).
+        python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v7
 
@@ -84,7 +84,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           cache: pip
           cache-dependency-path: requirements-dev.txt
 

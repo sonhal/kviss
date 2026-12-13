@@ -1,4 +1,4 @@
 # For the browser tests in tests/browser (skipped without it). After installing:
 #   playwright install chromium
 -r requirements.txt
-playwright==1.63.0
+playwright==1.66.0

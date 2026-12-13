@@ -39,4 +39,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 # One worker on purpose: game state lives in that process. Threads handle concurrency.
 # No access log, as with systemd: the host view polls every 1.5 s and would fill the container log.
 # --worker-tmp-dir: gunicorn's heartbeat file goes to memory, so a read-only root filesystem works.
-CMD ["gunicorn", "--workers", "1", "--threads", "4", "--bind", "0.0.0.0:8000", "--worker-tmp-dir", "/dev/shm", "app:create_app()"]
+# --no-control-socket: gunicorn (25.1+) otherwise makes $HOME/.gunicorn/gunicorn.ctl for gunicornc, which kviss
+# doesn't use; on the read-only root it logs an error at every start.
+CMD ["gunicorn", "--workers", "1", "--threads", "4", "--bind", "0.0.0.0:8000", "--worker-tmp-dir", "/dev/shm", \
+     "--no-control-socket", "app:create_app()"]

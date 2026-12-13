@@ -8,7 +8,7 @@ updates:
       python-dependencies:
         patterns: ["*"]
 
-  # The python:3.12-slim base image.
+  # The python:3.x-slim base image. A new Python here also needs the CI test matrix and docs/deploy.md.
   - package-ecosystem: docker
     directory: /
     schedule:

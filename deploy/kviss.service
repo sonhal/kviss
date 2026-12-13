@@ -10,7 +10,9 @@ WorkingDirectory=/opt/kviss
 # Put KVISS_PASSWORD=... in this file (chmod 600). Leave it out to run without a password.
 EnvironmentFile=-/etc/kviss.env
 # One worker on purpose: game state lives in that process. Threads handle concurrency.
-ExecStart=/opt/kviss/.venv/bin/gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8000 'app:create_app()'
+# --no-control-socket: gunicorn (25.1+) otherwise makes a gunicornc control socket under $HOME, which kviss doesn't
+# use and the hardening below may not let it write.
+ExecStart=/opt/kviss/.venv/bin/gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8000 --no-control-socket 'app:create_app()'
 Restart=on-failure
 
 # Hardening: the service can only write inside its own directory.
