@@ -133,13 +133,21 @@ CREATE TABLE IF NOT EXISTS games (
     players    TEXT NOT NULL,           -- JSON list of names
     state      TEXT NOT NULL,           -- JSON: scores, used, wrong, Daily Doubles, final, undo history
     started_at TEXT NOT NULL,
-    ended_at   TEXT                     -- NULL for the game on the TV right now
+    ended_at   TEXT,                    -- NULL for the game on the TV right now
+    finished_at TEXT                    -- when the winner was announced; NULL while unfinished (undo clears it)
 );
 -- At most one current game.
 CREATE UNIQUE INDEX IF NOT EXISTS one_current_game ON games ((ended_at IS NULL)) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS games_by_quiz ON games (quiz_id);
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 """
+
+
+def game_over(quiz, state):
+    """Every question is played, and Final Jeopardy (if the game has one) has reached the podium."""
+    final = state.get("final")
+    return (len(state["used"]) >= sum(len(cat["questions"]) for cat in quiz["categories"])
+            and (final is None or final["phase"] == "done"))
 
 
 def fresh_final(seconds):
@@ -200,6 +208,14 @@ class Store:
             # Version 1 databases have no games.name; CREATE TABLE IF NOT EXISTS doesn't add it.
             if "name" not in {col["name"] for col in db.execute("PRAGMA table_info(games)")}:
                 db.execute("ALTER TABLE games ADD COLUMN name TEXT")
+            # Version 2 databases have no games.finished_at: fill it in for the games that were played to the
+            # end. Their ended_at (when the next game replaced them) is the closest time there is.
+            if "finished_at" not in {col["name"] for col in db.execute("PRAGMA table_info(games)")}:
+                db.execute("ALTER TABLE games ADD COLUMN finished_at TEXT")
+                for row in db.execute("SELECT id, quiz, state, ended_at FROM games").fetchall():
+                    if game_over(json.loads(row["quiz"]), json.loads(row["state"])):
+                        db.execute("UPDATE games SET finished_at = ? WHERE id = ?",
+                                   (row["ended_at"] or now(), row["id"]))
 
     @contextmanager
     def _db(self):
@@ -308,9 +324,10 @@ class Store:
         with self._db() as db:
             return db.execute("SELECT * FROM games WHERE ended_at IS NULL").fetchone()
 
-    def games(self, limit=20, ended=False):
-        """The newest games first. ended=True leaves out the current game."""
-        where = "WHERE ended_at IS NOT NULL" if ended else ""
+    def games(self, limit=20, past=False):
+        """The newest games first. past=True keeps only the games that are over: played to the end
+        (the current game too, once its winner is announced) or replaced by a newer game."""
+        where = "WHERE ended_at IS NOT NULL OR finished_at IS NOT NULL" if past else ""
         with self._db() as db:
             return db.execute(f"SELECT * FROM games {where} ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
 
@@ -318,11 +335,12 @@ class Store:
         with self._db() as db:
             return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
 
-    def save_state(self, game_id, state, players=None):
+    def save_state(self, game_id, state, finished_at=None, players=None):
         with self._db() as db:
             if players is not None:  # joining: commit names, device bindings and scores together
                 db.execute("UPDATE games SET players = ? WHERE id = ?", (json.dumps(players), game_id))
-            db.execute("UPDATE games SET state = ? WHERE id = ?", (json.dumps(state), game_id))
+            db.execute("UPDATE games SET state = ?, finished_at = ? WHERE id = ?",
+                       (json.dumps(state), finished_at, game_id))
 
     def last_final_seconds(self):
         """The countdown of the latest game with Final Jeopardy, or None."""
@@ -355,7 +373,7 @@ class Game:
         self.name = row["name"] or self.quiz["title"]  # games from before names existed: the quiz title
         self.state = {"daily_doubles": [], "wagers": {}, "final": None,  # older games have none of these
                       **json.loads(row["state"])}
-        self.started_at, self.ended_at = row["started_at"], row["ended_at"]
+        self.started_at, self.ended_at, self.finished_at = row["started_at"], row["ended_at"], row["finished_at"]
         self.audio_files = {q["audio"] for cat in self.quiz["categories"]  # the only files /media/ serves
                             for q in cat["questions"] if q.get("audio")}
         self.lock = threading.Lock()
@@ -370,7 +388,12 @@ class Game:
     # --- persistence -------------------------------------------------------
 
     def _save(self, players=None):
-        self.store.save_state(self.id, self.state, players)
+        # Finished when the winner is announced, and unfinished again if undo or reset takes that back.
+        if not self.is_over():
+            self.finished_at = None
+        elif not self.finished_at:
+            self.finished_at = now()
+        self.store.save_state(self.id, self.state, self.finished_at, players)
         self.version += 1
 
     def _checkpoint(self):
@@ -402,7 +425,11 @@ class Game:
 
     def is_over(self):
         """The board is empty, and Final Jeopardy (if the game has one) has been played."""
-        return self.board_done() and self.final_phase() in (None, "done")
+        return game_over(self.quiz, self.state)
+
+    def status(self):
+        """finished (played to the end), abandoned (replaced by a newer game before that) or ongoing."""
+        return "finished" if self.finished_at else "abandoned" if self.ended_at else "ongoing"
 
     def in_progress(self):
         """Something was scored and the board isn't finished: starting another game would cut it short."""
@@ -895,7 +922,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
 
     @app.get("/")
     def home():
-        past = [Game(row) for row in store.games(limit=50, ended=True)]
+        past = [Game(row) for row in store.games(limit=50, past=True)]
         return render_template("home.html", past=past, version=version)
 
     @app.get("/resultat/<int:game_id>")

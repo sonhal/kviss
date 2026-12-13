@@ -42,9 +42,12 @@ players are judged. The results page includes the revealed answers and wagers.
 
 ## Screens and rules
 
-- **Landing page** (`/`, where the home-screen icon opens): the game on the TV right now, with its standings and a
-  **Fortsett** button back to the board, a **Nytt spill** button, and **Tidligere spill**, the last 50 finished
-  games with their date, winner and how far they got. Pages that need a game send you here when none is running.
+- **Landing page** (`/`, where the home-screen icon opens): the game in progress, with its standings and a
+  **Fortsett** button back to the board, a **Nytt spill** button, and **Tidligere spill**, the last 50 games that
+  are over, with their date, winner and how far they got. A game is over once its winner is announced (every
+  question played, and the final's podium if it has one), or when a new game replaced it before that. A finished
+  game stays on the TV with its podium until the next one starts, and **Angre** or **Nullstill spill** makes it a
+  game in progress again. Pages that need a game send you here when none is running.
 - **Nytt spill** (`/nytt`): pick a stored quiz, then name the game and type the teams or players, one per line,
   or open registration as described above.
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
@@ -88,7 +91,8 @@ players are judged. The results page includes the revealed answers and wagers.
   the podium. If nobody is above 0, the final is skipped. The countdown carries on if the page is reloaded, the host
   view shows the answer and the bets, **Angre** steps back one step at a time, and the results page lists each
   team's bet.
-- **Resultat** (`/resultat/<id>`): one game's final ranking, when it started and ended, and a grid of every
+- **Resultat** (`/resultat/<id>`): one game's final ranking, when it started and when it was finished (or
+  ended early by a new game), and a grid of every
   question showing who answered it right (✓), wrong (✗), nobody, or that it was never played. Opened from the
   landing page or the admin history.
 - **Regler** (`/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
