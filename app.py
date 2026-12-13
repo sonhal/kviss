@@ -25,14 +25,13 @@ import subprocess
 import sys
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import segno
-from flask import (Flask, Response, abort, g, jsonify, redirect, render_template, request, send_from_directory,
-                   url_for)
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_from_directory, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 
 import audio
@@ -40,9 +39,27 @@ import images
 import stats
 from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, FileTooLarge, MediaError, save_upload, size_text
 from images import MAX_IMAGE_MB, MAX_IMAGE_UPLOAD
-from schemas import (AUDIO_TYPES, FINAL_SECONDS, IMAGE_TYPES, MAX_NAME, MAX_PLAYERS, MIN_WAGER, AdjustForm, ConfigError,
-                     ConfirmForm, FinalEntryForm, FinalJudgeForm, FormError, JoinForm, JudgeForm, NewGameForm, UndoForm,
-                     WagerForm, parse_form, parse_quiz)
+from schemas import (
+    AUDIO_TYPES,
+    FINAL_SECONDS,
+    IMAGE_TYPES,
+    MAX_NAME,
+    MAX_PLAYERS,
+    MIN_WAGER,
+    AdjustForm,
+    ConfigError,
+    ConfirmForm,
+    FinalEntryForm,
+    FinalJudgeForm,
+    FormError,
+    JoinForm,
+    JudgeForm,
+    NewGameForm,
+    UndoForm,
+    WagerForm,
+    parse_form,
+    parse_quiz,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -93,7 +110,7 @@ def default_media_max_mb():
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 # --- input ------------------------------------------------------------------
@@ -591,7 +608,7 @@ class Game:
         final = self.state["final"]
         if not final["question_at"]:
             return final["seconds"]
-        elapsed = (datetime.now(timezone.utc) - datetime.fromisoformat(final["question_at"])).total_seconds()
+        elapsed = (datetime.now(UTC) - datetime.fromisoformat(final["question_at"])).total_seconds()
         return max(0, math.ceil(final["seconds"] - elapsed))
 
     def _final_step(self, phase, to):
@@ -612,7 +629,7 @@ class Game:
                 if self.room:
                     self.state["final"]["answers"] = {}
                 self.state["final"]["order"] = order
-                self.state["final"]["question_at"] = datetime.now(timezone.utc).isoformat()  # to the microsecond
+                self.state["final"]["question_at"] = datetime.now(UTC).isoformat()  # to the microsecond
                 self._save()
 
     def start_final_bets(self):
@@ -954,7 +971,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         tz = ZoneInfo(tz_name)
     except (ZoneInfoNotFoundError, ValueError):
         app.logger.warning("Unknown time zone KVISS_TZ=%r, showing dates in UTC", tz_name)
-        tz = timezone.utc
+        tz = UTC
     store = Store(db_path)
     if store.is_empty():
         for path in seed:
@@ -1524,7 +1541,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             stat = (kviss.media_dir / name).stat()
             kind = "image" if Path(name).suffix.lower() in IMAGE_TYPES else "audio"
             files.append({"name": name, "stem": Path(name).stem, "size": stat.st_size, "kind": kind,
-                          "modified": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                          "modified": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
                           "quizzes": used_by.get(name, []), "in_play": name in in_play})
         for f in files:
             f["unused"] = not f["quizzes"] and not f["in_play"]
