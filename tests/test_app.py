@@ -869,12 +869,29 @@ class KvissTest(unittest.TestCase):
             self.assertEqual(self.client.get(path).status_code, 404, path)
         self.assertIn('data-audio-url="/lag/lyd/"', self.client.get("/lag").get_data(as_text=True))
 
+    def test_builder_lists_the_audio_files(self):
+        self.assertEqual(self.client.get("/lag/lyd").get_json(), [])  # no media folder yet
+        (self.media / "80s").mkdir(parents=True)
+        (self.media / "80s" / "take on me.mp3").write_bytes(b"ID3 song")
+        (self.media / "Applaus.wav").write_bytes(b"RIFF")
+        (self.media / "notes.txt").write_text("not audio")
+        (self.media / ".upload-123.mp3").write_bytes(b"half")
+        self.upload({**QUIZ, "title": "Med musikk", "categories": [{"name": "Musikk", "questions": [
+            {"value": 100, "question": "Hvem?", "answer": "a-ha", "audio": "80s/take on me.mp3"}]}]})
+        files = self.client.get("/lag/lyd").get_json()
+        self.assertEqual([f["name"] for f in files], ["80s/take on me.mp3", "Applaus.wav"])  # by name, any case
+        self.assertEqual(files[0]["quizzes"], ["Med musikk"])
+        self.assertEqual(files[1]["quizzes"], [])
+        self.assertEqual(files[0]["size"], len(b"ID3 song"))
+        self.assertEqual(set(files[0]), {"name", "size", "modified", "quizzes"})
+
     def test_builder_needs_password_and_same_origin(self):
         client = self.make_client(password="s3cret")
         auth = {"Authorization": "Basic " + base64.b64encode(b":s3cret").decode()}
         quiz = {"quiz": {**QUIZ, "title": "Hemmelig"}}
         self.assertEqual(client.get("/lag").status_code, 401)
         self.assertEqual(client.get("/lag/lyd/song.mp3").status_code, 401)
+        self.assertEqual(client.get("/lag/lyd").status_code, 401)
         self.assertEqual(client.post("/lag", json=quiz).status_code, 401)
         resp = client.post("/lag", json=quiz, headers={**auth, "Origin": "https://evil.example"})
         self.assertEqual(resp.status_code, 403)

@@ -37,7 +37,7 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 | Storage | SQLite (`kviss.db`) through the standard library, with parameterised SQL |
 | Frontend | Jinja templates, plain CSS, and vanilla JavaScript (`static/app.js` for polish, `static/builder.js` for the quiz builder) |
 | Packaging | Docker image on `ghcr.io/sonhal/kviss`, or systemd + venv behind Caddy |
-| CI | GitHub Actions: ruff, hadolint, shellcheck, unit tests on 3.11 and 3.12, Docker build, automatic releases |
+| CI | GitHub Actions: ruff, hadolint, shellcheck, unit tests on 3.11 and 3.12, browser tests, Docker build, automatic releases |
 
 ## Project layout
 
@@ -47,6 +47,7 @@ schemas.py          Pydantic models for quiz files and form input
 templates/          Jinja templates, one per screen (partials start with _)
 static/             CSS, JavaScript, icons, PWA manifest, and the downloadable quiz template
 tests/test_app.py   unit tests (unittest + Flask's test client)
+tests/browser/      the quiz builder in headless Chromium (Playwright; skipped when it isn't installed)
 quiz.json           quizzes imported into an empty database on first start
 quiz-example.json
 deploy/             systemd unit and Caddy site block for a VPS
@@ -83,6 +84,13 @@ CI runs these on every pull request; run them before you push:
 ```bash
 pip install ruff && ruff check .
 .venv/bin/python -m unittest discover -s tests -t .
+```
+
+The browser tests in `tests/browser` are skipped unless Playwright is installed:
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt && .venv/bin/playwright install chromium
+.venv/bin/python -m unittest discover -s tests/browser -t .
 ```
 
 A `Dockerfile` change should also build and start with `docker compose up -d --build`.

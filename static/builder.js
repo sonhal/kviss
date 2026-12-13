@@ -21,7 +21,8 @@
 
   // --- drafts in localStorage ------------------------------------------------
   // Draft: { id, origin: slug of the stored quiz it was opened from or null,
-  //          originTitle, updated: ISO time, quiz: the form (see fromQuiz) }.
+  //          originTitle, updated: ISO time, rev: count of edits, quiz: the form (see fromQuiz) }.
+  // rev tells a save apart from edits made while it was on its way (see upload).
   // Storage can be missing or full (private browsing); the builder still works,
   // the drafts are then only kept until the page is closed.
 
@@ -159,19 +160,26 @@
   const getPath = (obj, path) => path.split(".").reduce((o, key) => o?.[key], obj);
 
   // --- views -------------------------------------------------------------------
+  // The editor shows one category at a time (the list beside it, or a select on a phone, picks
+  // which), with each question as a short row; one question at a time is open for editing.
 
   let current = null; // the draft open in the editor
   let resumedId = null; // a draft of the quiz on /lag/<slug> that was there before the page opened
+  let activeCat = 0; // the category shown
+  let openQ = null; // the question open in it, or null
+  let problems = []; // [{ message, location }] from the last save, until their fields are edited
 
   function show(name) {
     stopClip();
     for (const [key, el] of Object.entries(views)) el.hidden = key !== name;
     window.scrollTo(0, 0);
+    root.closest(".admin")?.scrollTo(0, 0);
   }
 
   const when = (iso) => new Date(iso).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" });
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const draftHref = (id) => `#utkast/${id}`;
+  const draftHref = (id, ci) => `#utkast/${id}${ci ? `/k/${ci}` : ""}`;
+  const listing = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} og ${items.at(-1)}`);
 
   function h(tag, attrs = {}, ...children) {
     const el = document.createElement(tag);
@@ -187,6 +195,7 @@
   }
 
   function showStart() {
+    flushDraft();
     // A new draft nobody typed anything into isn't worth keeping.
     const blank = JSON.stringify(blankForm());
     if (drafts.some((d) => !d.origin && JSON.stringify(d.quiz) === blank)) {
@@ -212,13 +221,18 @@
             `sist endret ${when(d.updated)}`,
           ].filter(Boolean).join(" · ") })),
         h("button", { type: "button", class: "tool bad", "data-action": "draft-delete", "data-id": d.id,
-          "aria-label": "Slett utkastet", text: "✕" }));
+          "aria-label": `Slett utkastet «${d.quiz.title.trim() || "Uten tittel"}»`, text: "✕" }));
     }));
     $("#builder-no-drafts").hidden = list.length > 0;
   }
 
-  function openEditor(draft) {
+  function openEditor(draft, ci = 0) {
+    flushDraft();
     current = draft;
+    undoStack = [];
+    problems = [];
+    activeCat = Math.min(ci, Math.max(0, draft.quiz.categories.length - 1));
+    openQ = null;
     fillEditor();
     show("editor");
   }
@@ -230,10 +244,32 @@
       const value = getPath(form, el.dataset.path);
       if (el.type === "checkbox") el.checked = Boolean(value); else el.value = value ?? "";
     });
-    $(".builder-final", editor).disabled = !form.finalOn;
+    renderFinal();
+    renderSettings();
+    renderReplaces();
+    renderCategories();
+    announce("");
+    setStatus(current.updated ? `Utkast lagret ${when(current.updated)}` : "");
+  }
+
+  function renderFinal() {
+    const final = $(".builder-final", editor);
+    final.hidden = !current.quiz.finalOn;
+    final.disabled = !current.quiz.finalOn;
+  }
+
+  function renderSettings() {
+    const players = current.quiz.players.split("\n").filter((p) => p.trim()).length;
+    $(".builder-settings-what", editor).textContent = players ? `· ${count(players, "deltaker", "deltakere")}` : "· deltakere";
+  }
+
+  function renderReplaces() {
     const replaces = $(".builder-replaces", editor);
-    replaces.hidden = !current.origin;
+    replaces.hidden = !current.origin && !current.copyOf;
     replaces.replaceChildren();
+    if (!current.origin && current.copyOf) {
+      replaces.append(`En kopi av «${current.copyOf}». Den blir en ny kviss når du lagrer, og originalen blir som den er.`);
+    }
     if (current.origin) {
       replaces.append(`Endrer den lagrede kvissen «${current.originTitle || current.origin}». Når du lagrer, `
         + "erstattes den. Spill som allerede er startet, beholder sin egen kopi.");
@@ -243,45 +279,200 @@
             text: "Hent den lagrede versjonen" }));
       }
     }
-    renderCategories();
-    setStatus(current.updated ? `Utkast lagret ${when(current.updated)}` : "");
   }
 
+  // --- what is missing --------------------------------------------------------------
+  // Enough to show progress and to stop a save the server would refuse anyway. The server's
+  // check (schemas.py) stays the authority: it also checks e.g. that an audio file exists.
+
+  const AUDIO_TYPES = [".mp3", ".m4a", ".aac", ".wav"];
+  const positive = (value) => {
+    const n = wholeNumber(value);
+    return Number.isInteger(n) && n > 0 && n <= 1_000_000;
+  };
+
+  function missing(q) {
+    const out = [];
+    if (!positive(q.value)) out.push("poeng");
+    if (!q.question.trim()) out.push("spørsmål");
+    if (!q.answer.trim()) out.push("svar");
+    if (q.source === "youtube" && !/^[\w-]{11}$/.test(youtubeId(q.youtube))) out.push("YouTube-lenke");
+    if (q.source === "audio" && !q.audio.trim()) out.push("lydfil");
+    return out;
+  }
+
+  // The problems a save would run into, in Norwegian, with where they are.
+  function check(form) {
+    const found = [];
+    const add = (message, ...location) => found.push({ message, location, local: true });
+    if (!form.title.trim()) add("Skriv en tittel.", "title");
+    if (!form.categories.length) add("Kvissen trenger minst én kategori.");
+    form.categories.forEach((cat, ci) => {
+      if (!cat.name.trim()) add("Gi kategorien et navn.", "categories", ci, "name");
+      if (!cat.questions.length) add("Kategorien trenger minst ett spørsmål.", "categories", ci);
+      cat.questions.forEach((q, qi) => {
+        const at = ["categories", ci, "questions", qi];
+        if (!positive(q.value)) add("Poeng må være et helt tall over 0.", ...at, "value");
+        if (!q.question.trim()) add("Skriv spørsmålet.", ...at, "question");
+        if (!q.answer.trim()) add("Skriv svaret.", ...at, "answer");
+        if (q.source === "youtube" && !/^[\w-]{11}$/.test(youtubeId(q.youtube))) {
+          add("Lim inn en YouTube-lenke eller en video-ID.", ...at, "youtube");
+        }
+        if (q.source === "audio") {
+          const name = q.audio.trim();
+          if (!name) add("Velg en lydfil.", ...at, "audio");
+          else if (!AUDIO_TYPES.some((ext) => name.toLowerCase().endsWith(ext))) {
+            add("Lydfilen må være MP3, M4A, AAC eller WAV.", ...at, "audio");
+          } else if (audioFiles && !audioFiles.some((f) => f.name === name)) {
+            add(`Finner ikke «${name}» på serveren. Velg en fil fra listen, eller last den opp.`, ...at, "audio");
+          }
+        }
+        if (q.source) {
+          const start = seconds(q.start);
+          const end = seconds(q.end);
+          if (start !== null && typeof start !== "number") {
+            add("Start må være sekunder (75) eller minutter og sekunder (1:15).", ...at, "start");
+          }
+          if (end !== null && typeof end !== "number") {
+            add("Slutt må være sekunder (90) eller minutter og sekunder (1:30).", ...at, "end");
+          } else if (typeof end === "number" && end <= (typeof start === "number" ? start : 0)) {
+            add("Slutt må være etter start.", ...at, "end");
+          }
+        }
+      });
+    });
+    if (form.finalOn) {
+      if (!form.final.category.trim()) add("Skriv finalekategorien.", "final", "category");
+      if (!form.final.question.trim()) add("Skriv finalespørsmålet.", "final", "question");
+      if (!form.final.answer.trim()) add("Skriv finalesvaret.", "final", "answer");
+    }
+    return found;
+  }
+
+  // ["categories", 0, "questions", 1, "answer"] -> "«Sport», 200"
+  function placeOf(location) {
+    const [kind, ci, , qi] = location;
+    if (kind === "title") return "Tittel";
+    if (kind === "players") return "Deltakere";
+    if (kind === "final") return "Finale";
+    if (kind !== "categories" || typeof ci !== "number") return "";
+    const cat = current.quiz.categories[ci];
+    const name = cat?.name.trim() ? `«${cat.name.trim()}»` : `Kategori ${ci + 1}`;
+    if (typeof qi !== "number") return name;
+    const q = cat?.questions[qi];
+    return `${name}, ${q && positive(q.value) ? q.value.trim() : `spørsmål ${qi + 1}`}`;
+  }
+
+  const sameSpot = (location, path) => location.join(".") === path;
+  const within = (location, prefix) => location.slice(0, prefix.length).join(".") === prefix.join(".");
+
+  // --- rendering the categories ----------------------------------------------------
+
+  // After a change to the categories or questions: the problems' places may have moved.
   function renderCategories() {
-    stopClip();
     clearProblems();
-    const cats = current.quiz.categories;
-    $(".builder-categories", editor).replaceChildren(...cats.map(categoryEl));
-    $(".builder-add-category", editor).disabled = cats.length >= MAX_CATEGORIES;
+    renderEditor();
   }
 
-  function moveButtons(action, index, length, label) {
-    return [
-      h("button", { type: "button", class: "tool", "data-action": `${action}-up`, "data-index": index,
-        disabled: index === 0, "aria-label": `Flytt ${label} opp`, text: "↑" }),
-      h("button", { type: "button", class: "tool", "data-action": `${action}-down`, "data-index": index,
-        disabled: index === length - 1, "aria-label": `Flytt ${label} ned`, text: "↓" }),
-      h("button", { type: "button", class: "tool bad", "data-action": `${action}-delete`, "data-index": index,
-        "aria-label": `Slett ${label}`, text: "✕" }),
-    ];
+  function renderEditor() {
+    stopClip();
+    const cats = current.quiz.categories;
+    activeCat = Math.min(Math.max(0, activeCat), Math.max(0, cats.length - 1));
+    const cat = cats[activeCat];
+    if (!cat || openQ >= cat.questions.length) openQ = null;
+    renderNav();
+    $(".builder-categories", editor).replaceChildren(cat ? categoryEl(cat, activeCat)
+      : h("div", { class: "builder-empty" },
+        h("p", { class: "muted", text: "Ingen kategorier ennå. Lag en ny, eller hent en fra en annen kviss." }),
+        h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "⇲ Hent fra annen kviss" }))));
+    markProblems();
+    renderProgress();
+  }
+
+  function renderNav() {
+    const cats = current.quiz.categories;
+    const label = (cat, ci) => cat.name.trim() || `Kategori ${ci + 1}`;
+    const summary = (cat) => {
+      const done = cat.questions.filter((q) => !missing(q).length).length;
+      return [`${done}/${cat.questions.length}`, cat.questions.some((q) => q.source) ? "♪" : null].filter(Boolean).join(" · ");
+    };
+    const flagged = new Set(problems.filter((p) => p.location[0] === "categories").map((p) => p.location[1]));
+    $(".builder-cat-list", editor).replaceChildren(...cats.map((cat, ci) => h("li", {},
+      h("button", { type: "button", class: `builder-cat-pick${flagged.has(ci) ? " has-problem" : ""}`, "data-action": "cat-show",
+        "data-index": ci, "aria-current": ci === activeCat ? "true" : null },
+        h("span", { class: "builder-cat-pick-name", text: label(cat, ci) }),
+        h("span", { class: "muted", text: summary(cat) }),
+        flagged.has(ci) ? h("span", { class: "visually-hidden", text: " (har feil)" }) : null))));
+    const select = $(".builder-cat-select", editor);
+    select.replaceChildren(...cats.map((cat, ci) => h("option", { value: ci,
+      text: `${ci + 1}. ${label(cat, ci)} (${summary(cat)})${flagged.has(ci) ? " – har feil" : ""}` })));
+    select.value = String(activeCat);
+    select.disabled = !cats.length;
+    $('[data-action="cat-add"]', editor).disabled = cats.length >= MAX_CATEGORIES;
+  }
+
+  function renderProgress() {
+    const questions = current.quiz.categories.flatMap((c) => c.questions);
+    const done = questions.filter((q) => !missing(q).length).length;
+    $(".builder-progress", editor).textContent = `${done} av ${count(questions.length, "spørsmål", "spørsmål")} utfylt`;
+    const link = $(".builder-problems-link", editor);
+    link.hidden = !problems.length;
+    link.textContent = problems.length === 1 ? "1 ting å rette" : `${problems.length} ting å rette`;
+  }
+
+  function toolButton(action, index, text, label, attrs = {}) {
+    return h("button", { type: "button", class: "tool", "data-action": action, "data-index": index,
+      "aria-label": label, title: label, text, ...attrs });
   }
 
   function categoryEl(cat, ci) {
     const path = `categories.${ci}`;
     const id = `b-cat-${ci}`;
+    const n = current.quiz.categories.length;
     return h("fieldset", { class: "builder-category", "data-loc": path, "data-ci": ci },
       h("div", { class: "builder-row" },
-        h("label", { for: id, class: "builder-cat-label", text: `Kategori ${ci + 1}` }),
-        ...moveButtons("cat", ci, current.quiz.categories.length, "kategorien")),
+        h("label", { for: id, class: "builder-cat-label", text: `Kategori ${ci + 1} av ${n}` }),
+        h("span", { class: "builder-tools" },
+          toolButton("cat-up", ci, "↑", "Flytt kategorien opp", { disabled: ci === 0 }),
+          toolButton("cat-down", ci, "↓", "Flytt kategorien ned", { disabled: ci === n - 1 }),
+          toolButton("cat-dup", ci, "⧉ Kopi", "Lag en kopi av kategorien", { disabled: n >= MAX_CATEGORIES }))),
       h("input", { id, type: "text", maxlength: 100, autocomplete: "off", placeholder: "Geografi",
         "data-path": `${path}.name`, value: cat.name }),
       h("ol", { class: "builder-questions" }, ...cat.questions.map((q, qi) => questionEl(q, ci, qi, cat.questions.length))),
-      h("button", { type: "button", class: "tool", "data-action": "q-add", "data-ci": ci,
-        disabled: cat.questions.length >= MAX_QUESTIONS, text: "＋ Spørsmål" }));
+      h("div", { class: "builder-row builder-cat-actions" },
+        h("button", { type: "button", class: "tool", "data-action": "q-add", "data-ci": ci,
+          disabled: cat.questions.length >= MAX_QUESTIONS, text: "＋ Spørsmål" }),
+        h("button", { type: "button", class: "tool bad builder-cat-delete", "data-action": "cat-delete", "data-index": ci,
+          text: "Slett kategorien" })));
+  }
+
+  function rowContent(q) {
+    const lack = missing(q);
+    const excerpt = q.question.trim().replace(/\s+/g, " ");
+    return [
+      h("span", { class: "builder-q-points", text: q.value.trim() || "–" }),
+      h("span", { class: `builder-q-text${excerpt ? "" : " muted"}`, text: excerpt || "Uten spørsmål" }),
+      q.source ? h("span", { class: "builder-q-music", title: "Musikk", text: "♪" }) : null,
+      h("span", { class: `builder-q-state${lack.length ? "" : " done"}`,
+        text: lack.length ? `mangler ${listing(lack)}` : "✓ utfylt" }),
+    ];
   }
 
   function questionEl(q, ci, qi, length) {
     const path = `categories.${ci}.questions.${qi}`;
+    const open = openQ === qi;
+    const bodyId = `b-q-${ci}-${qi}`;
+    return h("li", { class: `builder-question${open ? " open" : ""}`, "data-loc": path, "data-qi": qi },
+      h("div", { class: "builder-q-head" },
+        h("button", { type: "button", class: "builder-q-row", "data-action": "q-open", "data-index": qi,
+          "aria-expanded": String(open), "aria-controls": open ? bodyId : null }, ...rowContent(q)),
+        h("span", { class: "builder-tools" },
+          toolButton("q-up", qi, "↑", "Flytt spørsmålet opp", { disabled: qi === 0 }),
+          toolButton("q-down", qi, "↓", "Flytt spørsmålet ned", { disabled: qi === length - 1 }))),
+      open ? questionBody(q, path, bodyId, qi, length) : null);
+  }
+
+  function questionBody(q, path, id, qi, length) {
     const field = (label, key, attrs = {}, tag = "input") => h("label", { class: `builder-field builder-field-${key}` },
       h("span", { text: label }),
       h(tag, { type: tag === "input" ? "text" : null, autocomplete: tag === "input" ? "off" : null,
@@ -294,15 +485,15 @@
           h("option", { value: "youtube", text: "Et klipp fra YouTube" }),
           h("option", { value: "audio", text: "En lydfil" }))),
       field("YouTube-lenke eller video-ID", "youtube", { placeholder: "https://www.youtube.com/watch?v=…" }),
+      audioPicker(path, q.audio),
       h("div", { class: "builder-row builder-upload" },
         h("button", { type: "button", class: "tool", "data-action": "upload", text: "⤒ Last opp lydfil" }),
         h("input", { type: "file", class: "builder-upload-input", hidden: true,
           accept: "audio/*,.mp3,.m4a,.mp4,.aac,.wav" })),
       h("p", { class: "muted builder-upload-status", "aria-live": "polite", hidden: true }),
-      field("Filnavn i media-mappen", "audio", { placeholder: "take-on-me.mp3" }),
       h("p", { class: "muted builder-audio-help",
-        text: `MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${MAX_AUDIO_MB} MB. Du kan også skrive navnet på en fil som `
-          + "allerede ligger i media-mappen på serveren." }),
+        text: "Velg en fil som allerede ligger på serveren (skriv for å søke), eller last opp en ny: "
+          + `MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${MAX_AUDIO_MB} MB.` }),
       h("div", { class: "builder-row builder-clip" },
         field("Start", "start", { placeholder: "0:00" }),
         field("Slutt", "end", { placeholder: "slutten" }),
@@ -310,13 +501,29 @@
       h("p", { class: "muted builder-preview", "aria-live": "polite", hidden: true }));
     music.querySelector("select").value = q.source;
     showMusicFields(music, q.source);
-    return h("li", { class: "builder-question", "data-loc": path },
-      h("div", { class: "builder-row" },
-        field("Poeng", "value", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "builder-value" }),
-        ...moveButtons("q", qi, length, "spørsmålet")),
+    return h("div", { class: "builder-q-body", id },
+      field("Poeng", "value", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "builder-value" }),
       field("Spørsmål (hintet som vises)", "question", { rows: 2, maxlength: 1000 }, "textarea"),
       field("Svar", "answer", { maxlength: 1000 }),
-      music);
+      music,
+      h("div", { class: "builder-row builder-q-actions" },
+        h("button", { type: "button", class: "tool", "data-action": "q-dup", "data-index": qi,
+          disabled: length >= MAX_QUESTIONS, text: "⧉ Lag en kopi" }),
+        h("button", { type: "button", class: "tool", "data-action": "q-open", "data-index": qi, text: "Lukk" }),
+        h("button", { type: "button", class: "tool bad builder-q-delete", "data-action": "q-delete", "data-index": qi,
+          text: "Slett spørsmålet" })));
+  }
+
+  // Keep the row, the list of categories and the progress in step with what is typed.
+  function refreshSummaries(el) {
+    const row = el.closest(".builder-question")?.querySelector(".builder-q-row");
+    if (row) {
+      const q = getPath(current.quiz, el.closest(".builder-question").dataset.loc);
+      row.replaceChildren(...rowContent(q));
+    }
+    if (el.dataset.path.startsWith("categories.")) renderNav();
+    if (el.dataset.path === "players") renderSettings();
+    renderProgress();
   }
 
   function showMusicFields(music, sourceKind) {
@@ -341,6 +548,19 @@
     saveTimer = setTimeout(saveNow, 400);
   }
 
+  // Every edit of the open draft goes through here, so a save can tell whether the draft
+  // changed after it was sent.
+  function changed() {
+    current.rev = (current.rev || 0) + 1;
+    saveSoon();
+  }
+
+  // A pending autosave is written before anything that reads the stored drafts again or
+  // leaves the draft: Back in the browser, another tab's draft, the list of drafts.
+  function flushDraft() {
+    if (saveTimer) saveNow();
+  }
+
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -351,10 +571,10 @@
 
   addEventListener("pagehide", () => {
     stopClip();
-    if (saveTimer) saveNow();
+    flushDraft();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && saveTimer) saveNow();
+    if (document.visibilityState === "hidden") flushDraft();
   });
 
   // --- editing -----------------------------------------------------------------
@@ -364,58 +584,221 @@
     if (!el || !current) return;
     const value = el.type === "checkbox" ? el.checked : el.value;
     setPath(current.quiz, el.dataset.path, value);
-    el.classList.remove("invalid");
-    el.removeAttribute("aria-invalid");
-    if (el.dataset.path === "finalOn") $(".builder-final", editor).disabled = !value;
+    if (el.classList.contains("invalid")) {
+      el.classList.remove("invalid");
+      el.removeAttribute("aria-invalid");
+      problems = problems.filter((p) => !sameSpot(p.location, el.dataset.path));
+      el.closest(".builder-question.invalid")?.classList.remove("invalid");
+      renderProblemList();
+    }
+    if (el.dataset.path === "finalOn") renderFinal();
     if (el.dataset.path.endsWith(".source")) {
       if (clip?.question === el.closest(".builder-question")) stopClip();
       showMusicFields(el.closest(".builder-music"), value);
     }
-    saveSoon();
+    refreshSummaries(el);
+    changed();
   });
 
-  // Show the ID as soon as a whole link has been pasted, so the host sees what is saved.
   editor.addEventListener("change", (e) => {
     const el = e.target;
+    if (el.matches(".builder-cat-select")) {
+      showCategory(Number(el.value));
+      return;
+    }
+    // Show the ID as soon as a whole link has been pasted, so the host sees what is saved.
     if (!el.dataset.path?.endsWith(".youtube")) return;
     const id = youtubeId(el.value);
     if (id !== el.value) {
       el.value = id;
       setPath(current.quiz, el.dataset.path, id);
-      saveSoon();
+      changed();
     }
   });
 
+  function showCategory(ci, q = null) {
+    activeCat = ci;
+    openQ = q;
+    history.replaceState(null, "", draftHref(current.id, ci));
+    renderEditor();
+  }
+
+  // --- undo -------------------------------------------------------------------------
+  // Moving, copying, adding and deleting can be undone, back to 20 steps, while the draft is
+  // open. Typing is left to the browser's own undo in each field.
+
+  let undoStack = []; // [{ quiz, cat, label }], the state before each change
+
+  function remember(label) {
+    undoStack.push({ quiz: structuredClone(current.quiz), cat: activeCat, label });
+    if (undoStack.length > 20) undoStack.shift();
+  }
+
+  function undo() {
+    const step = undoStack.pop();
+    if (!step) return;
+    current.quiz = step.quiz;
+    activeCat = step.cat;
+    openQ = null;
+    renderCategories();
+    changed();
+    announce(`Angret: ${step.label}`);
+    focusFirst(".builder-cat-select:not([hidden])", `[data-action="cat-show"][data-index="${activeCat}"]`);
+  }
+
+  function announce(message) {
+    const el = $(".builder-announce", editor);
+    el.replaceChildren();
+    if (!message) return;
+    el.append(message);
+    if (undoStack.length && !message.startsWith("Angret")) {
+      el.append(" ", h("button", { type: "button", class: "tool", "data-action": "undo", text: "Angre" }));
+    }
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (views.editor.hidden || importDialog.open || boardDialog.open || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+    if (e.target.closest("input, textarea, select, [contenteditable]")) return; // the field's own undo
+    if (!undoStack.length) return;
+    e.preventDefault();
+    undo();
+  });
+
+  // --- the buttons --------------------------------------------------------------------
+  // Each action changes the form and says where the focus goes after the editor is drawn again,
+  // so a keyboard user stays on what they moved. false: nothing changed.
+
   const hasText = (q) => [q.question, q.answer, q.youtube, q.audio].some((v) => v.trim());
+  const catName = (ci) => current.quiz.categories[ci].name.trim() || `Kategori ${ci + 1}`;
+  const qName = (q) => (q.question.trim() ? `«${q.question.trim().slice(0, 40)}${q.question.trim().length > 40 ? "…" : ""}»` : "");
 
   function swap(list, i, j) {
-    if (j < 0 || j >= list.length) return;
     [list[i], list[j]] = [list[j], list[i]];
   }
 
+  // The first of these that is in the editor and can take the focus.
+  function focusFirst(...selectors) {
+    for (const selector of selectors) {
+      const el = selector && $(selector, editor);
+      if (el && !el.disabled && el.offsetParent !== null) {
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "nearest" });
+        return el;
+      }
+    }
+    return null;
+  }
+
+  const qButton = (action, qi) => `[data-action="${action}"][data-index="${qi}"]`;
+
   const actions = {
-    "cat-up": (i) => swap(current.quiz.categories, i, i - 1),
-    "cat-down": (i) => swap(current.quiz.categories, i, i + 1),
+    "cat-show": (i) => {
+      showCategory(i);
+      return { focus: [qButton("cat-show", i)], view: true };
+    },
+    "cat-add": () => {
+      const cats = current.quiz.categories;
+      if (cats.length >= MAX_CATEGORIES) return false;
+      remember("ny kategori");
+      cats.push(blankCategory());
+      activeCat = cats.length - 1;
+      openQ = null;
+      return { focus: [`[data-path="categories.${activeCat}.name"]`], said: "La til en kategori." };
+    },
+    "cat-up": (i) => moveCategory(i, -1),
+    "cat-down": (i) => moveCategory(i, 1),
+    "cat-dup": (i) => {
+      const cats = current.quiz.categories;
+      if (cats.length >= MAX_CATEGORIES) return false;
+      remember(`kopi av «${catName(i)}»`);
+      const copy = structuredClone(cats[i]);
+      copy.name = copy.name.trim() ? `${copy.name.trim()} (kopi)` : "";
+      cats.splice(i + 1, 0, copy);
+      activeCat = i + 1;
+      openQ = null;
+      return { focus: [`[data-path="categories.${i + 1}.name"]`], said: `Laget en kopi av «${catName(i)}».` };
+    },
     "cat-delete": (i) => {
       const cat = current.quiz.categories[i];
+      const name = catName(i);
       if ((cat.name.trim() || cat.questions.some(hasText))
-          && !confirm(`Slette kategorien «${cat.name.trim() || `Kategori ${i + 1}`}» med alle spørsmålene?`)) return false;
+          && !confirm(`Slette kategorien «${name}» med alle spørsmålene?`)) return false;
+      remember(`slettet «${name}»`);
       current.quiz.categories.splice(i, 1);
+      activeCat = Math.min(i, current.quiz.categories.length - 1);
+      openQ = null;
+      return { focus: [`[data-action="cat-show"][data-index="${activeCat}"]`, ".builder-cat-select", '[data-action="cat-add"]'],
+        said: `Slettet kategorien «${name}».` };
     },
-    "q-up": (i, ci) => swap(current.quiz.categories[ci].questions, i, i - 1),
-    "q-down": (i, ci) => swap(current.quiz.categories[ci].questions, i, i + 1),
-    "q-delete": (i, ci) => {
-      const questions = current.quiz.categories[ci].questions;
-      if (hasText(questions[i]) && !confirm("Slette spørsmålet?")) return false;
-      questions.splice(i, 1);
+    "q-open": (i) => {
+      openQ = openQ === i ? null : i;
+      return { focus: [`${qButton("q-open", i)}.builder-q-row`], view: true };
     },
     "q-add": (_, ci) => {
       const questions = current.quiz.categories[ci].questions;
+      if (questions.length >= MAX_QUESTIONS) return false;
+      remember("nytt spørsmål");
       const last = Number(questions.at(-1)?.value);
       questions.push(blankQuestion(Number.isInteger(last) && last > 0 ? last + 100 : 100));
-      return `[data-path="categories.${ci}.questions.${questions.length - 1}.question"]`;
+      openQ = questions.length - 1;
+      return { focus: [`[data-path="categories.${ci}.questions.${openQ}.question"]`] };
+    },
+    "q-up": (i, ci) => moveQuestion(i, ci, -1),
+    "q-down": (i, ci) => moveQuestion(i, ci, 1),
+    "q-dup": (i, ci) => {
+      const questions = current.quiz.categories[ci].questions;
+      if (questions.length >= MAX_QUESTIONS) return false;
+      remember("kopi av spørsmål");
+      questions.splice(i + 1, 0, structuredClone(questions[i]));
+      openQ = i + 1;
+      return { focus: [`${qButton("q-open", i + 1)}.builder-q-row`], said: "Laget en kopi av spørsmålet under det." };
+    },
+    "q-delete": (i, ci) => {
+      const questions = current.quiz.categories[ci].questions;
+      if (hasText(questions[i]) && !confirm("Slette spørsmålet?")) return false;
+      const name = qName(questions[i]);
+      remember(`slettet spørsmål ${name}`.trim());
+      questions.splice(i, 1);
+      openQ = null;
+      const next = Math.min(i, questions.length - 1);
+      return { focus: [`${qButton("q-open", next)}.builder-q-row`, '[data-action="q-add"]'],
+        said: `Slettet spørsmålet ${name}`.trim() + "." };
+    },
+    undo: () => {
+      undo();
+      return false;
+    },
+    import: () => {
+      openImport();
+      return false;
+    },
+    preview: () => {
+      openBoard();
+      return false;
     },
   };
+
+  function moveCategory(i, step) {
+    const cats = current.quiz.categories;
+    const j = i + step;
+    if (j < 0 || j >= cats.length) return false;
+    remember(`flyttet «${catName(i)}»`);
+    swap(cats, i, j);
+    activeCat = j;
+    const [same, other] = step < 0 ? ["cat-up", "cat-down"] : ["cat-down", "cat-up"];
+    return { focus: [`[data-action="${same}"]`, `[data-action="${other}"]`], said: `Flyttet «${catName(j)}» til plass ${j + 1}.` };
+  }
+
+  function moveQuestion(i, ci, step) {
+    const questions = current.quiz.categories[ci].questions;
+    const j = i + step;
+    if (j < 0 || j >= questions.length) return false;
+    remember("flyttet spørsmål");
+    swap(questions, i, j);
+    if (openQ === i) openQ = j; else if (openQ === j) openQ = i;
+    const [same, other] = step < 0 ? ["q-up", "q-down"] : ["q-down", "q-up"];
+    return { focus: [qButton(same, j), qButton(other, j)], said: `Flyttet spørsmålet til plass ${j + 1}.` };
+  }
 
   root.addEventListener("click", (e) => {
     const button = e.target.closest("button[data-action]");
@@ -429,6 +812,10 @@
       }
       return;
     }
+    if (action === "quiz-copy") {
+      copyQuiz(button);
+      return;
+    }
     if (action === "test") {
       testClip(button.closest(".builder-question"));
       return;
@@ -440,44 +827,39 @@
     if (action === "reload-source") {
       if (confirm("Forkaste endringene i utkastet og hente kvissen slik den er lagret?")) {
         current.quiz = fromQuiz(source);
+        current.rev = (current.rev || 0) + 1;
         resumedId = null;
+        undoStack = [];
         saveNow();
         fillEditor();
       }
       return;
     }
+    if (!actions[action] || !current) return;
     const category = button.closest("[data-ci]");
-    const ci = category ? Number(category.dataset.ci) : null;
-    const result = actions[action]?.(Number(button.dataset.index), ci);
-    if (result === false) return;
-    renderCategories();
-    saveSoon();
-    const focus = typeof result === "string" ? $(result, editor) : null;
-    if (focus) {
-      focus.scrollIntoView({ block: "center" });
-      focus.focus({ preventScroll: true });
+    const ci = category ? Number(category.dataset.ci) : activeCat;
+    const result = actions[action](Number(button.dataset.index), ci);
+    if (!result) return;
+    if (result.view) {
+      renderEditor();
+    } else {
+      history.replaceState(null, "", draftHref(current.id, activeCat));
+      renderCategories();
+      changed();
     }
-  });
-
-  $(".builder-add-category", editor).addEventListener("click", () => {
-    const cats = current.quiz.categories;
-    if (cats.length >= MAX_CATEGORIES) return;
-    cats.push(blankCategory());
-    renderCategories();
-    saveSoon();
-    const name = $(`[data-path="categories.${cats.length - 1}.name"]`, editor);
-    name.scrollIntoView({ block: "start" });
-    name.focus({ preventScroll: true });
+    if (result.said !== undefined) announce(result.said);
+    focusFirst(...result.focus);
   });
 
   $(".builder-new").addEventListener("click", () => {
-    const draft = { id: newId(), origin: null, originTitle: null, updated: new Date().toISOString(), quiz: blankForm() };
+    const draft = { id: newId(), origin: null, originTitle: null, updated: new Date().toISOString(), rev: 0,
+      quiz: blankForm() };
     putDraft(draft);
     location.hash = draftHref(draft.id);
   });
 
   $(".builder-back", editor).addEventListener("click", () => {
-    if (saveTimer) saveNow();
+    flushDraft();
     if (location.pathname === root.dataset.homeUrl) location.hash = "";
     else location.href = root.dataset.homeUrl;
   });
@@ -497,6 +879,7 @@
       download: `${name}.json` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    $(".builder-more", editor).open = false;
   });
 
   // --- testing a clip ---------------------------------------------------------------
@@ -593,6 +976,180 @@
     };
   }
 
+  // --- choosing an audio file that is on the server ------------------------------------
+  // The audio field is a combobox (WAI-ARIA 1.2 pattern, list autocomplete): typing filters the files in the
+  // media folder (GET /lag/lyd), ↓/↑ and Enter or a tap picks one. The text in the field is still the value, so
+  // a name can be typed by hand, and the page still works if the list can't be fetched.
+
+  const MAX_OPTIONS = 50;
+  let audioFiles = null; // [{ name, size, modified, quizzes }] once fetched
+  let audioFetch = null; // the request on its way
+  let audioFetched = 0; // when, for refreshing it at most once a minute
+  let audioFailed = false;
+
+  function audioPicker(path, value) {
+    const id = `b-${path.replaceAll(".", "-")}-audio`;
+    return h("div", { class: "builder-field builder-field-audio builder-combo" },
+      h("label", { for: id }, h("span", { text: "Lydfil" })),
+      h("input", { id, type: "text", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
+        "aria-controls": `${id}-list`, autocomplete: "off", spellcheck: "false", "data-path": `${path}.audio`,
+        placeholder: "Søk, f.eks. take on me", value }),
+      h("ul", { id: `${id}-list`, class: "builder-combo-list", role: "listbox", "aria-label": "Lydfiler på serveren",
+        hidden: true }));
+  }
+
+  function fetchAudioFiles() {
+    if (audioFetch || (audioFiles && Date.now() - audioFetched < 60_000)) return audioFetch;
+    audioFetch = fetch(root.dataset.audioListUrl, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((files) => {
+        audioFiles = files;
+        audioFailed = false;
+        audioFetched = Date.now();
+      }, () => { audioFailed = !audioFiles; })
+      .finally(() => {
+        audioFetch = null;
+        const input = document.activeElement;
+        if (input?.getAttribute("role") === "combobox" && input.getAttribute("aria-expanded") === "true") {
+          renderOptions(input);
+        }
+      });
+    return audioFetch;
+  }
+
+  // Lower case without accents, and æ ø å as ae o a, so "ost" finds "Øst". Also where each character
+  // of the result came from, to mark the match in the original name.
+  function folded(value) {
+    let out = "";
+    const from = [];
+    [...value].forEach((ch, i) => {
+      const plain = ({ æ: "ae", ø: "o", Æ: "ae", Ø: "o" })[ch]
+        ?? ch.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+      for (const c of plain) {
+        out += c;
+        from.push(i);
+      }
+    });
+    return { text: out, from, chars: [...value] };
+  }
+
+  function matches(query) {
+    const q = folded(query.trim()).text;
+    const found = [];
+    for (const file of audioFiles || []) {
+      const name = folded(file.name);
+      const at = q ? name.text.indexOf(q) : 0;
+      if (at < 0) continue;
+      const base = name.text.lastIndexOf("/") + 1;
+      // A match at the start of the file name (or folder) first, then by name.
+      const rank = !q || at === base || at === 0 ? 0 : 1;
+      const end = q ? name.from[at + q.length - 1] + 1 : 0;
+      found.push({ file, rank, start: q ? name.from[at] : 0, end, chars: name.chars });
+    }
+    return found.sort((a, b) => a.rank - b.rank || a.file.name.localeCompare(b.file.name, "nb"));
+  }
+
+  function renderOptions(input) {
+    const list = document.getElementById(input.getAttribute("aria-controls"));
+    const note = (text) => h("li", { class: "builder-combo-note", role: "presentation", text });
+    input.removeAttribute("aria-activedescendant");
+    if (!audioFiles) {
+      list.replaceChildren(note(audioFailed ? "Fant ikke lydfilene. Du kan fortsatt skrive filnavnet."
+        : "Henter lydfiler …"));
+      return;
+    }
+    const found = matches(input.value);
+    const shown = found.slice(0, MAX_OPTIONS);
+    list.replaceChildren(...shown.map(({ file, start, end, chars }, i) => {
+      const name = h("span", { class: "builder-combo-name" }, chars.slice(0, start).join(""),
+        end > start ? h("mark", { text: chars.slice(start, end).join("") }) : null, chars.slice(end).join(""));
+      const meta = [megabytes(file.size), file.quizzes.length ? `brukes i ${file.quizzes.map((t) => `«${t}»`).join(", ")}` : null];
+      return h("li", { id: `${list.id}-${i}`, role: "option", class: "builder-combo-option", "aria-selected": "false",
+        "data-name": file.name }, name, h("span", { class: "muted", text: meta.filter(Boolean).join(" · ") }));
+    }));
+    if (!found.length) {
+      list.append(note(audioFiles.length ? "Ingen treff. Du kan skrive filnavnet selv, eller laste opp filen."
+        : "Ingen lydfiler på serveren ennå. Last opp en."));
+    } else if (found.length > shown.length) {
+      list.append(note(`Viser ${shown.length} av ${found.length}. Skriv mer for å finne resten.`));
+    }
+  }
+
+  function openOptions(input) {
+    const list = document.getElementById(input.getAttribute("aria-controls"));
+    fetchAudioFiles();
+    renderOptions(input);
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+
+  function closeOptions(input) {
+    const list = document.getElementById(input.getAttribute("aria-controls"));
+    if (!list) return;
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function activeOption(input) {
+    const id = input.getAttribute("aria-activedescendant");
+    return id ? document.getElementById(id) : null;
+  }
+
+  function moveActive(input, step) {
+    const options = [...document.getElementById(input.getAttribute("aria-controls"))
+      .querySelectorAll('[role="option"]')];
+    if (!options.length) return;
+    const at = options.indexOf(activeOption(input));
+    const next = options[at < 0 ? (step > 0 ? 0 : options.length - 1) : (at + step + options.length) % options.length];
+    options.forEach((o) => o.setAttribute("aria-selected", String(o === next)));
+    input.setAttribute("aria-activedescendant", next.id);
+    next.scrollIntoView({ block: "nearest" });
+  }
+
+  function chooseFile(input, name) {
+    closeOptions(input);
+    if (input.value === name) return;
+    const question = input.closest(".builder-question");
+    if (clip?.question === question) stopClip();
+    input.value = name;
+    input.dispatchEvent(new Event("input", { bubbles: true })); // saved like typing
+  }
+
+  const isCombo = (el) => el?.getAttribute?.("role") === "combobox";
+
+  editor.addEventListener("focusin", (e) => { if (isCombo(e.target)) openOptions(e.target); });
+  editor.addEventListener("focusout", (e) => {
+    if (isCombo(e.target) && !e.target.parentElement.contains(e.relatedTarget)) closeOptions(e.target);
+  });
+  // Only typing filters: chooseFile's own input event (isTrusted false) leaves the list closed.
+  editor.addEventListener("input", (e) => { if (isCombo(e.target) && e.isTrusted) openOptions(e.target); });
+  editor.addEventListener("keydown", (e) => {
+    const input = e.target;
+    if (!isCombo(input)) return;
+    const open = input.getAttribute("aria-expanded") === "true";
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) openOptions(input);
+      moveActive(input, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter" && open) {
+      e.preventDefault(); // never submits the quiz from here
+      const option = activeOption(input);
+      if (option) chooseFile(input, option.dataset.name); else closeOptions(input);
+    } else if (e.key === "Escape" && open) {
+      e.preventDefault();
+      closeOptions(input);
+    }
+  });
+  // mousedown would take the focus from the field and close the list before the click.
+  editor.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".builder-combo-list")) e.preventDefault();
+  });
+  editor.addEventListener("click", (e) => {
+    const option = e.target.closest(".builder-combo-option");
+    if (option) chooseFile(option.closest(".builder-combo").querySelector("input"), option.dataset.name);
+  });
+
   // --- uploading an audio file -----------------------------------------------------------
   // ⤒ Last opp lydfil sends the file to POST /lag/lyd, which checks what it really is, stores it in the media
   // folder and answers with the file name; that name is put in the question's audio field. XHR rather than
@@ -638,12 +1195,18 @@
       }
       q.source = "audio";
       q.audio = reply.file;
+      if (audioFiles && !audioFiles.some((f) => f.name === reply.file)) {
+        audioFiles.push({ name: reply.file, size: file.size, modified: new Date().toISOString(), quizzes: [] });
+        audioFiles.sort((a, b) => a.name.localeCompare(b.name, "nb"));
+      }
+      draft.rev = (draft.rev || 0) + 1;
       if (draft === current) {
         const field = question.isConnected && question.querySelector(".builder-field-audio input");
         if (field) {
           field.value = reply.file;
           field.classList.remove("invalid");
           field.removeAttribute("aria-invalid");
+          refreshSummaries(field);
         }
         saveSoon();
       } else {
@@ -718,13 +1281,371 @@
     };
   }
 
-  // --- problems from the server ---------------------------------------------------
+  // --- copying from another quiz -------------------------------------------------------
+  // "Hent fra annen kviss" lists the stored quizzes (GET /api/quizzes); picking one loads it
+  // (GET /api/quizzes/<slug>) and shows its categories and questions. A whole category, or the
+  // questions ticked, are copied into the draft: copies, so later edits in either quiz don't
+  // touch the other. Audio is copied as the file name and clip, not the file. The limits are
+  // checked first, and the copy can be undone like any other change.
+
+  const importDialog = $("#builder-import");
+  const importEl = (selector) => $(selector, importDialog);
+  let library = null; // [{ slug, title, categories, questions, ... }] of the stored quizzes
+  let importFrom = null; // { slug, title, form } of the quiz being looked at
+  let picked = new Map(); // "ci.qi" -> the points to give the copy (text, as typed)
+
+  const quizzesUrl = root.dataset.quizzesUrl;
+  const sameText = (q) => `${q.question.trim().toLowerCase()}\n${q.answer.trim().toLowerCase()}`;
+
+  function openImport() {
+    importFrom = null;
+    picked = new Map();
+    importEl(".builder-import-search").value = "";
+    showImportPick();
+    importDialog.showModal();
+    importEl(".builder-import-search").focus();
+    importEl(".builder-import-note").textContent = "Henter lagrede kviss …";
+    fetch(quizzesUrl, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((list) => {
+        library = list;
+        renderLibrary();
+      }, () => {
+        importEl(".builder-import-note").textContent = "Fikk ikke hentet de lagrede kvissene. Prøv igjen.";
+      });
+  }
+
+  function showImportPick() {
+    importEl(".builder-import-pick").hidden = false;
+    importEl(".builder-import-browse").hidden = true;
+    importEl(".builder-import-foot").hidden = true;
+  }
+
+  function renderLibrary() {
+    const query = folded(importEl(".builder-import-search").value.trim()).text;
+    const shown = (library || []).filter((q) => !query || folded(q.title).text.includes(query));
+    importEl(".builder-import-note").textContent = !library ? "" : !library.length ? "Ingen kviss er lagret ennå."
+      : !shown.length ? "Ingen treff." : "";
+    importEl(".builder-import-quizzes").replaceChildren(...shown.map((q) => h("li", {},
+      h("button", { type: "button", class: "quiz-pick", "data-import": "quiz", "data-slug": q.slug },
+        h("strong", { text: q.title }),
+        h("span", { class: "muted", text: [count(q.categories, "kategori", "kategorier"), count(q.questions, "spørsmål", "spørsmål"),
+          q.music ? `${q.music} med musikk` : null, current?.origin === q.slug ? "denne kvissen, slik den er lagret" : null]
+          .filter(Boolean).join(" · ") })))));
+  }
+
+  function loadImport(slug) {
+    importEl(".builder-import-note").textContent = "Henter kvissen …";
+    fetch(`${quizzesUrl}/${encodeURIComponent(slug)}`, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((quiz) => {
+        importFrom = { slug, title: quiz.title, form: fromQuiz(quiz) };
+        picked = new Map();
+        importEl(".builder-import-note").textContent = "";
+        importEl(".builder-import-pick").hidden = true;
+        importEl(".builder-import-browse").hidden = false;
+        importEl(".builder-import-foot").hidden = false;
+        importEl(".builder-import-title").textContent = quiz.title;
+        importEl(".builder-import-filter").value = "";
+        renderImport();
+        renderTargets();
+        importEl('[data-import="back"]').focus();
+      }, () => {
+        importEl(".builder-import-note").textContent = "Fikk ikke hentet kvissen. Prøv igjen.";
+      });
+  }
+
+  // Questions already in the draft, by their text, so copies of them can be pointed out.
+  function inDraft() {
+    const found = new Map();
+    current.quiz.categories.forEach((cat, ci) => cat.questions.forEach((q) => {
+      if (q.question.trim()) found.set(sameText(q), cat.name.trim() || `Kategori ${ci + 1}`);
+    }));
+    return found;
+  }
+
+  function renderImport() {
+    const query = folded(importEl(".builder-import-filter").value.trim()).text;
+    const have = inDraft();
+    const full = current.quiz.categories.length >= MAX_CATEGORIES;
+    let shown = 0;
+    const sections = importFrom.form.categories.map((cat, ci) => {
+      const items = cat.questions.map((q, qi) => {
+        const text = folded(`${q.question} ${q.answer}`).text;
+        if (query && !text.includes(query) && !folded(cat.name).text.includes(query)) return null;
+        shown++;
+        const key = `${ci}.${qi}`;
+        const id = `b-import-${ci}-${qi}`;
+        const dup = have.get(sameText(q));
+        const chosen = picked.has(key);
+        return h("li", { class: `builder-import-q${chosen ? " chosen" : ""}` },
+          h("input", { type: "checkbox", id, "data-key": key, checked: chosen }),
+          h("label", { for: id, class: "builder-import-text" },
+            h("span", { class: "builder-q-points", text: q.value }),
+            h("span", {}, q.question, q.source ? h("span", { class: "builder-q-music", text: " ♪" }) : null),
+            h("span", { class: "muted builder-import-answer", text: `Svar: ${q.answer}` }),
+            dup ? h("span", { class: "builder-import-dup", text: `Finnes allerede i «${dup}»` }) : null),
+          chosen ? h("label", { class: "builder-import-points" }, h("span", { class: "muted", text: "Poeng" }),
+            h("input", { type: "number", min: 1, step: 1, inputmode: "numeric", "data-points": key,
+              value: picked.get(key), "aria-label": `Poeng for kopien av «${q.question}»` })) : null);
+      }).filter(Boolean);
+      if (!items.length) return null;
+      return h("section", { class: "builder-import-cat" },
+        h("div", { class: "builder-row" },
+          h("h4", { text: cat.name || `Kategori ${ci + 1}` }),
+          h("button", { type: "button", class: "tool", "data-import": "add-category", "data-ci": ci, disabled: full,
+            title: full ? `Kvissen har allerede ${MAX_CATEGORIES} kategorier.` : null,
+            text: `Legg til hele kategorien (${count(cat.questions.length, "spørsmål", "spørsmål")})` })),
+        h("ul", { class: "builder-import-list" }, ...items));
+    }).filter(Boolean);
+    importEl(".builder-import-cats").replaceChildren(...sections);
+    importEl(".builder-import-count").textContent = query ? `${count(shown, "treff", "treff")}` : "";
+    renderImportLimit();
+  }
+
+  function renderTargets() {
+    const select = importEl(".builder-import-target");
+    const before = select.value;
+    select.replaceChildren(
+      ...current.quiz.categories.map((cat, ci) => h("option", { value: ci,
+        text: `${cat.name.trim() || `Kategori ${ci + 1}`} (${cat.questions.length}/${MAX_QUESTIONS})` })),
+      h("option", { value: "new", disabled: current.quiz.categories.length >= MAX_CATEGORIES, text: "En ny kategori" }));
+    select.value = before && select.querySelector(`option[value="${before}"]:not([disabled])`) ? before
+      : current.quiz.categories.length ? String(activeCat) : "new";
+  }
+
+  // Whether the ticked questions fit where they are going; the button says why not.
+  function renderImportLimit() {
+    const button = importEl('[data-import="add-selected"]');
+    const target = importEl(".builder-import-target").value;
+    const n = picked.size;
+    const room = target === "new" ? MAX_QUESTIONS : MAX_QUESTIONS - (current.quiz.categories[Number(target)]?.questions.length ?? 0);
+    const badPoints = [...picked.values()].some((v) => !positive(v));
+    let why = "";
+    if (target === "new" && current.quiz.categories.length >= MAX_CATEGORIES) why = `Kvissen har allerede ${MAX_CATEGORIES} kategorier.`;
+    else if (n > room) {
+      why = room ? `Kategorien har plass til ${count(room, "spørsmål", "spørsmål")} til (maks ${MAX_QUESTIONS}).`
+        : `Kategorien er full (maks ${MAX_QUESTIONS} spørsmål).`;
+    } else if (badPoints) why = "Poeng må være et helt tall over 0.";
+    button.textContent = n ? `Legg til ${count(n, "spørsmål", "spørsmål")}` : "Velg spørsmål å legge til";
+    button.disabled = !n || Boolean(why);
+    importEl(".builder-import-limit").textContent = why;
+  }
+
+  // The copied questions are marked for a moment, so it's clear where they went.
+  function markFresh(from, to) {
+    for (let qi = from; qi < to; qi++) $(`.builder-question[data-qi="${qi}"]`, editor)?.classList.add("fresh");
+  }
+
+  function noteImport(what) {
+    current.imports = [...(current.imports || []), { slug: importFrom.slug, title: importFrom.title, what,
+      at: new Date().toISOString() }].slice(-50); // only in the draft: the quiz schema has no place for it
+  }
+
+  function finishImport(said, focus) {
+    importDialog.close();
+    history.replaceState(null, "", draftHref(current.id, activeCat));
+    renderCategories();
+    changed();
+    announce(said);
+    focusFirst(...focus);
+  }
+
+  function addCategory(ci) {
+    if (current.quiz.categories.length >= MAX_CATEGORIES) return;
+    const cat = structuredClone(importFrom.form.categories[ci]);
+    remember(`kategori fra «${importFrom.title}»`);
+    current.quiz.categories.push(cat);
+    activeCat = current.quiz.categories.length - 1;
+    openQ = null;
+    noteImport(cat.name);
+    finishImport(`La til kategorien «${cat.name || "uten navn"}» fra «${importFrom.title}».`,
+      [`[data-action="cat-show"][data-index="${activeCat}"]`, ".builder-cat-select"]);
+    markFresh(0, cat.questions.length);
+  }
+
+  function addSelected() {
+    const target = importEl(".builder-import-target").value;
+    const keys = [...picked.keys()].sort((a, b) => {
+      const [ac, aq] = a.split(".").map(Number);
+      const [bc, bq] = b.split(".").map(Number);
+      return ac - bc || aq - bq;
+    });
+    const copies = keys.map((key) => {
+      const [ci, qi] = key.split(".").map(Number);
+      return { ...structuredClone(importFrom.form.categories[ci].questions[qi]), value: picked.get(key).trim() };
+    });
+    const sources = new Set(keys.map((k) => k.split(".")[0]));
+    remember(`${count(copies.length, "spørsmål", "spørsmål")} fra «${importFrom.title}»`);
+    let cat;
+    if (target === "new") {
+      // Named after where they came from, when that was one category.
+      const name = sources.size === 1 ? importFrom.form.categories[Number([...sources][0])].name : "";
+      cat = { name, questions: [] };
+      current.quiz.categories.push(cat);
+      activeCat = current.quiz.categories.length - 1;
+    } else {
+      activeCat = Number(target);
+      cat = current.quiz.categories[activeCat];
+    }
+    const from = cat.questions.length;
+    cat.questions.push(...copies);
+    openQ = null;
+    noteImport(`${copies.length} spørsmål`);
+    finishImport(`La til ${count(copies.length, "spørsmål", "spørsmål")} fra «${importFrom.title}» i `
+      + `«${cat.name.trim() || `Kategori ${activeCat + 1}`}».`, [`.builder-q-row[data-index="${from}"]`]);
+    markFresh(from, cat.questions.length);
+  }
+
+  importDialog.addEventListener("click", (e) => {
+    if (e.target === importDialog) { // the backdrop
+      importDialog.close();
+      return;
+    }
+    const button = e.target.closest("[data-import]");
+    if (!button) return;
+    const what = button.dataset.import;
+    if (what === "close") importDialog.close();
+    else if (what === "back") {
+      showImportPick();
+      renderLibrary();
+      importEl(".builder-import-search").focus();
+    } else if (what === "quiz") loadImport(button.dataset.slug);
+    else if (what === "add-category") addCategory(Number(button.dataset.ci));
+    else if (what === "add-selected") addSelected();
+  });
+
+  importDialog.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.matches(".builder-import-search")) renderLibrary();
+    else if (el.matches(".builder-import-filter")) renderImport();
+    else if (el.dataset.points) {
+      picked.set(el.dataset.points, el.value);
+      renderImportLimit();
+    }
+  });
+
+  importDialog.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.matches(".builder-import-target")) renderImportLimit();
+    else if (el.dataset.key) {
+      const [ci, qi] = el.dataset.key.split(".").map(Number);
+      if (el.checked) picked.set(el.dataset.key, importFrom.form.categories[ci].questions[qi].value);
+      else picked.delete(el.dataset.key);
+      renderImport();
+      $(`[data-key="${el.dataset.key}"]`, importDialog)?.focus();
+    }
+  });
+
+  importDialog.addEventListener("close", () => {
+    // Back to the button that opened it, unless the import moved the focus to the copies.
+    if (!editor.contains(document.activeElement) || document.activeElement === document.body) {
+      focusFirst('[data-action="import"]');
+    }
+  });
+
+  // --- the stored quizzes on the start page: search, and copies -----------------------------
+  // ⧉ Kopi makes a new draft from a stored quiz, with no slug, so saving it makes a new quiz
+  // (named from the title) instead of replacing the original.
+
+  const librarySearch = $(".builder-library-search input");
+  librarySearch?.addEventListener("input", () => {
+    const query = folded(librarySearch.value.trim()).text;
+    let shown = 0;
+    root.querySelectorAll(".builder-library > li").forEach((li) => {
+      li.hidden = Boolean(query) && !folded(li.dataset.search).text.includes(query);
+      if (!li.hidden) shown++;
+    });
+    $(".builder-library-none").hidden = shown > 0;
+  });
+
+  function copyQuiz(button) {
+    button.disabled = true;
+    fetch(`${quizzesUrl}/${encodeURIComponent(button.dataset.slug)}`, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((quiz) => {
+        const form = fromQuiz(quiz);
+        form.slug = "";
+        form.title = `${form.title} (kopi)`.slice(0, 100);
+        const draft = { id: newId(), origin: null, originTitle: null, copyOf: quiz.title,
+          updated: new Date().toISOString(), rev: 0, quiz: form };
+        putDraft(draft);
+        if (location.pathname === root.dataset.homeUrl) location.hash = draftHref(draft.id);
+        else location.href = root.dataset.homeUrl + draftHref(draft.id);
+      }, () => {
+        button.disabled = false;
+        alert("Fikk ikke hentet kvissen. Prøv igjen.");
+      });
+  }
+
+  // --- the board, as the TV will show it -------------------------------------------------
+
+  const boardDialog = $("#builder-board");
+
+  function openBoard() {
+    const cats = current.quiz.categories;
+    const rows = Math.max(0, ...cats.map((c) => c.questions.length));
+    const board = h("div", { class: "board builder-board", style: `--cols: ${cats.length || 1}; --rows: ${rows || 1}` });
+    cats.forEach((cat) => board.append(h("div", { class: "cat", text: cat.name.trim() || "—" })));
+    for (let r = 0; r < rows; r++) {
+      cats.forEach((cat, ci) => {
+        const q = cat.questions[r];
+        board.append(q
+          ? h("button", { type: "button", class: `cell${missing(q).length ? " builder-board-missing" : ""}`, "data-board": "cell",
+            "data-ci": ci, "data-qi": r, "aria-label": `${cat.name.trim() || `Kategori ${ci + 1}`}, ${q.value.trim() || "uten poeng"}`
+              + `${missing(q).length ? `, mangler ${listing(missing(q))}` : ""}`,
+            text: q.value.trim() || "?" })
+          : h("div", { class: "cell empty" }));
+      });
+    }
+    $(".builder-board-frame", boardDialog).replaceChildren(board);
+    const notes = [];
+    if (!cats.length) notes.push("Kvissen har ingen kategorier ennå.");
+    if (cats.length > 6) notes.push(`${cats.length} kategorier gir smale kolonner. Rundt 6 passer best på en TV.`);
+    const uneven = cats.filter((c) => c.questions.length < rows);
+    if (cats.length && uneven.length) {
+      notes.push(`${listing(uneven.map((c) => `«${c.name.trim() || "uten navn"}»`))} har færre spørsmål enn de andre, `
+        + "så noen ruter blir tomme.");
+    }
+    const long = cats.filter((c) => c.name.trim().split(/\s+/).some((word) => word.length > 14));
+    if (long.length) notes.push(`Lange ord i ${listing(long.map((c) => `«${c.name.trim()}»`))} kan bli delt på TV-en.`);
+    if (cats.some((c) => c.questions.some((q) => missing(q).length))) notes.push("Ruter med rød kant mangler noe.");
+    $(".builder-board-notes", boardDialog).replaceChildren(...notes.map((text) => h("li", { text })));
+    boardDialog.showModal();
+    $('[data-board="close"]', boardDialog).focus();
+  }
+
+  boardDialog.addEventListener("click", (e) => {
+    if (e.target === boardDialog) {
+      boardDialog.close();
+      return;
+    }
+    const button = e.target.closest("[data-board]");
+    if (!button) return;
+    boardDialog.close();
+    if (button.dataset.board === "cell") {
+      const qi = Number(button.dataset.qi);
+      showCategory(Number(button.dataset.ci), qi);
+      focusFirst(`.builder-q-row[data-index="${qi}"]`);
+    } else {
+      focusFirst('[data-action="preview"]');
+    }
+  });
+
+  // --- problems ------------------------------------------------------------------------
+  // From the check before saving, or from the server. Each is listed with where it is; the
+  // field (or, for a closed question, its row, and for another category, its place in the list)
+  // is outlined, and a tap on the problem opens and focuses the field.
 
   const problemsBox = $(".builder-problems", editor);
 
   function clearProblems() {
-    problemsBox.hidden = true;
-    problemsBox.querySelector("ul").replaceChildren();
+    problems = [];
+    renderProblemList();
+    unmark();
+  }
+
+  function unmark() {
     editor.querySelectorAll(".invalid").forEach((el) => {
       el.classList.remove("invalid");
       el.removeAttribute("aria-invalid");
@@ -742,36 +1663,86 @@
     return null;
   }
 
-  function showProblems(problems) {
-    clearProblems();
-    const items = problems.map(({ message, location: where = [] }) => {
-      const el = fieldFor(where);
-      if (!el) return h("li", { text: message });
+  function markProblems() {
+    unmark();
+    for (const { location } of problems) {
+      if (location[0] === "categories" && location[1] !== activeCat && location.length > 1) continue;
+      const el = fieldFor(location);
+      if (!el) continue;
       el.classList.add("invalid");
       el.setAttribute("aria-invalid", "true");
       el.closest("details")?.setAttribute("open", "");
-      const link = h("a", { href: "#", class: "gold", text: message });
+    }
+    renderProblemList();
+  }
+
+  function renderProblemList() {
+    problemsBox.querySelector("ul").replaceChildren(...problems.map((problem) => {
+      const place = problem.local ? placeOf(problem.location) : "";
+      const link = h("a", { href: "#", class: "gold", text: place ? `${place}: ${problem.message}` : problem.message });
       link.addEventListener("click", (e) => {
         e.preventDefault();
-        el.scrollIntoView({ block: "center" });
-        (el.matches("input, textarea, select") ? el : el.querySelector("input, textarea, select"))
-          ?.focus({ preventScroll: true });
+        reveal(problem.location);
       });
       return h("li", {}, link);
-    });
-    problemsBox.querySelector("ul").replaceChildren(...items);
-    problemsBox.hidden = false;
-    problemsBox.scrollIntoView({ block: "center" });
+    }));
+    problemsBox.hidden = !problems.length;
+    if (current) renderProgress();
   }
+
+  // Open what holds the field (its category, its question, the settings), then focus it.
+  function reveal(location) {
+    const [kind, ci, , qi] = location;
+    if (kind === "categories" && typeof ci === "number") {
+      activeCat = ci;
+      openQ = typeof qi === "number" ? qi : null;
+      history.replaceState(null, "", draftHref(current.id, ci));
+      renderEditor();
+    }
+    if (kind === "players") $(".builder-settings", editor).open = true;
+    const el = fieldFor(location);
+    if (!el) return;
+    el.closest("details")?.setAttribute("open", "");
+    el.scrollIntoView({ block: "center" });
+    (el.matches("input, textarea, select") ? el : el.querySelector("input, textarea, select, button"))
+      ?.focus({ preventScroll: true });
+  }
+
+  function showProblems(list) {
+    problems = list.map((p) => ({ message: p.message, location: p.location || [], local: Boolean(p.local) }));
+    renderNav();
+    markProblems();
+    problemsBox.scrollIntoView({ block: "nearest" });
+    problemsBox.focus({ preventScroll: true });
+  }
+
+  $(".builder-problems-link", editor).addEventListener("click", () => {
+    if (problems[0]) reveal(problems[0].location);
+  });
 
   // --- saving to the server ---------------------------------------------------------
 
-  const submit = editor.querySelector('button[type="submit"]');
+  // A save sends a snapshot of the draft: { id, rev, origin, quiz, form }. The page stays editable
+  // while it is on its way, so when the server answers, the draft may have changed (rev is higher),
+  // or the author may have gone to another draft. Only a draft still as it was sent is done; one
+  // with later edits is kept, now pointing at the quiz it was saved as.
 
-  async function upload(overwrite) {
-    clearProblems();
-    submit.disabled = true;
-    setStatus("Lagrer …");
+  const submit = editor.querySelector('button[type="submit"]');
+  let saving = null; // the snapshot being saved
+
+  const isOpen = (snapshot) => current?.id === snapshot.id;
+
+  function storedDraft(id) {
+    if (current?.id === id) return current;
+    drafts = readStored() ?? drafts;
+    return drafts.find((d) => d.id === id) ?? null;
+  }
+
+  async function upload(snapshot, overwrite) {
+    if (isOpen(snapshot)) {
+      clearProblems();
+      setStatus("Lagrer …");
+    }
     let resp;
     let body = null;
     try {
@@ -779,38 +1750,65 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ quiz: toQuiz(current.quiz), replaces: current.origin, overwrite }),
+        body: JSON.stringify({ quiz: snapshot.quiz, replaces: snapshot.origin, overwrite }),
       });
       body = await resp.json().catch(() => null);
     } catch (_) {
-      setStatus("");
-      showProblems([{ message: "Fikk ikke kontakt med serveren. Utkastet er tatt vare på, så prøv igjen." }]);
+      failed(snapshot, [{ message: "Fikk ikke kontakt med serveren. Utkastet er tatt vare på, så prøv igjen." }]);
       return;
-    } finally {
-      submit.disabled = false;
     }
-    setStatus(`Utkast lagret ${when(current.updated)}`);
     if (resp.status === 409 && body?.conflict) {
       if (confirm(`Det finnes allerede en kviss med samme navn: «${body.conflict.title}». Vil du erstatte den?`)) {
-        await upload(true);
+        await upload(snapshot, true);
       } else {
-        showProblems([{ message: "Ikke lagret. Gi kvissen en annen tittel for å beholde begge.", location: ["title"] }]);
+        failed(snapshot, [{ message: "Ikke lagret. Gi kvissen en annen tittel for å beholde begge.", location: ["title"] }]);
       }
       return;
     }
     if (resp.status === 413) {
-      showProblems([{ message: "Kvissen er for stor (maks 1 MB)." }]);
+      failed(snapshot, [{ message: "Kvissen er for stor (maks 1 MB)." }]);
       return;
     }
     if (!resp.ok || !body) {
-      showProblems(body?.problems || [{ message: `Noe gikk galt (HTTP ${resp.status}). Utkastet er tatt vare på.` }]);
+      failed(snapshot, body?.problems || [{ message: `Noe gikk galt (HTTP ${resp.status}). Utkastet er tatt vare på.` }]);
       return;
     }
-    // Saved: the server has it now, so the draft has done its job.
-    const form = current.quiz;
-    const questions = form.categories.reduce((n, c) => n + c.questions.length, 0);
-    dropDraft(current.id);
+    saved(snapshot, body);
+  }
+
+  function failed(snapshot, problems) {
+    if (!isOpen(snapshot)) return; // the draft is kept; its problems show when it is saved again
+    setStatus(current.updated ? `Utkast lagret ${when(current.updated)}` : "");
+    showProblems(problems);
+  }
+
+  function saved(snapshot, body) {
+    const draft = storedDraft(snapshot.id);
+    if (draft && (draft.rev || 0) !== snapshot.rev) {
+      // Edited while saving: keep those edits as a draft of the quiz that was just saved.
+      draft.origin = body.slug;
+      draft.originTitle = body.title;
+      draft.quiz.slug = body.slug;
+      if (isOpen(snapshot)) {
+        saveNow();
+        renderReplaces();
+        setStatus("Lagret. Du har endringer etter lagringen, som ikke er lagret ennå.");
+      } else {
+        putDraft(draft);
+        if (!views.start.hidden) renderDrafts();
+      }
+      return;
+    }
+    dropDraft(snapshot.id);
+    if (!isOpen(snapshot)) {
+      if (!views.start.hidden) renderDrafts();
+      return;
+    }
+    clearTimeout(saveTimer);
+    saveTimer = null;
     current = null;
+    const form = snapshot.form;
+    const questions = form.categories.reduce((n, c) => n + c.questions.length, 0);
     $(".builder-saved-title").textContent = body.title;
     $(".builder-saved-what").textContent = [
       body.created ? "lagt til" : "erstattet kvissen med samme navn",
@@ -822,19 +1820,36 @@
     show("saved");
   }
 
-  editor.addEventListener("submit", (e) => {
+  editor.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (saveTimer) saveNow();
-    upload(false);
+    if (saving) return; // one save at a time; the next one sends whatever came after
+    flushDraft();
+    const found = check(current.quiz);
+    if (found.length) {
+      showProblems(found);
+      return;
+    }
+    saving = { id: current.id, rev: current.rev || 0, origin: current.origin, quiz: toQuiz(current.quiz),
+      form: structuredClone(current.quiz) };
+    submit.setAttribute("aria-busy", "true");
+    try {
+      await upload(saving, false);
+    } finally {
+      saving = null;
+      submit.removeAttribute("aria-busy");
+    }
   });
 
-  // --- routing: #utkast/<id> opens a draft, no hash lists them -----------------------
+  // --- routing: #utkast/<id>[/k/<category>] opens a draft, no hash lists them ---------------
 
   function route() {
+    flushDraft(); // before re-reading storage, or a pending edit is lost
     drafts = readStored() ?? drafts;
-    const id = location.hash.match(/^#utkast\/([\w-]+)$/)?.[1];
+    const [, id, ci] = location.hash.match(/^#utkast\/([\w-]+)(?:\/k\/(\d+))?$/) || [];
     const draft = id && drafts.find((d) => d.id === id);
-    if (draft) openEditor(draft); else showStart();
+    if (!draft) showStart();
+    else if (current?.id === id && !views.editor.hidden) showCategory(Number(ci || 0));
+    else openEditor(draft, Number(ci || 0));
   }
 
   addEventListener("hashchange", route);

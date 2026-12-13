@@ -1,0 +1,433 @@
+"""The quiz builder (/lag) in a real browser: what only shows with the page's own JavaScript running."""
+
+from tests.browser.support import QUIZ, BrowserTest
+
+
+class DraftsTest(BrowserTest):
+    """Edits are kept in the browser until the server has them, whatever the author does meanwhile."""
+
+    def test_back_right_after_typing_keeps_the_edit(self):
+        self.new_draft()
+        self.page.fill("#b-title", "Rask tittel")
+        self.page.go_back()  # well inside the 400 ms autosave delay
+        self.page.wait_for_selector("#builder-start:not([hidden])")
+        self.assertEqual([d["quiz"]["title"] for d in self.drafts()], ["Rask tittel"])
+        self.assertIn("Rask tittel", self.page.inner_text("#builder-drafts"))
+
+    def hold_saves(self):
+        """Hold every POST /lag until it is let go, so the page can be used while it waits."""
+        held = []
+
+        def handle(route):
+            if route.request.method == "POST":
+                held.append(route)
+            else:
+                route.continue_()
+        self.page.route("**/lag", handle)
+        return held
+
+    def release(self, held):
+        self.page.wait_for_function("true")  # let the page send it
+        for _ in range(50):
+            if held:
+                break
+            self.page.wait_for_timeout(20)
+        held.pop(0).continue_()
+
+    def test_typing_while_saving_keeps_the_newer_edit(self):
+        self.put_draft({**QUIZ, "title": "Første"})
+        held = self.hold_saves()
+        self.page.click("button[type=submit]")
+        self.page.fill("#b-title", "Andre")
+        self.release(held)
+        self.page.wait_for_selector(".builder-status:has-text('endringer etter lagringen')")
+
+        self.assertEqual(self.api_quiz("forste")["title"], "Første")
+        self.assertTrue(self.page.is_visible("#builder-editor"))
+        [draft] = self.drafts()
+        self.assertEqual((draft["quiz"]["title"], draft["origin"], draft["quiz"]["slug"]), ("Andre", "forste", "forste"))
+
+        # Saving again replaces the quiz it was saved as, and only then is the draft done.
+        self.page.click("button[type=submit]")
+        self.release(held)
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        self.assertEqual(self.api_quiz("forste")["title"], "Andre")
+        self.assertEqual(self.drafts(), [])
+
+    def test_a_save_without_later_edits_drops_the_draft(self):
+        self.put_draft({**QUIZ, "title": "Uendret"})
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        self.assertEqual(self.api_quiz("uendret")["categories"], QUIZ["categories"])
+        self.assertEqual(self.drafts(), [])
+
+    def test_leaving_while_saving_keeps_the_newer_edit(self):
+        self.put_draft({**QUIZ, "title": "Første"})
+        held = self.hold_saves()
+        self.page.click("button[type=submit]")
+        self.page.fill("#b-title", "Andre")
+        self.page.click(".builder-back")
+        self.page.wait_for_selector("#builder-start:not([hidden])")
+        self.release(held)
+        self.page.wait_for_function("() => JSON.parse(localStorage.getItem('kviss.utkast'))[0].origin === 'forste'")
+        self.assertEqual(self.api_quiz("forste")["title"], "Første")
+        self.assertEqual([d["quiz"]["title"] for d in self.drafts()], ["Andre"])
+        self.assertIn("endrer «Første»", self.page.inner_text("#builder-drafts"))
+
+
+class AudioPickerTest(BrowserTest):
+    """The audio field lists the files on the server and filters them as you type."""
+
+    def music_question(self):
+        self.put_draft(QUIZ, origin="kilde")  # an edit of the stored quiz, so saving replaces it
+        self.open_question(1)  # Sport, 200: plays 80s/take on me.mp3
+        question = self.page.locator(".builder-question.open")
+        field = question.locator('[role="combobox"]')
+        return question, field
+
+    def test_typing_filters_and_the_keyboard_picks(self):
+        question, field = self.music_question()
+        field.fill("")
+        field.focus()
+        listbox = question.locator('[role="listbox"]')
+        listbox.locator('[role="option"]').first.wait_for()
+        self.assertEqual(listbox.locator('[role="option"]').count(), 3)
+        self.assertIn("brukes i «Kilde»", listbox.inner_text())
+
+        field.press_sequentially("ost")  # finds "Øst og vest.mp3": ø counts as o
+        self.page.wait_for_function("document.querySelectorAll('[role=option]').length === 1")
+        self.assertEqual(listbox.locator("mark").inner_text(), "Øst")
+        field.press("ArrowDown")
+        self.assertEqual(field.get_attribute("aria-activedescendant"), listbox.locator('[role="option"]').get_attribute("id"))
+        field.press("Enter")
+        self.assertEqual(field.input_value(), "Øst og vest.mp3")
+        self.assertEqual(field.get_attribute("aria-expanded"), "false")
+        self.assertTrue(self.page.is_visible("#builder-editor"))  # Enter picked a file, it didn't submit
+        self.wait_saved()
+        self.assertEqual(self.drafts()[0]["quiz"]["categories"][0]["questions"][1]["audio"], "Øst og vest.mp3")
+
+    def test_clicking_a_file_picks_it(self):
+        question, field = self.music_question()
+        field.fill("applaus")
+        question.locator('[role="option"]', has_text="applaus.wav").click()
+        self.assertEqual(field.input_value(), "applaus.wav")
+        self.assertTrue(question.locator('[role="listbox"]').is_hidden())
+
+    def test_no_match_and_a_name_typed_by_hand(self):
+        question, field = self.music_question()
+        field.fill("finnes ikke")
+        self.page.wait_for_selector(".builder-combo-list >> text=Ingen treff")
+        field.press("Escape")
+        self.assertEqual(field.input_value(), "finnes ikke")
+        self.assertTrue(question.locator('[role="listbox"]').is_hidden())
+
+    def test_without_the_list_the_field_still_works(self):
+        self.page.route("**/lag/lyd", lambda route: route.fulfill(status=500, body="nei"))
+        question, field = self.music_question()
+        field.focus()
+        self.page.wait_for_selector(".builder-combo-list >> text=Fant ikke lydfilene")
+        field.fill("80s/take on me.mp3")
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        self.assertEqual(self.api_quiz("kilde")["categories"][0]["questions"][1]["audio"], "80s/take on me.mp3")
+
+
+class EditorTest(BrowserTest):
+    """One category at a time, questions as rows, and a save bar that is always there."""
+
+    def setUp(self):
+        super().setUp()
+        self.put_draft(QUIZ, origin="kilde")
+
+    def focused(self):
+        return self.page.evaluate("""() => {
+            const el = document.activeElement;
+            return [el.tagName, el.dataset.action || el.dataset.path || el.className, el.dataset.index ?? null];
+        }""")
+
+    def test_one_category_at_a_time(self):
+        self.assertEqual(self.page.locator(".builder-category").count(), 1)
+        self.assertEqual(self.page.input_value('[data-path="categories.0.name"]'), "Sport")
+        self.assertEqual(self.page.inner_text(".builder-cat-list"), "Sport\n2/2 · ♪\nGeografi\n3/3")
+        self.page.click('[data-action="cat-show"][data-index="1"]')
+        self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Geografi")
+        self.assertEqual(self.focused(), ["BUTTON", "cat-show", "1"])
+        self.assertTrue(self.page.url.endswith("/k/1"))
+        self.page.reload()  # the same category after a reload
+        self.page.wait_for_selector('[data-path="categories.1.name"]')
+
+    def test_questions_are_rows_until_opened(self):
+        self.assertEqual(self.page.locator(".builder-q-row").count(), 2)
+        self.assertEqual(self.page.locator('.builder-categories [data-path$=".question"]').count(), 0)
+        self.open_question(0)
+        self.assertEqual(self.page.get_attribute('.builder-q-row[data-index="0"]', "aria-expanded"), "true")
+        self.page.fill('[data-path="categories.0.questions.0.answer"]', "")
+        row = self.page.inner_text('.builder-q-row[data-index="0"]')
+        self.assertIn("mangler svar", row)
+        self.assertEqual(self.page.inner_text(".builder-progress"), "4 av 5 spørsmål utfylt")
+        self.open_question(1)  # opening another closes the first
+        self.assertEqual(self.page.locator(".builder-question.open").count(), 1)
+
+    def test_moving_keeps_the_focus_on_the_button(self):
+        self.page.focus('[data-action="q-down"][data-index="0"]')
+        self.page.keyboard.press("Enter")
+        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Tennis?", "Fotball?"])
+        # On the last place ↓ is disabled, so the focus goes to ↑ of the question it moved.
+        self.assertEqual(self.focused(), ["BUTTON", "q-up", "1"])
+        self.page.keyboard.press("Enter")
+        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Tennis?"])
+        self.assertEqual(self.focused(), ["BUTTON", "q-down", "0"])
+
+    def test_undo_a_delete(self):
+        self.open_question(1)
+        self.page.on("dialog", lambda d: d.accept())
+        self.page.click(".builder-q-delete")
+        self.assertEqual(self.page.locator(".builder-q-row").count(), 1)
+        self.assertIn("Slettet spørsmålet «Tennis?»", self.page.inner_text(".builder-announce"))
+        self.page.click('.builder-announce [data-action="undo"]')
+        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Tennis?"])
+        self.wait_saved()
+        self.assertEqual(len(self.drafts()[0]["quiz"]["categories"][0]["questions"]), 2)
+        # Ctrl+Z outside the fields undoes too.
+        self.page.click('[data-action="cat-dup"]')
+        self.assertEqual(self.page.locator(".builder-cat-pick").count(), 3)
+        self.page.focus('[data-action="cat-show"][data-index="0"]')
+        self.page.keyboard.press("Control+z")
+        self.assertEqual(self.page.locator(".builder-cat-pick").count(), 2)
+
+    def test_copies_and_limits(self):
+        self.page.click('[data-action="cat-dup"]')
+        self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Sport (kopi)")
+        self.assertEqual(self.focused(), ["INPUT", "categories.1.name", None])
+        self.open_question(0)
+        self.page.click('[data-action="q-dup"]')
+        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Fotball?", "Tennis?"])
+        for _ in range(17):
+            self.page.click('[data-action="q-add"]')
+        self.assertTrue(self.page.is_disabled('[data-action="q-add"]'))  # 20 questions
+        self.assertTrue(self.page.is_disabled('[data-action="q-dup"]'))
+
+    def test_problems_in_norwegian_before_sending(self):
+        sent = []
+        self.page.on("request", lambda r: sent.append(r) if r.method == "POST" else None)
+        self.page.click('[data-action="cat-show"][data-index="1"]')
+        self.open_question(2)
+        self.page.fill('[data-path="categories.1.questions.2.answer"]', " ")
+        self.page.click('[data-action="cat-show"][data-index="0"]')
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector(".builder-problems:not([hidden])")
+        self.assertEqual(self.page.inner_text(".builder-problems li"), "«Geografi», 300: Skriv svaret.")
+        self.assertEqual(self.page.inner_text(".builder-problems-link"), "1 ting å rette")
+        self.assertIn("has-problem", self.page.get_attribute('[data-action="cat-show"][data-index="1"]', "class"))
+        self.assertEqual(sent, [])  # never sent to the server
+
+        self.page.click(".builder-problems li a")  # opens Geografi, question 300, and focuses the answer
+        self.assertEqual(self.focused(), ["INPUT", "categories.1.questions.2.answer", None])
+        self.assertEqual(self.page.get_attribute('[data-path="categories.1.questions.2.answer"]', "aria-invalid"), "true")
+        self.page.fill('[data-path="categories.1.questions.2.answer"]', "Galdhøpiggen")
+        self.assertTrue(self.page.is_hidden(".builder-problems"))
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+
+    def test_the_servers_problems_open_their_question(self):
+        (self.media / "80s/take on me.mp3").unlink()  # the server finds it gone
+        self.page.click('[data-action="cat-show"][data-index="1"]')
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector(".builder-problems:not([hidden])")
+        self.assertIn("question #2, 'audio': audio file not found", self.page.inner_text(".builder-problems"))
+        self.page.click(".builder-problems li a")
+        self.assertEqual(self.focused(), ["INPUT", "categories.0.questions.1.audio", None])
+
+    def test_final_only_when_wanted(self):
+        self.assertTrue(self.page.is_hidden(".builder-final"))
+        self.page.check('[data-path="finalOn"]')
+        self.assertTrue(self.page.is_visible('[data-path="final.question"]'))
+
+
+class PhoneTest(BrowserTest):
+    def setUp(self):
+        super().setUp()
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.put_draft(QUIZ, origin="kilde")
+
+    def test_a_select_picks_the_category(self):
+        self.assertTrue(self.page.is_hidden(".builder-cat-list"))
+        self.page.select_option(".builder-cat-select", "1")
+        self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Geografi")
+
+    def test_save_bar_and_buttons_are_in_reach(self):
+        self.open_question(1)
+        self.page.evaluate("document.querySelector('main').scrollTo(0, 99999)")
+        self.page.evaluate("document.querySelector('main').scrollTo(0, 0)")
+        box = self.page.locator(".builder-savebar").bounding_box()
+        self.assertLessEqual(box["y"] + box["height"], 844 + 1)  # on screen at the top…
+        self.assertTrue(self.page.locator("button[type=submit]").is_visible())
+        for button in self.page.locator(".builder-form .tool:visible, .builder-q-row, .builder-form .start").all():
+            size = button.bounding_box()
+            self.assertGreaterEqual(min(size["width"], size["height"]), 44, button.inner_text())
+        self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)  # no sideways scroll
+
+
+class ImportTest(BrowserTest):
+    """Copying categories and questions from a stored quiz into the draft."""
+
+    OTHER = {"title": "Bibliotek", "categories": [
+        {"name": "Film", "questions": [{"value": 100, "question": "Regissør av Jaws?", "answer": "Spielberg"},
+                                       {"value": 200, "question": "Fotball?", "answer": "Ja"}]},
+    ]}
+
+    def setUp(self):
+        super().setUp()
+        self.api_save(self.OTHER)
+
+    def open_import(self, title="Kilde"):
+        self.page.click('.builder-nav [data-action="import"]')
+        self.page.wait_for_selector(f'#builder-import [data-import="quiz"]:has-text("{title}")')
+        self.page.click(f'#builder-import [data-import="quiz"]:has-text("{title}")')
+        self.page.wait_for_selector("#builder-import .builder-import-browse:not([hidden])")
+
+    def draft_quiz(self):
+        self.wait_saved()
+        return self.drafts()[0]["quiz"]
+
+    def test_a_whole_category_and_undo(self):
+        self.put_draft({"title": "Ny", "categories": [{"name": "Egen", "questions": [{"value": 100}]}]})
+        self.page.click('.builder-nav [data-action="import"]')
+        self.assertTrue(self.page.is_visible("text=Utkast i nettleseren er ikke med"))
+        self.page.fill(".builder-import-search", "bibl")
+        self.assertEqual(self.page.locator('[data-import="quiz"]').count(), 1)
+        self.page.fill(".builder-import-search", "")
+        self.page.click('[data-import="quiz"]:has-text("Kilde")')
+        self.page.click('#builder-import .builder-import-cat:has-text("Geografi") [data-import="add-category"]')
+        self.assertFalse(self.page.locator("#builder-import").is_visible())
+        self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Geografi")
+        self.assertEqual(self.page.locator(".builder-question.fresh").count(), 3)
+        self.assertIn("La til kategorien «Geografi» fra «Kilde».", self.page.inner_text(".builder-announce"))
+        self.assertEqual([c["name"] for c in self.draft_quiz()["categories"]], ["Egen", "Geografi"])
+        self.page.click('.builder-announce [data-action="undo"]')
+        self.assertEqual([c["name"] for c in self.draft_quiz()["categories"]], ["Egen"])
+
+    def test_chosen_questions_with_their_music_and_new_points(self):
+        self.put_draft({"title": "Ny", "categories": [{"name": "Blandet", "questions": [
+            {"value": 100, "question": "Fotball?", "answer": "Ja"}]}]})
+        self.open_import()
+        sport = self.page.locator(".builder-import-cat", has_text="Sport")
+        self.assertIn("Finnes allerede i «Blandet»", sport.inner_text())  # pointed out, not refused
+        self.page.check("#b-import-0-1")  # Tennis?, with audio and a clip
+        self.page.check("#b-import-1-2")  # Høyeste fjell?, 300
+        self.page.fill('[data-points="1.2"]', "500")
+        self.page.fill(".builder-import-filter", "fjell")  # filtering keeps what is ticked
+        self.assertEqual(self.page.locator(".builder-import-q").count(), 1)
+        self.assertEqual(self.page.inner_text('[data-import="add-selected"]'), "Legg til 2 spørsmål")
+        self.page.click('[data-import="add-selected"]')
+        questions = self.draft_quiz()["categories"][0]["questions"]
+        self.assertEqual([(q["value"], q["question"]) for q in questions],
+                         [("100", "Fotball?"), ("200", "Tennis?"), ("500", "Høyeste fjell?")])
+        self.assertEqual({k: questions[1][k] for k in ("source", "audio", "start", "end")},
+                         {"source": "audio", "audio": "80s/take on me.mp3", "start": "5", "end": "20"})
+        self.assertEqual(self.page.locator(".builder-question.fresh").count(), 2)
+        self.assertEqual(self.drafts()[0]["imports"][0]["slug"], "kilde")
+
+    def test_into_a_new_category(self):
+        self.put_draft({"title": "Ny", "categories": [{"name": "Egen", "questions": [{"value": 100}]}]})
+        self.open_import()
+        self.page.check("#b-import-1-0")
+        self.page.check("#b-import-1-1")
+        self.page.select_option(".builder-import-target", "new")
+        self.page.click('[data-import="add-selected"]')
+        cats = self.draft_quiz()["categories"]
+        self.assertEqual((cats[1]["name"], len(cats[1]["questions"])), ("Geografi", 2))
+
+    def test_the_limits_are_checked_first(self):
+        self.put_draft({"title": "Full", "categories": [
+            {"name": "Nesten full", "questions": [{"value": 100 * (i + 1)} for i in range(19)]}]})
+        self.open_import()
+        self.page.check("#b-import-1-0")
+        self.assertTrue(self.page.is_enabled('[data-import="add-selected"]'))
+        self.page.check("#b-import-1-1")
+        self.assertTrue(self.page.is_disabled('[data-import="add-selected"]'))
+        self.assertEqual(self.page.inner_text(".builder-import-limit"),
+                         "Kategorien har plass til 1 spørsmål til (maks 20).")
+        self.page.fill('[data-points="1.0"]', "0")
+        self.page.uncheck("#b-import-1-1")
+        self.assertEqual(self.page.inner_text(".builder-import-limit"), "Poeng må være et helt tall over 0.")
+        self.page.keyboard.press("Escape")
+        self.assertFalse(self.page.locator("#builder-import").is_visible())
+
+    def test_build_a_quiz_from_others_and_save_it(self):
+        """The plan's goal: two categories and a few questions from other quizzes, edited, reloaded and
+        saved, and neither source quiz changes."""
+        sources = (self.api_quiz("kilde"), self.api_quiz("bibliotek"))
+        self.new_draft()
+        self.page.fill("#b-title", "Satt sammen")
+        self.page.on("dialog", lambda d: d.accept())
+        self.page.click('[data-action="cat-delete"]')  # the empty category of a new quiz
+        self.open_import("Kilde")
+        self.page.click('.builder-import-cat:has-text("Sport") [data-import="add-category"]')
+        self.open_import("Kilde")
+        self.page.click('.builder-import-cat:has-text("Geografi") [data-import="add-category"]')
+        self.open_import("Bibliotek")
+        self.page.check("#b-import-0-0")
+        self.page.select_option(".builder-import-target", "1")
+        self.page.click('[data-import="add-selected"]')
+        self.open_question(3)
+        self.page.fill('[data-path="categories.1.questions.3.answer"]', "Steven Spielberg")
+        self.wait_saved()
+        self.page.reload()
+        self.page.wait_for_selector("#builder-editor:not([hidden])")
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+
+        saved = self.api_quiz("satt-sammen")
+        self.assertEqual([c["name"] for c in saved["categories"]], ["Sport", "Geografi"])
+        self.assertEqual(saved["categories"][1]["questions"][3],
+                         {"value": 100, "question": "Regissør av Jaws?", "answer": "Steven Spielberg"})
+        self.assertEqual(saved["categories"][0]["questions"][1]["audio"], "80s/take on me.mp3")
+        self.assertEqual((self.api_quiz("kilde"), self.api_quiz("bibliotek")), sources)
+
+
+class LibraryTest(BrowserTest):
+    """The stored quizzes on the start page: searching them, and copying one."""
+
+    def test_search_the_stored_quizzes(self):
+        self.api_save({**QUIZ, "title": "Julekviss"})
+        self.open_builder()
+        self.assertEqual(self.page.locator(".builder-library > li:visible").count(), 2)
+        self.page.fill(".builder-library-search input", "jule")
+        self.assertEqual(self.page.locator(".builder-library > li:visible").all_inner_texts()[0].split("\n")[0], "Julekviss")
+        self.page.fill(".builder-library-search input", "geografi")  # category names count too
+        self.assertEqual(self.page.locator(".builder-library > li:visible").count(), 2)
+        self.page.fill(".builder-library-search input", "ingenting")
+        self.assertTrue(self.page.is_visible(".builder-library-none"))
+
+    def test_a_copy_is_a_new_quiz(self):
+        self.open_builder()
+        self.page.click('[data-action="quiz-copy"][data-slug="kilde"]')
+        self.page.wait_for_selector("#builder-editor:not([hidden])")
+        self.assertEqual(self.page.input_value("#b-title"), "Kilde (kopi)")
+        self.assertIn("En kopi av «Kilde»", self.page.inner_text(".builder-replaces"))
+        self.page.click('[data-action="cat-show"][data-index="1"]')
+        self.page.fill('[data-path="categories.1.name"]', "Geografi 2")
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        self.assertEqual(self.api_quiz("kilde-kopi")["categories"][1]["name"], "Geografi 2")
+        self.assertEqual(self.api_quiz("kilde")["categories"][1]["name"], "Geografi")
+
+
+class BoardPreviewTest(BrowserTest):
+    def test_the_board_as_on_tv(self):
+        self.put_draft({**QUIZ, "categories": [*QUIZ["categories"], {"name": "Tom", "questions": [
+            {"value": 100, "question": "Uten svar?"}]}]}, origin="kilde")
+        self.page.click('[data-action="preview"]')
+        board = self.page.locator("#builder-board .board")
+        self.assertEqual(board.locator(".cat").all_inner_texts(), ["SPORT", "GEOGRAFI", "TOM"])
+        self.assertEqual(board.locator("button.cell").count(), 6)
+        self.assertEqual(board.locator(".cell.empty").count(), 3)  # 3 rows × 3 columns, 6 questions
+        notes = self.page.inner_text(".builder-board-notes")
+        self.assertIn("«Sport» og «Tom» har færre spørsmål", notes)
+        self.assertIn("Ruter med rød kant mangler noe.", notes)
+        box = board.bounding_box()
+        self.assertAlmostEqual(box["width"] / box["height"], 16 / 9, places=1)
+        board.locator('button.cell[data-ci="2"]').click()  # goes to the question
+        self.assertFalse(self.page.locator("#builder-board").is_visible())
+        self.assertEqual(self.page.input_value('[data-path="categories.2.questions.0.question"]'), "Uten svar?")
