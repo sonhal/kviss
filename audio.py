@@ -1,9 +1,12 @@
-"""Uploaded audio files for music questions: what format a file really is, and saving it in the media folder.
+"""Uploaded audio files for music questions, and the media folder that keeps them and the quizzes' pictures.
 
-Files are kept as uploaded, not converted: MP3, AAC (in an MP4/M4A container or as raw ADTS) and WAV play in
-both Safari and Chrome. The format is decided from the file's contents, never its name or the browser's
+Audio files are kept as uploaded, not converted: MP3, AAC (in an MP4/M4A container or as raw ADTS) and WAV play
+in both Safari and Chrome. The format is decided from the file's contents, never its name or the browser's
 Content-Type, and the file is stored with the extension that matches what it is. A file that is not one of
 these formats is refused, so the media folder only ever holds audio the game can play.
+
+save_upload, rename and the listing are shared with pictures (images.py), which are converted before they are
+stored.
 """
 
 import hashlib
@@ -14,18 +17,22 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
-from schemas import AUDIO_TYPES, slugify
+from schemas import AUDIO_TYPES, IMAGE_TYPES, slugify
 
 MAX_AUDIO_MB = 25  # per file; a 4-minute MP3/M4A song is 4-10 MB
 MAX_AUDIO_UPLOAD = MAX_AUDIO_MB * 1024 * 1024  # bytes
 SNIFF_BYTES = 64 * 1024  # how far into an MP3/AAC file (after an ID3 tag) the first frame may start
 
 
-class AudioError(ValueError):
+class MediaError(ValueError):
     """The file can't be used. str() is a message for the person who uploaded it (Norwegian, as the UI)."""
 
 
-class AudioTooLarge(AudioError):
+class AudioError(MediaError):
+    """Not audio the game can play."""
+
+
+class FileTooLarge(MediaError):
     def __init__(self, max_size=MAX_AUDIO_UPLOAD):
         super().__init__(f"Filen er for stor (maks {max_size // (1024 * 1024)} MB).")
 
@@ -222,32 +229,40 @@ def _digest(path):
     return h.hexdigest()
 
 
-def clean_name(filename):
+def clean_name(filename, fallback="lyd"):
     """'Take On Me (Remastered).MP3' -> 'take-on-me-remastered', the name an upload is stored under."""
     stem = Path((filename or "").replace("\\", "/")).stem  # browsers on Windows may send a full path
-    return slugify(stem) or "lyd"
+    return slugify(stem) or fallback
 
 
-def audio_files(media_dir):
-    """The audio files in media_dir, sub-folders included, as the names a quiz's "audio" field uses
-    ("take-on-me.mp3", "80s/take-on-me.mp3"), sorted. Hidden files and folders (an upload's temporary file)
-    and other file types are left out."""
+MEDIA_TYPES = AUDIO_TYPES | IMAGE_TYPES
+
+
+def media_files(media_dir, types=MEDIA_TYPES):
+    """The files of these types in media_dir, sub-folders included, as the names a quiz's "audio" and "image"
+    fields use ("take-on-me.mp3", "80s/take-on-me.mp3"), sorted. Hidden files and folders (an upload's
+    temporary file) and other file types are left out."""
     media_dir = Path(media_dir)
     if not media_dir.is_dir():
         return []
     names = []
     for path in media_dir.rglob("*"):
         rel = path.relative_to(media_dir)
-        if (path.suffix.lower() in AUDIO_TYPES and not any(part.startswith(".") for part in rel.parts)
+        if (path.suffix.lower() in types and not any(part.startswith(".") for part in rel.parts)
                 and path.is_file()):
             names.append(rel.as_posix())
     return sorted(names, key=lambda name: (name.lower(), name))
 
 
+def audio_files(media_dir):
+    """The audio files in media_dir, as media_files lists them."""
+    return media_files(media_dir, AUDIO_TYPES)
+
+
 def used_bytes(media_dir):
-    """The total size of the audio files in media_dir."""
+    """The total size of the audio files and pictures in media_dir."""
     media_dir = Path(media_dir)
-    return sum((media_dir / name).stat().st_size for name in audio_files(media_dir))
+    return sum((media_dir / name).stat().st_size for name in media_files(media_dir))
 
 
 def size_text(size):
@@ -259,10 +274,10 @@ def size_text(size):
     return (f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{mb:.1f} MB").replace(".", ",")
 
 
-class MediaFull(AudioError):
+class MediaFull(MediaError):
     def __init__(self, used, max_total):
-        super().__init__(f"Lydmappen er full: {size_text(used)} av {size_text(max_total)} er brukt. "
-                         "Slett lydfiler som ikke brukes på siden Lydfiler, og prøv igjen.")
+        super().__init__(f"Mediemappen er full: {size_text(used)} av {size_text(max_total)} er brukt. "
+                         "Slett filer som ikke brukes på siden Mediefiler, og prøv igjen.")
 
 
 def _claim(target):
@@ -274,37 +289,41 @@ def _claim(target):
     return True
 
 
-def save_upload(stream, filename, media_dir, max_size=MAX_AUDIO_UPLOAD, max_total=None):
-    """Store an uploaded audio file in media_dir. Returns (name, AudioFormat, reused).
+def save_upload(stream, filename, media_dir, max_size=MAX_AUDIO_UPLOAD, max_total=None, prepare=sniff,
+                fallback="lyd"):
+    """Store an uploaded file in media_dir. Returns (name, format, reused).
 
-    name is the file name relative to media_dir, as the quiz's "audio" field names it: the uploaded name made
-    safe ("take-on-me.mp3"), with -2, -3 ... added if a different file already has that name. If the same
-    file (same contents) is already there under that name, it is reused and reused is True.
-    max_total: the most the media folder's audio files may add up to, in bytes (None: no limit). A reused
-    file doesn't count, since it takes no more space.
-    Raises AudioError if the file is too big, not a format the game can play, or doesn't fit (MediaFull).
+    prepare(path) checks the uploaded file and returns its format (.ext and .label), or raises MediaError. It may
+    rewrite the file first (images.prepare converts pictures); what it leaves is what is stored. The default
+    takes audio as it is.
+    name is the file name relative to media_dir, as the quiz's "audio" or "image" field names it: the uploaded
+    name made safe ("take-on-me.mp3"; fallback if nothing is left of it), with -2, -3 ... added if a different
+    file already has that name. If the same file (same contents) is already there under that name, it is
+    reused and reused is True.
+    max_total: the most the media folder's files may add up to, in bytes (None: no limit). A reused file
+    doesn't count, since it takes no more space.
+    Raises MediaError if the file is too big, not a format the game can use, or doesn't fit (MediaFull).
     """
     media_dir = Path(media_dir)
     media_dir.mkdir(parents=True, exist_ok=True)
     # The temporary file is in media_dir, so the final step is a rename on the same filesystem. Its name starts
-    # with a dot and has no audio extension, so nothing serves it.
+    # with a dot and has no media extension, so nothing serves it.
     fd, tmp = tempfile.mkstemp(dir=media_dir, prefix=".upload-")
     tmp = Path(tmp)
     try:
         size = 0
-        digest = hashlib.sha256()
         with os.fdopen(fd, "wb") as out:
             while chunk := stream.read(1 << 20):
                 size += len(chunk)
                 if size > max_size:
-                    raise AudioTooLarge(max_size)
-                digest.update(chunk)
+                    raise FileTooLarge(max_size)
                 out.write(chunk)
         if size == 0:
-            raise AudioError("Filen er tom.")
-        fmt = sniff(tmp)
+            raise MediaError("Filen er tom.")
+        fmt = prepare(tmp)
         os.chmod(tmp, 0o644)  # mkstemp makes it 0600; the default for files copied in by hand
-        base, digest = clean_name(filename), digest.hexdigest()
+        size, digest = tmp.stat().st_size, _digest(tmp)  # what prepare left
+        base = clean_name(filename, fallback)
         with _save_lock:
             for n in range(1, 1000):
                 name = f"{base}{fmt.ext}" if n == 1 else f"{base}-{n}{fmt.ext}"
@@ -319,26 +338,26 @@ def save_upload(stream, filename, media_dir, max_size=MAX_AUDIO_UPLOAD, max_tota
                     continue
                 os.replace(tmp, target)
                 return name, fmt, False
-        raise AudioError("Fant ikke et ledig filnavn. Gi filen et annet navn.")
+        raise MediaError("Fant ikke et ledig filnavn. Gi filen et annet navn.")
     finally:
         tmp.unlink(missing_ok=True)
 
 
 def rename(media_dir, name, new_name):
-    """Rename the audio file `name` (as audio_files lists it) to new_name, made safe like an upload's name
+    """Rename the file `name` (as media_files lists it) to new_name, made safe like an upload's name
     ("A-ha – Take On Me" -> "a-ha-take-on-me"). The folder and extension stay. Returns the new name.
-    Raises AudioError if new_name is empty after cleaning or another file has it."""
+    Raises MediaError if new_name is empty after cleaning or another file has it."""
     media_dir = Path(media_dir)
     stem = slugify(new_name or "")
     if not stem:
-        raise AudioError("Skriv et nytt navn med minst én bokstav eller ett tall.")
+        raise MediaError("Skriv et nytt navn med minst én bokstav eller ett tall.")
     old = Path(name)
     new = (old.parent / f"{stem}{old.suffix.lower()}").as_posix()
     if new == name:
         return name
     with _save_lock:
         if not _claim(media_dir / new):
-            raise AudioError(f"Det finnes allerede en fil som heter «{new}».")
+            raise MediaError(f"Det finnes allerede en fil som heter «{new}».")
         try:
             os.replace(media_dir / name, media_dir / new)
         except OSError:

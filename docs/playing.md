@@ -25,7 +25,8 @@ players keep their places and scores, but the host needs to reopen the question 
 With **Med finale** enabled, the buzzer becomes a private wager form when the board is empty. Everyone
 above zero can wager from zero to their full score with **Lås innsats**. The TV and **Vertsvisning** mark
 each submission **Levert** without showing the amount. Once all wagers are locked, the host selects
-**Vis spørsmålet** to start the countdown. Players enter up to 300 characters and tap **Lever svar**.
+**Vis spørsmålet** to start the countdown. Players enter up to 300 characters and tap **Lever svar**. A picture
+in the final question is shown on the TV only, so everyone looks up at the same screen.
 The server uses the original deadline even after a reload.
 
 If a device disconnects, open **Vertsvisning** (`/vert`) on a second device and choose **Lever manuelt**
@@ -125,13 +126,17 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   by question. Manual score changes from the admin page count in the scores but not in any category.
 - **Regler** (`/brett/<code>/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
 - **Vertsvisning** (`/vert/<code>`): open this on a **second device** to see the answer while you host. It follows the TV
-  live, updating about a second after you open a question. It shows the question, the answer in large text, who
+  live, updating about a second after you open a question. It shows the question, the answer in large text, their
+  pictures (small), who
   has answered wrong and the scores. Its only game controls are for [missing wagers and answers](#final-jeopardy-on-player-devices) in a dynamic final.
   Log in with the same password. The link is also on the admin page.
 - **Music questions**: the question screen gets **▶ Spill av** / **❚❚ Pause** and **↺ Fra start** buttons
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube
   video is never shown, only heard: the player is invisible because its title is often the answer.
   See [Music questions](quizzes.md#music-questions).
+- **Picture questions**: a picture is shown under the question, as big as fits above the buttons. A picture for the
+  answer appears with the answer, in the question picture's place. In the final, pictures are shown on the TV only,
+  never on the players' phones. See [Picture questions](quizzes.md#picture-questions).
 - **Admin** (`⚙`, `/admin/<code>`): start a new game, adjust scores by hand, undo, reset the game, and
   **Avslutt spill** to end a game in progress without starting a new one (it moves to the history). It also lists
   every music question, so you can test that each clip plays before the game. **Historikk** lists the last 20

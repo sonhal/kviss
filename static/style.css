@@ -162,6 +162,21 @@ a.cell:active { transform: scale(0.96); }
   font-size: clamp(18px, 6vmin, 64px);
   font-weight: 800;
 }
+/* Picture questions: as big as fits between the question and the judge buttons. */
+.clue-image {
+  display: block;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 48vh;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 0.6vmin 2vmin rgba(0, 0, 0, 0.5);
+}
+.clue:has(> .clue-image) .clue-text { font-size: clamp(18px, 5.5vmin, 64px); }
+.clue-answer .clue-image { margin: 2vmin auto 0; }
+.clue-image-small { max-height: 30vh; }
+/* The answer's picture takes the question's picture's place. */
+.clue:has(> .clue-answer:not([hidden]) .clue-image) > .clue-image { display: none; }
 .reveal {
   padding: 0.5em 1.2em;
   border: 2px solid var(--gold);
@@ -691,6 +706,7 @@ a.cell:active { transform: scale(0.96); }
 .host-game { margin: 0.5rem 0 0; color: var(--muted); font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; }
 .host-meta { margin: 0.5rem 0; font-size: clamp(16px, 4vmin, 28px); font-weight: 700; text-transform: uppercase; }
 .host-question { margin: 0 0 1.2rem; font-size: clamp(18px, 4.5vmin, 34px); line-height: 1.3; }
+.host-image { display: block; max-width: 100%; max-height: 30vh; margin: -0.6rem 0 1.2rem; border-radius: 4px; }
 .host-music { margin: -0.6rem 0 1.2rem; color: var(--muted); font-size: clamp(14px, 3.5vmin, 22px); overflow-wrap: anywhere; }
 .host-final { margin: 0 0 1rem; padding-left: 1.2em; font-size: clamp(15px, 3.5vmin, 22px); line-height: 1.5; }
 .host-final[data-entries] { list-style: none; padding: 0; overflow-wrap: anywhere; }
@@ -924,6 +940,8 @@ a.cell:active { transform: scale(0.96); }
 .media-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.8rem; }
 .media-name { overflow-wrap: anywhere; }
 .media-file audio { display: block; width: 100%; height: 40px; margin: 0.5rem 0; }
+.media-thumb { display: inline-block; margin: 0.5rem 0; }
+.media-thumb img { display: block; max-width: 100%; max-height: 160px; border-radius: 4px; }
 .media-use { margin: 0 0 0.5rem; }
 .media-tag { padding: 0.1rem 0.5rem; border-radius: 4px; background: var(--gold); color: #000; font-size: 14px; }
 .media-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; }
@@ -1088,9 +1106,9 @@ a.cell:active { transform: scale(0.96); }
 .builder-row .builder-field { display: flex; align-items: center; gap: 0.5rem; }
 .builder-row .builder-field > span { margin: 0; }
 .builder-value { width: 6em; margin-bottom: 0.6rem; }
-.builder-music summary { cursor: pointer; color: var(--muted); padding: 0.6rem 0; }
+.builder-music summary, .builder-pictures summary { cursor: pointer; color: var(--muted); padding: 0.6rem 0; }
 .builder-music select { margin-bottom: 0.6rem; }
-.builder-music .tool { background: var(--tile); }
+.builder-music .tool, .builder-pictures .tool { background: var(--tile); }
 .builder-clip input[type=text] { width: 6em; margin-bottom: 0; }
 .builder-clip .builder-test { margin-left: auto; padding: 0 1em; }
 .builder-audio-help { margin-top: -0.3rem; font-size: 14px; }
@@ -1259,6 +1277,13 @@ a.cell:active { transform: scale(0.96); }
 }
 .builder-library .tool { min-width: 44px; }
 #builder-start .tool, #builder-saved .tool { min-width: 44px; min-height: 44px; }
+
+/* The builder's picture fields */
+.builder-pictures { margin: 0.4rem 0; }
+.builder-picture { margin: 0.6rem 0; }
+.builder-picture-name { width: 100%; }
+.builder-picture-preview { display: block; max-width: min(100%, 320px); max-height: 180px; margin: 0.5rem 0; border-radius: 4px; }
+.builder-picture-preview[hidden] { display: none; }
 
 /* --- statistics (/statistikk) ------------------------------------------- */
 

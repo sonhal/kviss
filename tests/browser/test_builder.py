@@ -1,5 +1,7 @@
 """The quiz builder (/lag) in a real browser: what only shows with the page's own JavaScript running."""
 
+from PIL import Image
+
 from tests.browser.support import QUIZ, BrowserTest
 
 
@@ -294,7 +296,9 @@ class ImportTest(BrowserTest):
         self.put_draft({"title": "Ny", "categories": [{"name": "Egen", "questions": [{"value": 100}]}]})
         self.page.click('.builder-nav [data-action="import"]')
         self.assertTrue(self.page.is_visible("text=Utkast i nettleseren er ikke med"))
+        self.page.wait_for_selector('[data-import="quiz"]:has-text("Bibliotek")')  # the list is fetched first
         self.page.fill(".builder-import-search", "bibl")
+        self.page.wait_for_function("document.querySelectorAll('[data-import=\"quiz\"]').length === 1")
         self.assertEqual(self.page.locator('[data-import="quiz"]').count(), 1)
         self.page.fill(".builder-import-search", "")
         self.page.click('[data-import="quiz"]:has-text("Kilde")')
@@ -431,3 +435,76 @@ class BoardPreviewTest(BrowserTest):
         board.locator('button.cell[data-ci="2"]').click()  # goes to the question
         self.assertFalse(self.page.locator("#builder-board").is_visible())
         self.assertEqual(self.page.input_value('[data-path="categories.2.questions.0.question"]'), "Uten svar?")
+
+
+class PictureTest(BrowserTest):
+    """🖼 Bilder: uploading a picture to a question and the final, picking one on the server, and removing it."""
+
+    def setUp(self):
+        super().setUp()
+        Image.new("RGB", (60, 40), (10, 120, 200)).save(self.media / "kraake.jpg", "JPEG")
+        self.put_draft(QUIZ, origin="kilde")  # a draft from before pictures: no picture fields yet
+
+    def photo(self, name):
+        path = self.tmp / name
+        exif = Image.Exif()
+        exif[0x010F] = "PhoneCo"
+        Image.new("RGB", (3000, 2000), (200, 200, 200)).save(path, "JPEG", exif=exif)
+        return path
+
+    def test_upload_pick_and_remove(self):
+        self.open_question(0)
+        question = self.page.locator('.builder-question[data-qi="0"]')
+        question.locator(".builder-pictures summary").click()
+        image = question.locator('[data-path="categories.0.questions.0.image"]')
+        box = question.locator(".builder-picture").first
+        box.locator(".builder-picture-input").set_input_files(str(self.photo("Måke på taket.JPG")))
+        self.page.wait_for_function("document.querySelector('.builder-picture-status').textContent.includes('Lastet opp')")
+        self.assertEqual(image.input_value(), "make-pa-taket.jpg")
+        self.assertIn("JPEG, 1920 × 1280", box.locator(".builder-picture-status").inner_text())
+        box.locator(".builder-picture-preview:not([hidden])").wait_for()
+        self.assertNotIn(b"PhoneCo", (self.media / "make-pa-taket.jpg").read_bytes())
+        self.assertIn("🖼", question.locator(".builder-q-row").inner_text())
+
+        # The answer's picture: one already on the server, picked by its name.
+        answer = question.locator('[data-path="categories.0.questions.0.answer_image"]')
+        answer.focus()
+        self.page.wait_for_function("document.querySelectorAll('#b-image-files option').length === 2")
+        answer.fill("kraake.jpg")
+        question.locator(".builder-picture").nth(1).locator(".builder-picture-preview:not([hidden])").wait_for()
+
+        # A name that isn't on the server is caught before saving.
+        image.fill("finnes-ikke.jpg")
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector(".builder-problems:not([hidden])")
+        self.assertIn("Finner ikke bildet «finnes-ikke.jpg»", self.page.inner_text(".builder-problems"))
+        box.locator('[data-action="picture-clear"]').click()
+        self.assertEqual(image.input_value(), "")
+        self.wait_saved()
+        self.assertEqual(self.drafts()[0]["quiz"]["categories"][0]["questions"][0]["image"], "")
+
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        saved = self.api_quiz("kilde")["categories"][0]["questions"][0]
+        self.assertEqual(saved, {"value": 100, "question": "Fotball?", "answer": "Ja", "answer_image": "kraake.jpg"})
+
+    def test_final_pictures(self):
+        self.page.check('[data-path="finalOn"]')
+        self.page.fill('[data-path="final.category"]', "Fugler")
+        self.page.fill('[data-path="final.question"]', "Hvilken fugl?")
+        self.page.fill('[data-path="final.answer"]', "Kråke")
+        final = self.page.locator(".builder-final")
+        final.locator(".builder-pictures summary").click()
+        self.assertIn("bare på TV-en", final.inner_text())
+        final.locator(".builder-picture").first.locator(".builder-picture-input").set_input_files(str(self.photo("flagg.png")))
+        self.page.wait_for_function(
+            "document.querySelector('.builder-final [data-path=\"final.image\"]').value === 'flagg.jpg'")
+        self.wait_saved()
+        self.page.reload()  # kept in the draft, and shown again
+        self.page.wait_for_selector("#builder-editor:not([hidden])")
+        self.assertEqual(self.page.input_value('[data-path="final.image"]'), "flagg.jpg")
+        self.assertTrue(self.page.locator(".builder-final .builder-pictures").get_attribute("open") is not None)
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        self.assertEqual(self.api_quiz("kilde")["final"],
+                         {"category": "Fugler", "question": "Hvilken fugl?", "answer": "Kråke", "image": "flagg.jpg"})

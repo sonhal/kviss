@@ -34,6 +34,9 @@ MIN_WAGER = 100  # the TV show uses 5, but kviss boards count in hundreds
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 AUDIO_TYPES = {".mp3", ".m4a", ".aac", ".wav"}  # formats both Safari and Chrome play
+# Pictures browsers show as images. Uploads are stored as .jpg or .png (images.py); the rest are for files
+# copied into the media folder by hand. Never SVG: it is a document that can run scripts.
+IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 
 class ConfigError(ValueError):
@@ -78,6 +81,32 @@ class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
 
 
+def _media_file(name, info: ValidationInfo, types, kind):
+    """A file that must exist inside the media folder, which comes from the validation context.
+    Returns the name as browsers request it ("./a.mp3" -> "a.mp3")."""
+    if name is None:
+        return None
+    media_dir = (info.context or {}).get("media_dir")
+    if media_dir is None:
+        raise _fail("can't be checked without a media folder")
+    media_dir = Path(media_dir)
+    if any(ord(ch) < 32 for ch in name):
+        raise _fail("must be a file name")
+    if Path(name).suffix.lower() not in types:
+        raise _fail(f"must be one of {', '.join(sorted(types))}, got {name!r}")
+    file = (media_dir / name).resolve()
+    if ".." in Path(name).parts or not file.is_relative_to(media_dir.resolve()):
+        raise _fail(f"must be inside {media_dir}")
+    name = Path(name).as_posix()
+    if not file.is_file():
+        raise _fail(f"{kind} file not found: {media_dir / name}")
+    return name
+
+
+def _image_file(cls, image, info: ValidationInfo):
+    return _media_file(image, info, IMAGE_TYPES, "image")
+
+
 class Question(_Strict):
     value: Annotated[int, Field(gt=0, le=1_000_000)]
     question: Text(MAX_TEXT)
@@ -87,6 +116,11 @@ class Question(_Strict):
     audio: Text(255) | None = None
     start: Seconds | None = None
     end: Seconds | None = None
+    # Pictures in the media folder: `image` is shown with the question, `answer_image` with the answer.
+    image: Text(255) | None = None
+    answer_image: Text(255) | None = None
+
+    _images = field_validator("image", "answer_image")(_image_file)
 
     @field_validator("youtube")
     @classmethod
@@ -100,24 +134,7 @@ class Question(_Strict):
     @field_validator("audio")
     @classmethod
     def _audio_file(cls, audio, info: ValidationInfo):
-        """The file must exist inside the media folder, which comes from the validation context."""
-        if audio is None:
-            return None
-        media_dir = (info.context or {}).get("media_dir")
-        if media_dir is None:
-            raise _fail("can't be checked without a media folder")
-        media_dir = Path(media_dir)
-        if any(ord(ch) < 32 for ch in audio):
-            raise _fail("must be a file name")
-        if Path(audio).suffix.lower() not in AUDIO_TYPES:
-            raise _fail(f"must be one of {', '.join(sorted(AUDIO_TYPES))}, got {audio!r}")
-        file = (media_dir / audio).resolve()
-        if ".." in Path(audio).parts or not file.is_relative_to(media_dir.resolve()):
-            raise _fail(f"must be inside {media_dir}")
-        audio = Path(audio).as_posix()  # "./a.mp3" -> "a.mp3", the path browsers request
-        if not file.is_file():
-            raise _fail(f"audio file not found: {media_dir / audio}")
-        return audio
+        return _media_file(audio, info, AUDIO_TYPES, "audio")
 
     @model_validator(mode="after")
     def _clip(self):
@@ -142,6 +159,11 @@ class Final(_Strict):
     category: Text(100)
     question: Text(MAX_TEXT)
     answer: Text(MAX_TEXT)
+    # Shown on the TV (and the host's view) only, never on the players' phones.
+    image: Text(255) | None = None
+    answer_image: Text(255) | None = None
+
+    _images = field_validator("image", "answer_image")(_image_file)
 
 
 class Quiz(_Strict):
