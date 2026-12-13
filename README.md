@@ -1,59 +1,34 @@
-# Kviss
+<p align="center">
+  <img src="docs/images/logo.svg" alt="" width="112">
+</p>
 
-A Jeopardy-style quiz for game night. The host runs it from a phone that is screen-shared to the TV and keeps
-score as the teams answer. The screens are in Norwegian (bokmål); the code, config and docs are in English.
+<h1 align="center">Kviss</h1>
+
+<p align="center">
+  A Jeopardy-style quiz for game night, run from your phone and played on the TV.
+</p>
+
+<p align="center">
+  <img src="docs/images/board.png" alt="The game board on the TV: five categories, values from 100 to 500, and the teams' scores along the bottom" width="72%">
+  &nbsp;
+  <img src="docs/images/host-phone.png" alt="The host view on a phone, showing the current question and its answer" width="21%">
+</p>
+
+The host opens Kviss on a phone, mirrors it to the TV, and runs the game: pick a tile, read the question,
+tap ✓ or ✗ for each team. A second phone on `/vert` (right) shows the host the answer while the TV shows only
+the question. The screens are in Norwegian; the code and docs are in English.
 
 ## Features
 
-- **The classic board.** Categories and point values. The host opens a question, reveals the answer, and taps
-  ✓ or ✗ for each team; wrong answers subtract points and lock that team out of the question.
-- **Optional phone buzzers.** Choose **Dynamiske deltakere med svarknapp** when starting a game. Players
-  scan a QR code or open a link to register. The first to buzz gets to answer. In the final, players
-  submit their wagers and answers privately on the same devices.
-- **Daily Doubles and Final Jeopardy** (*Dagens dobbel*, *Finale*). Both are optional and turned on per game, with
-  wagers checked against each team's score and a countdown for the final.
-- **Music questions.** Play a clip from YouTube (sound only, so the title doesn't give it away) or from an audio
-  file (MP3, M4A/MP4, AAC or WAV) uploaded in the quiz builder, with start and end times. **Lydfiler** (`/lydfiler`)
-  lists the songs with the quizzes that use them, and renames and deletes them.
-- **A podium at the end.** The host reveals 3rd, 2nd and 1st place one tap at a time, with confetti.
-- **A host view** (`/vert`). Open it on a second device to see the answer while the TV shows only the question.
-  In a dynamic final, the host can also enter missing wagers and answers privately.
-- **Quizzes are stored and reusable.** Write them in the browser builder (`/lag`), upload JSON files (`/last-opp`),
-  or use the REST API. Each game keeps its own copy of the quiz, so editing a quiz never changes a running game or
-  old results.
-- **Nothing is lost on a reload.** Every action is saved to SQLite, so a reloaded phone or restarted server
-  picks up the same game. **Angre** (undo) reverts up to 50 steps.
-- **History and results.** Every finished game is kept, with a per-question grid of who answered what.
-- **Classic games work without JavaScript.** Live registration updates and buzzers need JavaScript.
+- 🎯 **The classic board**: categories, point values, minus points for wrong answers.
+- 📱 **Phone buzzers** (optional): players join by QR code, and the first to buzz answers.
+- 🎲 **Daily Doubles and a Final**, with wagers and a countdown.
+- 🎵 **Music questions** from YouTube (sound only) or uploaded audio files.
+- ✏️ **A quiz builder** in the browser, plus JSON upload and a REST API.
+- 🏆 **A podium** with confetti, and a history of every game played.
+- 💾 **Nothing gets lost**: every action is saved, and **Angre** undoes up to 50 steps.
 
-[docs/playing.md](docs/playing.md) describes every screen and rule in detail.
-
-## Technologies
-
-| | |
-|---|---|
-| Backend | Python 3.11+ with [Flask](https://flask.palletsprojects.com), served by gunicorn (one worker, see `app.py`) |
-| Validation | [Pydantic](https://docs.pydantic.dev) models in `schemas.py` for quiz JSON and every form post |
-| Storage | SQLite (`kviss.db`) through the standard library, with parameterised SQL |
-| Frontend | Jinja templates, plain CSS, and vanilla JavaScript (`static/app.js` for polish, `static/builder.js` for the quiz builder) |
-| Packaging | Docker image on `ghcr.io/sonhal/kviss`, or systemd + venv behind Caddy |
-| CI | GitHub Actions: ruff, hadolint, shellcheck, unit tests on 3.11 and 3.12, browser tests, Docker build, automatic releases |
-
-## Project layout
-
-```
-app.py              the whole web app: routes, game logic, SQLite store, `python app.py import` CLI
-schemas.py          Pydantic models for quiz files and form input
-templates/          Jinja templates, one per screen (partials start with _)
-static/             CSS, JavaScript, icons, PWA manifest, and the downloadable quiz template
-tests/test_app.py   unit tests (unittest + Flask's test client)
-tests/browser/      the quiz builder in headless Chromium (Playwright; skipped when it isn't installed)
-quiz.json           quizzes imported into an empty database on first start
-quiz-example.json
-deploy/             systemd unit and Caddy site block for a VPS
-scripts/            next-version.sh, which decides the next release from commit subjects
-docs/               detailed documentation (see below)
-```
+See [docs/playing.md](docs/playing.md) for every screen and rule.
 
 ## Getting started
 
@@ -63,49 +38,50 @@ You need Python 3.11 or newer.
 git clone https://github.com/sonhal/kviss.git && cd kviss
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python app.py                     # http://127.0.0.1:8000, with Flask's reloader
+.venv/bin/python app.py
 ```
 
-With no `KVISS_PASSWORD` set, the app doesn't ask for a password. On first start, the empty database
-(`kviss.db`) imports `quiz.json` and `quiz-example.json`, so there is something to play right away. To try it on a
-phone on the same Wi-Fi, run `HOST=0.0.0.0 .venv/bin/python app.py` and open the computer's IP address on port 8000.
+Open http://127.0.0.1:8000. Two sample quizzes are loaded on first start, so you can play right away.
+To open it from a phone on the same Wi-Fi, start it with `HOST=0.0.0.0`.
 
-Or run it in Docker, the same way as in production:
+Prefer Docker? `echo "KVISS_PASSWORD=dev" > .env && docker compose up -d --build`, then log in with
+password `dev`.
+
+## Tech stack
+
+| | |
+|---|---|
+| Backend | Python, [Flask](https://flask.palletsprojects.com) and gunicorn, all in `app.py` |
+| Validation | [Pydantic](https://docs.pydantic.dev) models in `schemas.py` |
+| Storage | SQLite |
+| Frontend | Jinja templates, plain CSS and vanilla JavaScript (no build step) |
+| Hosting | Docker image on `ghcr.io/sonhal/kviss`, or systemd behind Caddy |
+
+## Testing
+
+CI runs these on every pull request:
 
 ```bash
-echo "KVISS_PASSWORD=dev" > .env
-docker compose up -d --build                # http://127.0.0.1:8000, any username, password "dev"
-```
-
-### Checks
-
-CI runs these on every pull request; run them before you push:
-
-```bash
-pip install ruff && ruff check .
+ruff check .
 .venv/bin/python -m unittest discover -s tests -t .
 ```
 
-The browser tests in `tests/browser` are skipped unless Playwright is installed:
+The quiz builder also has browser tests, which need Playwright:
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt && .venv/bin/playwright install chromium
 .venv/bin/python -m unittest discover -s tests/browser -t .
 ```
 
-A `Dockerfile` change should also build and start with `docker compose up -d --build`.
-
-### Contributing
-
-Pull requests are squash-merged, and the PR title becomes the commit subject on `main`. Use
-[Conventional Commits](https://www.conventionalcommits.org): `feat:` cuts a minor release, `fix:` a patch, and
-`docs:`, `ci:`, `chore:`, `refactor:` and `test:` cut none. See [docs/ci-and-releases.md](docs/ci-and-releases.md).
+PR titles follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:` …),
+since the title decides the next release.
 
 ## Documentation
 
-- [docs/playing.md](docs/playing.md): every screen, the Daily Double and Final rules, and game-night tips
-- [docs/quizzes.md](docs/quizzes.md): the builder, uploads, the API, the quiz JSON format, music questions, and an
-  AI prompt for writing quizzes
-- [docs/deploy.md](docs/deploy.md): Docker, released images, a systemd + Caddy VPS, settings, and backups
-- [docs/security.md](docs/security.md): how the app is protected, and what to keep in mind when hosting it
-- [docs/ci-and-releases.md](docs/ci-and-releases.md): the CI pipeline and automatic releases
+| | |
+|---|---|
+| [Playing](docs/playing.md) | Every screen, the Daily Double and Final rules, and game-night tips |
+| [Writing quizzes](docs/quizzes.md) | The builder, the JSON format, music questions, the API, and an AI prompt for writing quizzes |
+| [Deploying](docs/deploy.md) | Docker, systemd + Caddy, settings and backups |
+| [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
+| [CI and releases](docs/ci-and-releases.md) | The pipeline and how releases are cut |
