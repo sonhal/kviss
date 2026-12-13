@@ -13,8 +13,11 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 - **Daily Doubles and Final Jeopardy** (*Dagens dobbel*, *Finale*). Both are optional and turned on per game, with
   wagers checked against each team's score and a countdown for the final.
 - **Music questions.** Play a clip from YouTube (sound only, so the title doesn't give it away) or from an audio
-  file (MP3, M4A/MP4, AAC or WAV) uploaded in the quiz builder, with start and end times. **Lydfiler** (`/lydfiler`)
-  lists the songs with the quizzes that use them, and renames and deletes them.
+  file (MP3, M4A/MP4, AAC or WAV) uploaded in the quiz builder, with start and end times.
+- **Picture questions.** Show a picture with the question and another with the answer, in the final too (on the TV
+  only, never on the phones). Photos are uploaded in the builder and stored turned upright, scaled down and without
+  their GPS position and other metadata. **Mediefiler** (`/mediefiler`) lists the songs and pictures with the
+  quizzes that use them, and renames and deletes them.
 - **A podium at the end.** The host reveals 3rd, 2nd and 1st place one tap at a time, with confetti.
 - **A host view** (`/vert`). Open it on a second device to see the answer while the TV shows only the question.
   In a dynamic final, the host can also enter missing wagers and answers privately.
@@ -34,6 +37,7 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 |---|---|
 | Backend | Python 3.11+ with [Flask](https://flask.palletsprojects.com), served by gunicorn (one worker, see `app.py`) |
 | Validation | [Pydantic](https://docs.pydantic.dev) models in `schemas.py` for quiz JSON and every form post |
+| Pictures | [Pillow](https://python-pillow.org) in `images.py`: uploads are decoded and stored again, without metadata |
 | Storage | SQLite (`kviss.db`) through the standard library, with parameterised SQL |
 | Frontend | Jinja templates, plain CSS, and vanilla JavaScript (`static/app.js` for polish, `static/builder.js` for the quiz builder) |
 | Packaging | Docker image on `ghcr.io/sonhal/kviss`, or systemd + venv behind Caddy |
@@ -44,6 +48,8 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 ```
 app.py              the whole web app: routes, game logic, SQLite store, `python app.py import` CLI
 schemas.py          Pydantic models for quiz files and form input
+audio.py            uploaded audio files, and the media folder they share with pictures
+images.py           uploaded pictures: turned upright, scaled down and stripped of metadata with Pillow
 templates/          Jinja templates, one per screen (partials start with _)
 static/             CSS, JavaScript, icons, PWA manifest, and the downloadable quiz template
 tests/test_app.py   unit tests (unittest + Flask's test client)

@@ -11,6 +11,8 @@ from pathlib import Path
 from threading import Barrier
 from unittest import mock
 
+from PIL import Image
+
 from app import BASE_DIR, ConfigError, create_app, load_quiz, main
 from schemas import slugify
 
@@ -71,6 +73,36 @@ class KvissTest(unittest.TestCase):
     def test_answer_hidden_until_revealed(self):
         self.assertIn('class="clue-answer" hidden>A1', self.client.get("/q/0/0").get_data(as_text=True))
         self.assertIn('class="clue-answer">A1', self.client.get("/q/0/0?reveal=1").get_data(as_text=True))
+
+    def pictures(self, *names):
+        """Small JPEGs in the media folder, as an upload would leave them."""
+        self.media.mkdir(exist_ok=True)
+        for name in names:
+            Image.new("RGB", (40, 30), (200, 200, 200)).save(self.media / name, "JPEG")
+
+    def test_picture_question(self):
+        self.pictures("make.jpg", "make-svar.jpg", "annen.jpg")
+        quiz = json.loads(json.dumps(QUIZ))
+        quiz["slug"] = "bilder"
+        quiz["categories"][0]["questions"][0].update(image="make.jpg", answer_image="make-svar.jpg")
+        self.assertEqual(self.upload(quiz).status_code, 201)
+        self.start("bilder", ["A", "B"])
+        page = self.client.get("/q/0/0").text
+        self.assertIn('<img class="clue-image" src="/media/make.jpg"', page)
+        # The answer's picture is part of the hidden answer, and shows with it.
+        self.assertRegex(page, r'class="clue-answer" hidden>A1<img class="clue-image" src="/media/make-svar.jpg"')
+        self.assertIn('class="clue-answer">A1<img', self.client.get("/q/0/0?reveal=1").text)
+        panel = self.client.get("/vert/panel").text  # the question the TV shows
+        self.assertIn('<img class="host-image" src="/media/make.jpg"', panel)
+        self.assertIn('src="/media/make-svar.jpg"', panel)
+        self.assertNotIn("clue-image", self.client.get("/q/0/1").text)
+        # /media/ serves the game's own files only, as what they are.
+        resp = self.client.get("/media/make.jpg")
+        self.assertEqual((resp.status_code, resp.mimetype), (200, "image/jpeg"))
+        self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
+        resp.close()
+        self.assertEqual(self.client.get("/media/annen.jpg").status_code, 404)
+        self.assertIn("1 med bilde", self.client.get("/nytt").text)
 
     def test_standings_share_place_on_tie(self):
         self.judge(0, 0, "correct", 0)
@@ -1140,6 +1172,43 @@ class KvissTest(unittest.TestCase):
                                                    "player": self.game.buzzer, "turn": turn})
         self.assertEqual(self.game.state["scores"], [200, 100, 0])
         return a, b, c
+
+    def test_final_pictures_are_on_the_tv_only(self):
+        self.media.mkdir(exist_ok=True)
+        for name in ("flagg.jpg", "svar.jpg"):
+            Image.new("RGB", (40, 30)).save(self.media / name, "JPEG")
+        self.FINAL = {**self.FINAL, "image": "flagg.jpg", "answer_image": "svar.jpg"}
+        a, b, _ = self.device_finalists()
+        status = self.invite + "/status"
+        for client, wager in ((a, "100"), (b, "50")):
+            client.post(self.submit, data={"phase": "category", "value": wager})
+        self.assertNotIn("flagg.jpg", self.client.get("/brett").text)  # the category first
+        self.client.post("/finale/sporsmal")
+        self.assertIn('src="/media/flagg.jpg"', self.client.get("/brett").text)
+        self.assertIn('src="/media/flagg.jpg"', self.client.get("/vert/panel").text)
+        final = a.get(status).json["final"]
+        self.assertEqual(final["question"], self.FINAL["question"])
+        self.assertNotIn(".jpg", a.get(status).text)
+        self.assertNotIn(".jpg", a.get(self.invite).text)
+        self.assertEqual(a.get("/media/flagg.jpg").status_code, 200)  # no password in these tests
+        for client, answer in ((a, "1905"), (b, "1814")):
+            client.post(self.submit, data={"phase": "question", "value": answer})
+        self.client.post(self.reveal + str(self.game.state["final"]["order"][0]))
+        self.assertIn('src="/media/svar.jpg"', self.client.get("/brett").text)
+        self.assertNotIn(".jpg", a.get(status).text)
+
+    def test_final_pictures_in_the_classic_final(self):
+        self.media.mkdir(exist_ok=True)
+        Image.new("RGB", (40, 30)).save(self.media / "flagg.jpg", "JPEG")
+        self.FINAL = {**self.FINAL, "image": "flagg.jpg"}
+        self.start_with_final()
+        for c, r in ((0, 0), (0, 1), (1, 0)):
+            self.judge(c, r, "correct", 0)
+        self.client.get("/brett")
+        self.client.post("/finale/sporsmal")
+        self.assertIn('src="/media/flagg.jpg"', self.client.get("/brett").text)
+        self.client.post("/finale/innsats")
+        self.assertIn('class="clue-image clue-image-small" src="/media/flagg.jpg"', self.client.get("/brett").text)
 
     def test_private_final_entries_and_ordered_reveal(self):
         a, b, c = self.device_finalists()

@@ -1,5 +1,5 @@
-// The audio files page (/lydfiler). Without this script the page is plain forms; with it, deleting asks
-// first, and uploads go one file at a time to /lag/lyd with progress, then the list is refreshed in place.
+// The media files page (/mediefiler). Without this script the page is plain forms; with it, deleting asks
+// first, and uploads go one file at a time to /mediefiler/fil with progress, then the list is refreshed in place.
 (() => {
   "use strict";
 
@@ -13,7 +13,8 @@
   const input = form.querySelector('input[type="file"]');
   const button = form.querySelector("button");
   const list = form.querySelector(".media-progress");
-  const maxBytes = Number(form.dataset.maxMb) * 1024 * 1024;
+  // Pictures have their own limit. The server decides what a file is; the type here only picks the limit.
+  const maxMb = (file) => Number(file.type.startsWith("image/") ? form.dataset.imageMaxMb : form.dataset.maxMb);
 
   const size = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} kB`
     : `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`);
@@ -32,8 +33,8 @@
         li.textContent = text;
         li.classList.toggle("upload-failed", failed);
       };
-      if (file.size > maxBytes) {
-        say(`✗ ${file.name}: ${size(file.size)}, maks er ${form.dataset.maxMb} MB.`, true);
+      if (file.size > maxMb(file) * 1024 * 1024) {
+        say(`✗ ${file.name}: ${size(file.size)}, maks er ${maxMb(file)} MB.`, true);
         return resolve(false);
       }
       const body = new FormData();

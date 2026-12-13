@@ -13,12 +13,13 @@ already exists replaces it.** That is how you fix a typo. To keep both, give the
 
 Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category of five questions (100–500);
 the list under it opens a stored quiz for editing. The form covers everything in [the quiz format](#the-quiz-format):
-title, players (under **Innstillinger**), categories and questions, music under **♪ Musikk** per question (a YouTube
-link, or an audio file on the server), and the final question (shown when **Med finale** is ticked). A pasted
+title, players (under **Innstillinger**), categories and questions, pictures under **🖼 Bilder** per question,
+music under **♪ Musikk** per question (a YouTube link, or an audio file on the server), and the final question
+(shown when **Med finale** is ticked, with its own **🖼 Bilder**). A pasted
 YouTube link is turned into the video ID, and `start`/`end` can be typed as seconds (`75`) or minutes (`1:15`).
 
 - **One category at a time.** The list of categories (a menu on a phone) shows each one's name, how many of its
-  questions are filled in (`4/5`) and ♪ when it has music; pick one to edit it. Its questions are rows with the
+  questions are filled in (`4/5`), ♪ when it has music and 🖼 when it has pictures; pick one to edit it. Its questions are rows with the
   points, the start of the question and what is missing ("mangler svar"). Tap a row to open the question; one is
   open at a time. The page remembers the category (`#utkast/<id>/k/2`), so a reload comes back to it.
 - **Move, copy and delete.** ↑ ↓ move a category or a question (on a phone, open the question first). **⧉ Kopi**
@@ -67,6 +68,9 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
   checks that the file exists when the quiz is saved.
 - **⤒ Last opp lydfil** uploads a song from the phone or computer to the server's media folder and fills in its file
   name. See [Upload an audio file](#upload-an-audio-file-in-the-builder).
+- **🖼 Bilder** has a picture for the question and one for the answer. **⤒ Last opp bilde** uploads one (a photo
+  straight from the phone is fine), or type part of a name to pick a picture already on the server. A preview shows
+  what the TV will show, and **Fjern** takes it off the question. See [Picture questions](#picture-questions).
 - **⋯ Mer → Last ned som fil** downloads the draft as quiz JSON, for a backup or for **Last opp kviss** on another server.
 - The builder needs JavaScript; without it, the page points to **Last opp kviss**.
 
@@ -124,9 +128,10 @@ sudo -u kviss /opt/kviss/.venv/bin/python /opt/kviss/app.py import /tmp/fredagsk
 
 Rules: a `title`, at least 1 category, and every question needs a positive integer `value`, a `question` and an
 `answer`. `players` is optional. It only pre-fills the names on the new-game screen, and you can change them
-there. If it's left out, the names from the last game are pre-filled instead. `slug` is optional (see above). A question can also play a song: see
-[Music questions](#music-questions). `final` is optional: a Final Jeopardy question with a `category`, a
-`question` and an `answer`, played after the board (see **Finale** above), e.g.
+there. If it's left out, the names from the last game are pre-filled instead. `slug` is optional (see above). A question can also play a song (see
+[Music questions](#music-questions)) and show pictures (see [Picture questions](#picture-questions)). `final` is
+optional: a Final Jeopardy question with a `category`, a `question` and an `answer`, and optionally pictures,
+played after the board (see **Finale** above), e.g.
 `"final": { "category": "Norsk historie", "question": "I dette året ble unionen med Sverige oppløst.", "answer": "1905" }`. Categories can have different numbers of questions. Missing slots show
 as blank tiles. Up to about 6 categories × 5 questions reads well on a TV.
 
@@ -164,7 +169,7 @@ Tap **▶ Test** to hear it, and set **Start** and **Slutt**.
   A *different* file with a name that is taken gets `-2`, `-3` … added, so an upload never replaces a file a quiz
   already uses.
 - **Nothing is deleted automatically.** A file stays in the media folder when the question or quiz that used it is
-  removed. Rename and delete files on the **Lydfiler** page (below).
+  removed. Rename and delete files on the **Mediefiler** page (below).
 
 The same upload works from a script: `curl -u ":$PW" -F "file=@take-on-me.mp3" "$URL/lag/lyd"` answers
 `{"file": "take-on-me.mp3", "format": "MP3", "reused": false}` (`201`; `200` with `reused: true` for a file
@@ -189,14 +194,15 @@ builder's **Lydfil** list does: `[{"name", "size", "modified", "quizzes": [title
    question to check that the clip plays. Some videos can't be played outside YouTube (see below). If so,
    use another upload of the same song.
 
-### Managing audio files (Lydfiler)
+### Managing audio files and pictures (Mediefiler)
 
-**⚙ Admin → ♪ Lydfiler** (`/lydfiler`) lists every audio file in the media folder, sub-folders included, whether it
-was uploaded or copied there by hand. Each file shows its size and date, a player to listen to it, and the stored
-quizzes that use it (tap one to open it in the builder). **På TV-en nå** marks a file the game on the TV plays.
+**⚙ Admin → ♪ Mediefiler** (`/mediefiler`; `/lydfiler` takes you there) lists every audio file and picture in the
+media folder, sub-folders included, whether it was uploaded or copied there by hand. Each file shows its size and
+date, a player to listen to it or a small picture, and the stored quizzes that use it, in a question or in the final
+(tap one to open it in the builder). **På TV-en nå** marks a file the game on the TV uses.
 
-- **Last opp** takes several files at once. They are uploaded one at a time, with progress for each, by the same
-  rules as in the builder. (Without JavaScript, the files in one upload can add up to 25 MB.)
+- **Last opp** takes several files at once, songs and pictures mixed. They are uploaded one at a time, with progress
+  for each, by the same rules as in the builder. (Without JavaScript, the files in one upload can add up to 25 MB.)
 - **Gi nytt navn** renames a file. The name is cleaned like an upload's (`A-ha – Take On Me` →
   `a-ha-take-on-me.mp3`); the folder and extension stay. **Every stored quiz that uses the file is updated** in the
   same step. Not changed: finished games (they don't play anything), and builder drafts in a browser, whose old
@@ -209,7 +215,8 @@ quizzes that use it (tap one to open it in the builder). **På TV-en nå** marks
   deleted, even if no stored quiz uses it any more, until another game is started.
 - The page shows how much space the files take and how much is free on the disk. To cap it, set
   `KVISS_MEDIA_MAX_MB` (e.g. `2000`): uploads that would go past it are refused with
-  "Lydmappen er full …". Files copied in by hand count too, but are never refused. No limit is set by default.
+  "Mediemappen er full …". Audio and pictures share the limit. Files copied in by hand count too, but are never
+  refused. No limit is set by default.
 
 ### Add an MP3 (or other audio file) by hand
 
@@ -263,6 +270,55 @@ Things to know about YouTube:
 - YouTube's API terms do not allow an invisible player. That is the trade-off for never showing the title.
 - Music needs JavaScript. Without it, an audio file falls back to the browser's own player (starting at
   `start`), and a YouTube question shows an "Åpne på YouTube" link that *does* show the video.
+
+## Picture questions
+
+A question can show a picture under the question text ("Denne fuglen kalles ofte «flygende rotter»" with a photo of
+a seagull), and another one when the answer is shown (the painting, once the answer "Edvard Munch" is out). The answer's
+picture takes the question's picture's place on the TV. Either can be left out, and a question can have music too.
+
+```json
+{ "value": 200, "question": "Denne fuglen kalles ofte «flygende rotter».", "answer": "Måke",
+  "image": "maake.jpg", "answer_image": "maake-pa-taket.jpg" }
+```
+
+- `image` / `answer_image` (optional): a file name inside `media/`, like `audio`. The upload is refused if the file
+  isn't there, or isn't `.jpg`, `.jpeg`, `.png`, `.webp` or `.gif`. SVG is never accepted: it is a document that
+  can run scripts, not a picture.
+- **The final** takes the same two fields: `"final": { "category": …, "question": …, "answer": …, "image": "flagg.jpg" }`.
+  Its pictures are shown **on the TV only**: the players' phones in a game with buzzers show the final question's
+  text, never its pictures (and `/media/` needs the host password, which the phones don't have). If the final has
+  only a question picture, it stays on the TV under the answer.
+- **The host view** (`/vert`) shows both pictures, small, with the question and the answer.
+
+### Upload a picture in the builder
+
+In **Lag kviss**, open **🖼 Bilder** on a question (or under the final) and tap **⤒ Last opp bilde**. The server
+doesn't store the file as it came. It **decodes the picture and saves it again** (`images.py`, with
+[Pillow](https://python-pillow.org)):
+
+- **Turned the right way up.** Phones often store a photo sideways with a note saying which way is up; that note
+  is applied, so the picture is never sideways on the TV.
+- **Without metadata.** EXIF (camera, time and often the **GPS position** where the photo was taken), XMP and
+  comments are left behind. Only the colour profile is kept, so the colours stay right.
+- **Scaled down** to fit 1920 × 1920 pixels, plenty for a 1080p TV. A 6 MB phone photo becomes about 300 kB.
+- **Saved as JPEG**, or as PNG if it has transparent parts. An animated GIF keeps its first frame.
+- **Formats in:** JPEG, PNG, WebP and GIF, up to **20 MB** and 60 megapixels. The contents decide, not the name.
+  Anything else is refused, including SVG, BMP, TIFF and HEIC (iPhones convert to JPEG when sharing or uploading
+  in Safari; otherwise choose **Most Compatible** under Settings → Camera → Formats).
+- **Names** follow the same rules as audio: `Måke på taket.JPG` becomes `make-pa-taket.jpg`, the same picture
+  uploaded again is reused, and a different one gets `-2`, `-3` … added.
+
+From a script: `curl -u ":$PW" -F "file=@maake.jpg" "$URL/lag/bilde"` answers
+`{"file": "maake.jpg", "format": "JPEG, 1920 × 1440", "reused": false}`, and `curl -u ":$PW" "$URL/lag/bilde"`
+lists the pictures like `/lag/lyd` lists the songs.
+
+### Add a picture by hand
+
+Copy it into `media/` (sub-folders are fine) and name it in `image` or `answer_image`, as for
+[audio files](#add-an-mp3-or-other-audio-file-by-hand). A picture copied in by hand is used **as it is**: it is not
+turned, scaled or stripped of its metadata. Upload it through the builder or **Mediefiler** instead, unless you
+have done that yourself.
 
 ## Prompt for generating questions with an AI
 

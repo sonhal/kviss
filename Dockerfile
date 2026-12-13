@@ -1,5 +1,5 @@
 # Kviss as a container. All state lives in /data: the SQLite database (kviss.db plus its
-# -wal/-shm files) and the media/ folder with audio for music questions. Mount a volume there.
+# -wal/-shm files) and the media/ folder with audio and pictures for the questions. Mount a volume there.
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -19,7 +19,7 @@ RUN groupadd --system --gid 1000 kviss \
     && chown -R kviss:kviss /data
 
 WORKDIR /app
-COPY app.py audio.py schemas.py quiz.json quiz-example.json /app/
+COPY app.py audio.py images.py schemas.py quiz.json quiz-example.json /app/
 COPY static /app/static
 COPY templates /app/templates
 
