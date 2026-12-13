@@ -87,7 +87,7 @@ All endpoints use the same password as the rest of the app (any username). Examp
 
 ```bash
 PW='your password from /etc/kviss.env'
-URL=https://kviss.sonhal.no
+URL=https://kviss.example.com
 
 # Add a quiz, or replace the one with the same slug. 201 = added, 200 = replaced, 400 = what's wrong.
 curl -u ":$PW" -H 'Content-Type: application/json' --data-binary @fredagskviss.json "$URL/api/quizzes"

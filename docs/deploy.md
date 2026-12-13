@@ -156,7 +156,7 @@ sudo systemctl enable --now kviss
 sudo systemctl status kviss          # look for "Listening at: http://127.0.0.1:8000"
 curl -I http://127.0.0.1:8000/       # expect 401 (password set) or 200
 
-# 4. HTTPS via your existing Caddy (DNS A/AAAA record for kviss.sonhal.no must point at the VPS)
+# 4. HTTPS via your existing Caddy (replace kviss.example.com in kviss.caddy with your domain; its DNS A/AAAA record must point at the VPS)
 sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak                 # backup
 sudo cp /opt/kviss/deploy/kviss.caddy /etc/caddy/kviss.caddy
 echo 'import /etc/caddy/kviss.caddy' | sudo tee -a /etc/caddy/Caddyfile   # appends after your other sites
@@ -171,7 +171,7 @@ applied yet. Fix the problem, or restore the backup, before you reload.
 If you keep site blocks in a directory you already import (e.g. `import sites/*`), copy
 `kviss.caddy` into that directory instead and skip the `echo ... | tee -a` line.
 
-Open `https://kviss.sonhal.no`. The browser asks for a login: the username can be anything, and the
+Open `https://kviss.example.com`. The browser asks for a login: the username can be anything, and the
 password is the one in `/etc/kviss.env`.
 
 **Adding or changing quizzes:** upload them through the API ([quizzes.md](quizzes.md)). No restart
@@ -197,8 +197,41 @@ sudo -u kviss /opt/kviss/.venv/bin/python -c "import sqlite3; sqlite3.connect('/
 ```
 
 Settings in `/etc/kviss.env` (all optional): `KVISS_PASSWORD`, `KVISS_DB` (database path), `KVISS_MEDIA` (audio
-folder), `KVISS_MEDIA_MAX_MB` (the most uploaded audio may fill the media folder with, in MB; no limit by
+folder), `KVISS_JOIN_KEY` (a secret the players' links start with, see
+[Behind Authelia](#behind-authelia-players-join-by-link)), `KVISS_MEDIA_MAX_MB` (the most uploaded audio may fill the media folder with, in MB; no limit by
 default; a value that isn't a whole number stops the app from starting), `KVISS_CONFIG` (quiz imported on first start), `KVISS_TZ` (time zone for dates, default `Europe/Oslo`)
 and `KVISS_VERSION` (the version in the start page's footer; by default `git describe` of the checkout, such as
 `v0.5.0` or `v0.5.0-2-gabc1234` for two commits past it).
+
+## Behind Authelia: players join by link
+
+If the whole site is behind a login proxy such as [Authelia](https://www.authelia.com/), players' phones get the
+login page too. A **join key** lets them in by link only, while everything else, and anyone without the link,
+still meets the login:
+
+1. Pick a key of at least 6 letters and digits from the game codes' alphabet (no `I`, `O`, `0` or `1`), e.g. with
+   `python3 -c "import secrets; print(''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(6)))"`.
+2. Give it to the app: `KVISS_JOIN_KEY=K7XQ2M` in `/etc/kviss.env` (or `.env` for Compose), then restart it. The
+   QR code and link in the lobby become `https://kviss.example.com/spill/K7XQ2M-ATGH`. They can also be typed
+   without the hyphen and in lower case.
+3. Give the same key to Caddy, and use `deploy/kviss-authelia.caddy` instead of `kviss.caddy`. Caddy only exempts
+   paths starting with `/spill/K7XQ2M` (and the six static files the player page loads) from `forward_auth`:
+
+   ```bash
+   sudo systemctl edit caddy        # add:  [Service]  Environment=KVISS_JOIN_KEY=K7XQ2M
+   sudo cp /opt/kviss/deploy/kviss-authelia.caddy /etc/caddy/kviss.caddy
+   sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   sudo systemctl restart caddy     # restart, not reload: a new environment needs a new process
+   ```
+
+   (`caddy validate` run by hand doesn't see the systemd environment, so it checks the syntax only.) Or write the
+   key into the file in place of `{$KVISS_JOIN_KEY:unset!}`.
+4. Check from a phone on mobile data: the link opens the player page, `https://kviss.example.com/spill/ATGH` and
+   `https://kviss.example.com/` show the login.
+
+If the two keys differ, phones get the login page (Caddy doesn't know the key) or kviss's own password prompt (the
+app doesn't, so the address is like any other unknown page). Without the variable, Caddy's rule matches no link, so a mistake shows players the login page rather
+than letting anyone past it. Keep `KVISS_PASSWORD` set as well: if the Caddy rule ever lets through too much, the
+app still asks for the password on every page except the players' ones. On a home network without a proxy, leave
+the join key out (links are `/spill/ATGH`), or set it without a password for a link that's harder to guess.
 

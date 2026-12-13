@@ -45,7 +45,8 @@ players are judged. The results page includes the revealed answers and wagers.
 
 Every game has a four-letter **code** (such as `ATGH`, no `I`, `O`, `0` or `1`), and all its pages carry it:
 `/brett/ATGH` is its board, `/vert/ATGH` its host view, `/admin/ATGH` its admin page, `/resultat/ATGH` its
-results and `/spill/ATGH` the invitation for players' devices. `/brett`, `/vert` and `/admin` without a code
+results and `/spill/ATGH` the invitation for players' devices (`/spill/K7XQ2M-ATGH` with a
+[join key](deploy.md#behind-authelia-players-join-by-link)). `/brett`, `/vert` and `/admin` without a code
 open the newest game. Any game can be opened again from its results page and played on, finished or not.
 
 If a newer game is started (from a phone, say) while the laptop on the TV still shows an older one, the old
