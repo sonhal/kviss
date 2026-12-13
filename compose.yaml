@@ -18,7 +18,7 @@ services:
       KVISS_MEDIA_MAX_MB: ${KVISS_MEDIA_MAX_MB:-}  # MB of uploads (audio and pictures) may fill /data/media with; empty: no limit
     volumes:
       - kviss-data:/data
-    # The same hardening as the systemd unit: only /data (and a scratch /tmp) is writable.
+    # Hardening: only /data (and a scratch /tmp) is writable.
     read_only: true
     tmpfs:
       - /tmp
@@ -26,7 +26,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Docker keeps container logs forever by default; journald rotates them for systemd.
+    # Docker keeps container logs forever by default.
     logging:
       driver: json-file
       options:

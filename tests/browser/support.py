@@ -21,6 +21,8 @@ try:
 except ImportError:  # pragma: no cover - depends on the machine
     sync_playwright = None
 
+ROOT = Path(__file__).resolve().parents[2]
+BUNDLE = ROOT / "static" / "build" / "builder.js"  # the TypeScript, built by `npm run build`
 PASSWORD = "test"
 QUIZ = {
     "title": "Kilde",
@@ -51,6 +53,8 @@ class BrowserTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        if not BUNDLE.exists():
+            raise RuntimeError(f"{BUNDLE.relative_to(ROOT)} is missing: run `npm ci && npm run build` first")
         cls.playwright = sync_playwright().start()
         cls.browser = cls.playwright.chromium.launch()
 
@@ -99,7 +103,7 @@ class BrowserTest(unittest.TestCase):
 
     @staticmethod
     def form(quiz):
-        """The quiz as builder.js keeps it in a draft (fromQuiz there)."""
+        """The quiz as the builder keeps it in a draft (fromQuiz in frontend/builder/form.ts)."""
         text = lambda v: "" if v is None else str(v)
         return {
             "title": text(quiz.get("title")), "slug": text(quiz.get("slug")),

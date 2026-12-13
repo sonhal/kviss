@@ -1,5 +1,16 @@
 # Kviss as a container. All state lives in /data: the SQLite database (kviss.db plus its
 # -wal/-shm files) and the media/ folder with audio and pictures for the questions. Mount a volume there.
+
+# The browser code: the TypeScript in frontend/, type-checked and bundled by esbuild into static/build/.
+# Only the bundle reaches the image, not Node. $BUILDPLATFORM: the bundle is the same JavaScript on every
+# platform, so it is built once, natively, also for the arm64 image.
+FROM --platform=$BUILDPLATFORM node:24-slim AS frontend
+WORKDIR /src
+COPY package.json package-lock.json tsconfig.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend ./frontend
+RUN npm run check
+
 FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -22,6 +33,7 @@ WORKDIR /app
 COPY app.py audio.py images.py schemas.py stats.py quiz.json quiz-example.json /app/
 COPY kviss /app/kviss
 COPY static /app/static
+COPY --from=frontend /src/static/build /app/static/build
 COPY templates /app/templates
 
 # The version shown on the start page. CI's Release job passes the tag (v0.5.0); a local build says "dev".
@@ -38,7 +50,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request as u, urllib.error as e, sys\ntry: u.urlopen('http://127.0.0.1:8000/', timeout=4)\nexcept e.HTTPError: pass\nexcept Exception: sys.exit(1)"]
 
 # One worker on purpose: game state lives in that process. Threads handle concurrency.
-# No access log, as with systemd: the host view polls every 1.5 s and would fill the container log.
+# No access log: the host view polls every 1.5 s and would fill the container log.
 # --worker-tmp-dir: gunicorn's heartbeat file goes to memory, so a read-only root filesystem works.
 # --no-control-socket: gunicorn (25.1+) otherwise makes $HOME/.gunicorn/gunicorn.ctl for gunicornc, which kviss
 # doesn't use; on the read-only root it logs an error at every start.
