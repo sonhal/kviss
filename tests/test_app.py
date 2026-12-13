@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from pathlib import Path
 from threading import Barrier
+from typing import ClassVar
 from unittest import mock
 
 import flask
@@ -846,7 +847,7 @@ class KvissTest(unittest.TestCase):
 
     def test_api_quiz_types_are_strict(self):
         def question(**fields):
-            return {**{"value": 100, "question": "Q", "answer": "A"}, **fields}
+            return {"value": 100, "question": "Q", "answer": "A", **fields}
         quiz = {"title": "T", "categories": [{"name": "Sport", "questions": [
             question(value="100"), question(value=True), question(anwser="typo"), question(question="  ")]}]}
         resp = self.upload(quiz)
@@ -1243,7 +1244,7 @@ class KvissTest(unittest.TestCase):
 
     # --- Final Jeopardy --------------------------------------------------------
 
-    FINAL = {"category": "Norsk historie", "question": "Dette året ble Norge selvstendig.", "answer": "1905"}
+    FINAL: ClassVar[dict] = {"category": "Norsk historie", "question": "Dette året ble Norge selvstendig.", "answer": "1905"}
 
     def start_with_final(self, players=("A", "B", "C"), seconds="30"):
         self.upload({**QUIZ, "slug": "finale", "final": self.FINAL})

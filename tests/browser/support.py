@@ -100,7 +100,7 @@ class BrowserTest(unittest.TestCase):
     @staticmethod
     def form(quiz):
         """The quiz as builder.js keeps it in a draft (fromQuiz there)."""
-        text = lambda v: "" if v is None else str(v)  # noqa: E731
+        text = lambda v: "" if v is None else str(v)
         return {
             "title": text(quiz.get("title")), "slug": text(quiz.get("slug")),
             "players": "\n".join(quiz.get("players", [])),

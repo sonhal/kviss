@@ -69,7 +69,7 @@ class PrepareTest(AppTestCase):
         self.assertEqual([p.name for p in self.tmp.iterdir() if p.name.startswith(".")], [])
 
     def test_small_pictures_keep_their_size(self):
-        fmt, path = self.prepare(photo(size=(640, 480), gps=False))
+        fmt, _path = self.prepare(photo(size=(640, 480), gps=False))
         self.assertEqual(fmt.label, "JPEG, 640 × 480")
 
     def test_transparency_is_kept_as_png(self):
@@ -96,7 +96,7 @@ class PrepareTest(AppTestCase):
         frames[0].save(out, "GIF", save_all=True, append_images=frames[1:])
         _, path = self.prepare(out.getvalue())
         with Image.open(path) as im:
-            r, g, b = im.getpixel((10, 10))
+            r, _g, b = im.getpixel((10, 10))
             self.assertGreater(r, 200)
             self.assertLess(b, 50)
 
@@ -117,7 +117,7 @@ class PrepareTest(AppTestCase):
     def test_save_upload_stores_the_converted_picture(self):
         media = self.tmp / "media"
         upload = photo(size=(800, 600))
-        name, fmt, reused = save_upload(io.BytesIO(upload), "Måke på taket.PNG", media,
+        name, _fmt, reused = save_upload(io.BytesIO(upload), "Måke på taket.PNG", media,
                                         prepare=images.prepare, fallback="bilde")
         self.assertEqual((name, reused), ("make-pa-taket.jpg", False))
         self.assertNotIn(b"PhoneCo", (media / name).read_bytes())

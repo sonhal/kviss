@@ -1,5 +1,7 @@
 """The quiz builder (/lag) in a real browser: what only shows with the page's own JavaScript running."""
 
+from typing import ClassVar
+
 from PIL import Image
 
 from tests.browser.support import QUIZ, BrowserTest
@@ -125,7 +127,7 @@ class AudioPickerTest(BrowserTest):
 
     def test_without_the_list_the_field_still_works(self):
         self.page.route("**/lag/lyd", lambda route: route.fulfill(status=500, body="nei"))
-        question, field = self.music_question()
+        _question, field = self.music_question()
         field.focus()
         self.page.wait_for_selector(".builder-combo-list >> text=Fant ikke lydfilene")
         field.fill("80s/take on me.mp3")
@@ -273,7 +275,7 @@ class PhoneTest(BrowserTest):
 class ImportTest(BrowserTest):
     """Copying categories and questions from a stored quiz into the draft."""
 
-    OTHER = {"title": "Bibliotek", "categories": [
+    OTHER: ClassVar[dict] = {"title": "Bibliotek", "categories": [
         {"name": "Film", "questions": [{"value": 100, "question": "Regissør av Jaws?", "answer": "Spielberg"},
                                        {"value": 200, "question": "Fotball?", "answer": "Ja"}]},
     ]}

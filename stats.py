@@ -14,7 +14,7 @@ import json
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 SERIES_SLOTS = 8  # colours in the charts (style.css --series-1..8); more players than that are not charted
 FORM_GAMES = 5  # the latest placings shown per player
@@ -68,7 +68,7 @@ class GameFacts:
     players: list = field(default_factory=list)  # PlayerGame, in the game's own order
 
 
-def parse_game(row, tz=timezone.utc):
+def parse_game(row, tz=UTC):
     """The facts of a games row, or None if nothing was scored in it. tz: for the date shown."""
     quiz = json.loads(row["quiz"])
     names = json.loads(row["players"])
@@ -439,7 +439,7 @@ def category_kings(players, limit=10):
     return rows
 
 
-def build(rows, selected_keys=(), tz=timezone.utc):
+def build(rows, selected_keys=(), tz=UTC):
     """Everything /statistikk shows. rows: the games table, oldest first. selected_keys: player_key()s from the
     filter; none (or none known) means everyone. tz: the time zone dates are shown in."""
     games = [g for g in (parse_game(row, tz) for row in rows) if g]
