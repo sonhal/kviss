@@ -34,6 +34,7 @@ import segno
 from flask import (Flask, Response, abort, g, jsonify, redirect, render_template, request, send_from_directory,
                    url_for)
 from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.routing import BaseConverter, ValidationError
 
 import audio
 import images
@@ -90,6 +91,42 @@ def default_media_max_mb():
     if not value.isdigit() or int(value) < 1:
         raise ValueError(f"KVISS_MEDIA_MAX_MB must be a whole number of megabytes, got {value!r}")
     return int(value)
+
+
+JOIN_KEY_MIN = 6
+
+
+def check_join_key(value):
+    """KVISS_JOIN_KEY: a secret the players' links start with, /spill/<key>-<code>, so a proxy in front can let
+    only those through without a login (docs/deploy.md). Empty: the links are /spill/<code>. Letters and digits
+    from the game codes' alphabet only, so it can be typed off the TV and can't change what a proxy rule
+    matches; a bad value stops the app from starting, like KVISS_MEDIA_MAX_MB."""
+    value = value.strip().upper()
+    if value and (len(value) < JOIN_KEY_MIN or set(value) - set(CODE_ALPHABET)):
+        raise ValueError(f"KVISS_JOIN_KEY must be at least {JOIN_KEY_MIN} characters from {CODE_ALPHABET}"
+                         " (no I, O, 0 or 1)")
+    return value
+
+
+def invitation_converter(join_key):
+    """The URL converter for a players' link: <key>-<code>, or <key><code> as typed without the hyphen, in any
+    letter case. A view gets the game code; a wrong or missing key doesn't match the route at all (404).
+    Without a key, the segment is just the code."""
+
+    class Invitation(BaseConverter):
+        def to_python(self, value):
+            if not join_key:
+                return value
+            value = value.upper()
+            key, code = value[:-CODE_LENGTH].removesuffix("-"), value[-CODE_LENGTH:]
+            if not secrets.compare_digest(key.encode(), join_key.encode()):
+                raise ValidationError()
+            return code
+
+        def to_url(self, value):
+            return f"{join_key}-{value}" if join_key else super().to_url(value)
+
+    return Invitation
 
 
 def now():
@@ -935,10 +972,13 @@ class Kviss:
 
 # --- web app ------------------------------------------------------------------
 
+PLAYER_ENDPOINTS = {"join", "player_status", "buzz", "player_final"}  # /spill/...: no host login
 
-def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None):
+
+def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None, join_key=None):
     """seed: quiz files to import when the database has no quizzes yet (first start).
-    media_max_mb: the limit for uploaded audio (default: KVISS_MEDIA_MAX_MB, else none)."""
+    media_max_mb: the limit for uploaded audio (default: KVISS_MEDIA_MAX_MB, else none).
+    join_key: the secret in the players' links (default: KVISS_JOIN_KEY, else none)."""
     db_path = db_path or default_db()
     media_dir = Path(media_dir or default_media())
     media_max_mb = media_max_mb or default_media_max_mb()
@@ -949,6 +989,8 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
 
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD  # larger request bodies get 413 before they are read
+    app.url_map.converters["invitation"] = invitation_converter(
+        check_join_key(os.environ.get("KVISS_JOIN_KEY", "") if join_key is None else join_key))
     tz_name = os.environ.get("KVISS_TZ") or "Europe/Oslo"
     try:
         tz = ZoneInfo(tz_name)
@@ -970,7 +1012,8 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     @app.before_request
     def guard():
         # Players only need the invitation. Keep the board, host answers and all controls private.
-        public = request.endpoint in {"join", "player_status", "buzz", "player_final"} or (
+        # A proxy that lets players past its own login must let through these same paths (deploy/).
+        public = request.endpoint in PLAYER_ENDPOINTS or (
             request.endpoint == "static" and request.view_args["filename"] in {
                 "style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "manifest.webmanifest"})
         if password and not public:
@@ -988,6 +1031,8 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     def no_sniffing(resp):
         # Browsers use the Content-Type as sent, and never guess: a media file is only ever an image or audio.
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if request.endpoint in PLAYER_ENDPOINTS:  # the join key is in the address: never send it to another site
+            resp.headers.setdefault("Referrer-Policy", "same-origin")
         return resp
 
     @app.template_filter("mmss")
@@ -1089,7 +1134,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     def device_player(game):
         return game.room["devices"].get(device_id(request.cookies.get("kviss_player", "")))
 
-    @app.route("/spill/<code>", methods=["GET", "POST"])
+    @app.route("/spill/<invitation:code>", methods=["GET", "POST"])
     def join():
         submitted = request.form.to_dict() if request.method == "POST" else None
         with kviss.lock:  # don't let a new game drop this one during registration
@@ -1112,7 +1157,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             return render_template("player.html", closed=True), 403
         return render_template("player.html", limit=MAX_NAME)
 
-    @app.get("/spill/<code>/status")
+    @app.get("/spill/<invitation:code>/status")
     def player_status():
         game = invited_game()
         with game.lock:
@@ -1121,7 +1166,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                 abort(403)
             return jsonify(game.buzz_status(player))
 
-    @app.post("/spill/<code>/buzz")
+    @app.post("/spill/<invitation:code>/buzz")
     def buzz():
         game = invited_game()
         player = device_player(game)
@@ -1129,7 +1174,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             abort(403)
         return jsonify(game.buzz(player, request.form.get("turn")))
 
-    @app.post("/spill/<code>/finale")
+    @app.post("/spill/<invitation:code>/finale")
     def player_final():
         game = invited_game()
         player = device_player(game)

@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Barrier
 from unittest import mock
 
+import flask
 from PIL import Image
 
 from app import BASE_DIR, ConfigError, create_app, load_quiz, main
@@ -747,6 +748,39 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(a.get("/spill/ZZZZZ").status_code, 410)
         self.start("test", ["C", "D"])
         self.assertEqual(a.get(f"/spill/{self.code}").status_code, 410)
+
+    def test_join_key_in_the_players_link(self):
+        self.app = create_app(self.db, password="host", media_dir=self.media, seed=[], join_key="k7xq2m")
+        self.client = self.app.test_client()
+        self.client.post("/nytt/test", data={"dynamic": "yes"}, auth=("", "host"))
+        self.invite = f"/spill/K7XQ2M-{self.code}"
+        lobby = self.client.get(f"/brett/{self.code}", auth=("", "host")).text
+        self.assertIn(f"http://localhost{self.invite}<", lobby)  # the link under the QR code
+        a = self.join("Liv")
+        page = a.get(self.invite)
+        self.assertEqual(page.headers["Referrer-Policy"], "same-origin")
+        self.assertIn(f'data-buzz-url="{self.invite}/buzz"', page.text)
+        self.assertEqual(a.get(self.invite + "/status").status_code, 200)
+        # Typed without the hyphen, or in lower case: the same game.
+        for typed in (f"/spill/K7XQ2M{self.code}", f"/spill/k7xq2m-{self.code.lower()}"):
+            self.assertIn("Liv", a.get(typed).text)
+        # Without the key, or with a wrong one, there is no such page, whether or not the game exists: it is
+        # behind the host password like any other unknown address.
+        for url in (f"/spill/{self.code}", f"/spill/K7XQ2N-{self.code}", f"/spill/K7XQ2M-X{self.code}",
+                    f"/spill/-{self.code}", f"/spill/{self.code}/status", "/spill/K7XQ2M"):
+            self.assertEqual(a.get(url).status_code, 401, url)
+            self.assertEqual(a.get(url, auth=("", "host")).status_code, 404, url)
+        self.assertEqual(a.get("/spill/K7XQ2M-ZZZZ").status_code, 410)  # right key, no such game
+        self.assertNotIn("Referrer-Policy", self.client.get("/", auth=("", "host")).headers)
+
+    def test_join_key_must_be_typeable(self):
+        for key in ("K7XQ2", "K7XQ2M/", "K7XQ2M-", "K7XQ0M", "K7X Q2M", "K7XQ2M*"):
+            with self.assertRaises(ValueError, msg=key):
+                create_app(self.db, password="", media_dir=self.media, seed=[], join_key=key)
+        with mock.patch.dict(os.environ, {"KVISS_JOIN_KEY": " k7xq2m "}):
+            app = create_app(self.db, password="", media_dir=self.media, seed=[])
+        with app.test_request_context():
+            self.assertEqual(flask.url_for("join", code="ABCD"), "/spill/K7XQ2M-ABCD")
 
 
     def test_player_names_are_checked(self):

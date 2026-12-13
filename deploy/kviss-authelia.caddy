@@ -1,0 +1,34 @@
+# Site block for kviss behind Authelia (or another forward_auth login), with players let in by link only.
+# See "Behind Authelia" in docs/deploy.md. Import it from your main Caddyfile instead of kviss.caddy.
+#
+# The players' links are /spill/<key>-<code>. Caddy reads the key from its own environment, set to the same
+# value as the app's KVISS_JOIN_KEY (e.g. KVISS_JOIN_KEY=K7XQ2M in /etc/default/caddy, or a systemd override),
+# or replace {$KVISS_JOIN_KEY:unset!} with the key itself. Without the variable, the rule becomes
+# /spill/unset!*, which no link matches: players then get the login page, never a way past it.
+# Don't leave the variable set but empty: that makes the rule /spill/*.
+kviss.sonhal.no {
+	encode gzip
+
+	# Must match what the app lets players reach without the host password: the four /spill routes
+	# (PLAYER_ENDPOINTS in app.py) and the static files in guard() there.
+	@player path /spill/{$KVISS_JOIN_KEY:unset!}* /static/style.css /static/app.js /static/buzz.js /static/icon.svg /static/icon-180.png /static/manifest.webmanifest
+
+	handle @player {
+		reverse_proxy 127.0.0.1:8000 {
+			# Authelia didn't check these requests, so nobody may claim to be logged in on them.
+			header_up -Remote-User
+			header_up -Remote-Groups
+			header_up -Remote-Name
+			header_up -Remote-Email
+		}
+	}
+
+	handle {
+		# Authelia's address and endpoint (4.38 and later); adjust to your setup.
+		forward_auth 127.0.0.1:9091 {
+			uri /api/authz/forward-auth
+			copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+		}
+		reverse_proxy 127.0.0.1:8000
+	}
+}

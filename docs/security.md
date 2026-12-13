@@ -13,6 +13,17 @@
   minutes, and every name that joins shows on the TV). After the lobby closes, only a registered device's cookie
   can buzz or answer. The invitation stops working when the game is ended early. Without a password anyone can open
   the host pages too.
+- **Join key** (`KVISS_JOIN_KEY`, for a site behind a login proxy such as Authelia). The players' links become
+  `/spill/<key>-<code>` (also accepted without the hyphen and in any letter case), and a link without the right key
+  matches no page at all. The point is the proxy: it lets only paths starting with `/spill/<key>` (and the six player
+  static files) past its login, so scanners and anyone without the link never reach the app; they get the login page
+  ([deploy.md](deploy.md#behind-authelia-players-join-by-link)). The key keeps strangers out, not guests: it is
+  printed in every QR code and link, ends up in phones' browser history and in the proxy's access log if it keeps
+  one, and works until you change it. Player pages send `Referrer-Policy: same-origin`, so the key isn't passed to
+  another site in the `Referer` header. Only letters and digits from the game codes' alphabet are accepted (at least
+  6), so the key can't change what the proxy rule matches; the app won't start with any other value. To change it,
+  set the new key in both places and restart kviss and Caddy between games: the old links stop working, and so
+  do the cookies of players who joined with them.
 - The quiz API, the upload page and the quiz builder need the host password. Request bodies over 1 MB are refused (`413`). Further
   protection of `/api/` (rate limits, IP allow-lists) belongs in the Caddy config in front of the app.
 - All input is parsed by Pydantic models in `schemas.py` before the app uses it. An upload is checked in full
