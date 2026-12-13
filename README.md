@@ -24,6 +24,8 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 - **Nothing is lost on a reload.** Every action is saved to SQLite, so a reloaded phone or restarted server
   picks up the same game. **Angre** (undo) reverts up to 50 steps.
 - **History and results.** Every finished game is kept, with a per-question grid of who answered what.
+- **Statistikk** (`/statistikk`). Pick one or more players and compare them across every game: a leaderboard
+  with wins, points and hit rate, trend charts, best categories, head-to-head records and fun awards.
 - **Classic games work without JavaScript.** Live registration updates and buzzers need JavaScript.
 
 [docs/playing.md](docs/playing.md) describes every screen and rule in detail.
@@ -35,7 +37,7 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 | Backend | Python 3.11+ with [Flask](https://flask.palletsprojects.com), served by gunicorn (one worker, see `app.py`) |
 | Validation | [Pydantic](https://docs.pydantic.dev) models in `schemas.py` for quiz JSON and every form post |
 | Storage | SQLite (`kviss.db`) through the standard library, with parameterised SQL |
-| Frontend | Jinja templates, plain CSS, and vanilla JavaScript (`static/app.js` for polish, `static/builder.js` for the quiz builder) |
+| Frontend | Jinja templates, plain CSS, and vanilla JavaScript (`static/app.js` for polish, `static/builder.js` for the quiz builder, `static/stats.js` for the stats charts) |
 | Packaging | Docker image on `ghcr.io/sonhal/kviss`, or systemd + venv behind Caddy |
 | CI | GitHub Actions: ruff, hadolint, shellcheck, unit tests on 3.11 and 3.12, browser tests, Docker build, automatic releases |
 
@@ -44,10 +46,11 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
 ```
 app.py              the whole web app: routes, game logic, SQLite store, `python app.py import` CLI
 schemas.py          Pydantic models for quiz files and form input
+stats.py            the numbers behind /statistikk, worked out from the stored games
 templates/          Jinja templates, one per screen (partials start with _)
 static/             CSS, JavaScript, icons, PWA manifest, and the downloadable quiz template
 tests/test_app.py   unit tests (unittest + Flask's test client)
-tests/browser/      the quiz builder in headless Chromium (Playwright; skipped when it isn't installed)
+tests/browser/      the quiz builder and stats page in headless Chromium (Playwright; skipped when it isn't installed)
 quiz.json           quizzes imported into an empty database on first start
 quiz-example.json
 deploy/             systemd unit and Caddy site block for a VPS

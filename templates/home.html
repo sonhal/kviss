@@ -4,7 +4,8 @@
 {% block content %}
 <header class="topbar">
   <h1>Kviss</h1>
-  <nav><a class="tool" href="{{ url_for('latest_admin') }}" aria-label="Admin">⚙</a></nav>
+  <nav><a class="tool" href="{{ url_for('stats_page') }}">📊 Statistikk</a>
+    <a class="tool" href="{{ url_for('latest_admin') }}" aria-label="Admin">⚙</a></nav>
 </header>
 
 <main class="admin home">
