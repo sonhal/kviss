@@ -44,7 +44,7 @@
   {% from "_manual_final.html" import manual_entry %}
   <p class="host-progress">{{ {"category": "Innsats", "question": "Svar", "answer": "Vurdering"}[final.phase] }}</p>
   <ul class="host-final" {% if final.phase in ("category", "question") %}
-      data-entries="{{ game.room.code }}-{{ final.phase }}-{{ game.state.scores|join(',') }}"{% endif %}>
+      data-entries="{{ game.code }}-{{ final.phase }}-{{ game.state.scores|join(',') }}"{% endif %}>
     {% for p in game.final_players() %}
     <li>{{ quiz.players[p] }}:
       {% if game.final_visible(p) %}

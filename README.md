@@ -16,7 +16,7 @@ score as the teams answer. The screens are in Norwegian (bokmål); the code, con
   file (MP3, M4A/MP4, AAC or WAV) uploaded in the quiz builder, with start and end times. **Lydfiler** (`/lydfiler`)
   lists the songs with the quizzes that use them, and renames and deletes them.
 - **A podium at the end.** The host reveals 3rd, 2nd and 1st place one tap at a time, with confetti.
-- **A host view** (`/vert`). Open it on a second device to see the answer while the TV shows only the question.
+- **A host view** (`/vert/<code>`). Open it on a second device to see the answer while the TV shows only the question.
   In a dynamic final, the host can also enter missing wagers and answers privately.
 - **Quizzes are stored and reusable.** Write them in the browser builder (`/lag`), upload JSON files (`/last-opp`),
   or use the REST API. Each game keeps its own copy of the quiz, so editing a quiz never changes a running game or

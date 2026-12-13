@@ -61,6 +61,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-size: clamp(12px, 2.6vmin, 20px);
 }
 
+/* A newer game has started while this page shows the old one. */
+.newer-game {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4em 0.8em;
+  margin: 0;
+  padding: 0.4em 1em;
+  background: var(--gold);
+  color: var(--bg);
+  font-size: clamp(12px, 2.6vmin, 20px);
+}
+.newer-game .tool { border-color: var(--bg); color: var(--bg); font-weight: bold; }
+
 /* --- board -------------------------------------------------------------- */
 
 .board {

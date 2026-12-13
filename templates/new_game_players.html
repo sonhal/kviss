@@ -47,9 +47,9 @@
           value="{{ final_seconds }}" inputmode="numeric"{% if not chosen.final %} disabled{% endif %}> sekunder</label>
       </div>
       {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-      {% if game and game.in_progress() %}
+      {% if ongoing %}
       <label class="confirm"><input type="checkbox" name="confirm" value="yes" required>
-        Avslutt spillet som pågår ({{ game.name }}, {{ game.state.used|length }} av {{ game.total_questions() }}
+        Avslutt spillet som pågår ({{ ongoing.name }}, {{ ongoing.state.used|length }} av {{ ongoing.total_questions() }}
         spørsmål spilt). Det lagres i historikken.</label>
       {% endif %}
       <button class="start">Start spillet</button>

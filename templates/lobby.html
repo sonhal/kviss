@@ -6,7 +6,7 @@
   <h1>{{ game_name }}</h1>
   <nav><a class="tool" href="{{ url_for('home') }}">← Hjem</a></nav>
 </header>
-<main class="admin lobby" data-lobby data-live-url="{{ url_for('board_live', code=game.room.code) }}">
+<main class="admin lobby" data-lobby data-live-url="{{ url_for('board_live') }}">
   <section>
     <h2>Bli med i spillet</h2>
     <img class="join-qr" src="{{ qr }}" alt="Skann for å bli med">
@@ -21,7 +21,7 @@
     <h2>Deltakere · <span data-count>{{ quiz.players|length }}</span></h2>
     <p data-empty {% if quiz.players %}hidden{% endif %}>Venter på deltakere …</p>
     <ul class="roster" aria-live="polite">{% for name in quiz.players %}<li>{{ name }}</li>{% endfor %}</ul>
-    <form class="players-form" method="post" action="{{ url_for('start_board', code=game.room.code) }}">
+    <form class="players-form" method="post" action="{{ url_for('start_board') }}">
       <button class="start" {% if not quiz.players %}disabled{% endif %}>Start spillet →</button>
     </form>
     <p class="muted">Påmeldingen stenger når du starter spillet.</p>

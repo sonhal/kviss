@@ -6,7 +6,7 @@
 <header class="topbar">
   <h1>Lydfiler</h1>
   <nav>
-    <a class="tool" href="{{ url_for('admin') }}">← Admin</a>
+    <a class="tool" href="{{ url_for('latest_admin') }}">← Admin</a>
     <a class="tool" href="{{ url_for('home') }}" aria-label="Hjem">⌂</a>
   </nav>
 </header>
@@ -32,7 +32,7 @@
   <section class="media-clean" aria-live="polite">
     <h2>Slette ubrukte filer?</h2>
     <p>Ingen lagret kviss bruker disse {{ clean|length }} filene ({{ size_text(clean|sum(attribute='size')) }}),
-      og de spilles ikke på TV-en nå. Avsluttede spill trenger dem ikke.</p>
+      og ingen spill som pågår bruker dem. Tidligere spill som brukte dem, får ikke lyd på de spørsmålene.</p>
     <form method="post" action="{{ url_for('media_clean') }}">
       <input type="hidden" name="confirm" value="yes">
       <ul>
@@ -82,17 +82,17 @@
         </div>
         <audio controls preload="none" src="{{ url_for('preview_audio', name=f.name) }}"></audio>
         <p class="media-use">
-          {% if f.on_tv %}<span class="media-tag">På TV-en nå</span>{% endif %}
+          {% if f.in_play %}<span class="media-tag">I spill som pågår</span>{% endif %}
           {% if f.quizzes %}Brukes i
             {% for q in f.quizzes %}<a class="gold" href="{{ url_for('edit_quiz', slug=q.slug) }}">{{ q.title }}</a>
               {%- if not loop.last %}, {% endif %}{% endfor %}
-          {% elif not f.on_tv %}<span class="muted">Ikke i bruk</span>{% endif %}
+          {% elif not f.in_play %}<span class="muted">Ikke i bruk</span>{% endif %}
         </p>
         <div class="media-actions">
           <details class="media-rename">
             <summary class="tool">Gi nytt navn</summary>
-            {% if f.on_tv %}
-            <p class="muted">Spillet på TV-en bruker filen. Den kan få nytt navn når et nytt spill er startet.</p>
+            {% if f.in_play %}
+            <p class="muted">Et spill som pågår bruker filen. Den kan få nytt navn når spillet er ferdig eller avsluttet.</p>
             {% else %}
             <form method="post" action="{{ url_for('media_rename') }}">
               <input type="hidden" name="name" value="{{ f.name }}">
@@ -120,7 +120,7 @@
     </form>
     {% endif %}
     <p class="muted">En fil som brukes i en kviss, kan ikke slettes. Fjern den fra spørsmålene i Lag kviss først.
-      Avsluttede spill bruker ikke filene, så de påvirkes ikke.</p>
+      Tidligere spill som åpnes igjen, får ikke lyd på spørsmål med en fil som er slettet eller har fått nytt navn.</p>
     {% else %}
     <p class="muted">Ingen lydfiler ennå.</p>
     {% endif %}

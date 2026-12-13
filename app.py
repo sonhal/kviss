@@ -31,7 +31,7 @@ from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import segno
-from flask import (Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory,
+from flask import (Flask, Response, abort, g, jsonify, redirect, render_template, request, send_from_directory,
                    url_for)
 from werkzeug.exceptions import RequestEntityTooLarge
 
@@ -133,14 +133,26 @@ CREATE TABLE IF NOT EXISTS games (
     players    TEXT NOT NULL,           -- JSON list of names
     state      TEXT NOT NULL,           -- JSON: scores, used, wrong, Daily Doubles, final, undo history
     started_at TEXT NOT NULL,
-    ended_at   TEXT,                    -- NULL for the game on the TV right now
-    finished_at TEXT                    -- when the winner was announced; NULL while unfinished (undo clears it)
+    ended_at   TEXT,                    -- when it was ended early (Avslutt, or a new game); NULL otherwise
+    finished_at TEXT,                   -- when the winner was announced; NULL while unfinished (undo clears it)
+    code       TEXT                     -- the game's address: /brett/<code>, /spill/<code>, ... (see new_code)
 );
--- At most one current game.
-CREATE UNIQUE INDEX IF NOT EXISTS one_current_game ON games ((ended_at IS NULL)) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS games_by_quiz ON games (quiz_id);
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 """
+
+
+# A game's code: four characters, without the look-alikes I/O/0/1, so it can be read off the TV and typed.
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+CODE_LENGTH = 4
+
+
+def new_code(db):
+    """A code no game in the database has. 32^4 is about a million, so a clash is rare; draw again if so."""
+    while True:
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+        if db.execute("SELECT 1 FROM games WHERE code = ?", (code,)).fetchone() is None:
+            return code
 
 
 def game_over(quiz, state):
@@ -216,6 +228,13 @@ class Store:
                     if game_over(json.loads(row["quiz"]), json.loads(row["state"])):
                         db.execute("UPDATE games SET finished_at = ? WHERE id = ?",
                                    (row["ended_at"] or now(), row["id"]))
+            # Version 3 databases allowed only one game without ended_at, and games had no code.
+            db.execute("DROP INDEX IF EXISTS one_current_game")
+            if "code" not in {col["name"] for col in db.execute("PRAGMA table_info(games)")}:
+                db.execute("ALTER TABLE games ADD COLUMN code TEXT")
+                for row in db.execute("SELECT id FROM games ORDER BY id").fetchall():
+                    db.execute("UPDATE games SET code = ? WHERE id = ?", (new_code(db), row["id"]))
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS games_by_code ON games (code)")
 
     @contextmanager
     def _db(self):
@@ -295,45 +314,61 @@ class Store:
     # --- games -------------------------------------------------------------
 
     def start_game(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False):
-        """End the current game and start a new one, with `daily_doubles` Daily Doubles hidden
-        on the board, and Final Jeopardy with a countdown of `final_seconds` (0 = none) if the
-        quiz has a final question. Returns the new game's row, or None if there is no such quiz.
-        A current game where nothing was scored is dropped instead of being kept in the history."""
+        """Start a new game, with `daily_doubles` Daily Doubles hidden on the board, and Final Jeopardy
+        with a countdown of `final_seconds` (0 = none) if the quiz has a final question.
+
+        Only one game is meant to be played at a time, so the games still in progress are ended:
+        kept in the history if something was scored, else dropped. Returns (the new game's row,
+        when the others ended, the ids of the ended games, the ids of the dropped games), or None
+        if there is no such quiz."""
         with self._db() as db:
             quiz = db.execute("SELECT id, data FROM quizzes WHERE slug = ?", (slug,)).fetchone()
             if quiz is None:
                 return None
-            current = db.execute("SELECT id, state FROM games WHERE ended_at IS NULL").fetchone()
-            if current and not json.loads(current["state"])["history"]:
-                db.execute("DELETE FROM games WHERE id = ?", (current["id"],))
-            elif current:
-                db.execute("UPDATE games SET ended_at = ? WHERE id = ?", (now(), current["id"]))
+            stamp, ended, dropped = now(), [], []
+            for row in db.execute("SELECT id, state FROM games WHERE ended_at IS NULL AND finished_at IS NULL"):
+                (ended if json.loads(row["state"])["history"] else dropped).append(row["id"])
+            db.executemany("UPDATE games SET ended_at = ? WHERE id = ?", [(stamp, i) for i in ended])
+            db.executemany("DELETE FROM games WHERE id = ?", [(i,) for i in dropped])
             data = json.loads(quiz["data"])
             state = fresh_state(len(players), pick_daily_doubles(data, daily_doubles),
                                 final_seconds if data.get("final") else 0)
             if dynamic:
-                code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))
-                state["room"] = {"code": code, "open": True, "devices": {}}
+                state["room"] = {"open": True, "devices": {}}
             game_id = db.execute(
-                "INSERT INTO games (quiz_id, quiz, name, players, state, started_at) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO games (quiz_id, quiz, name, players, state, started_at, code) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (quiz["id"], quiz["data"], name or None, json.dumps(players, ensure_ascii=False),
-                 json.dumps(state), now())).lastrowid
-            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
+                 json.dumps(state), stamp, new_code(db))).lastrowid
+            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone(), stamp, ended, dropped
 
-    def current_game(self):
+    def end_game(self, game_id):
+        """Avslutt: end a game that is still in progress. Returns when, or None if it already was over."""
+        stamp = now()
         with self._db() as db:
-            return db.execute("SELECT * FROM games WHERE ended_at IS NULL").fetchone()
+            changed = db.execute("UPDATE games SET ended_at = ? WHERE id = ? AND ended_at IS NULL AND finished_at IS NULL",
+                                 (stamp, game_id)).rowcount
+        return stamp if changed else None
+
+    def game_by_code(self, code):
+        with self._db() as db:
+            return db.execute("SELECT * FROM games WHERE code = ?", (code,)).fetchone()
+
+    def latest_game(self):
+        with self._db() as db:
+            return db.execute("SELECT * FROM games ORDER BY id DESC LIMIT 1").fetchone()
+
+    def ongoing_quizzes(self):
+        """The quizzes of the games in progress, as they were frozen when each game started."""
+        with self._db() as db:
+            rows = db.execute("SELECT quiz FROM games WHERE ended_at IS NULL AND finished_at IS NULL").fetchall()
+        return [json.loads(row["quiz"]) for row in rows]
 
     def games(self, limit=20, past=False):
         """The newest games first. past=True keeps only the games that are over: played to the end
-        (the current game too, once its winner is announced) or replaced by a newer game."""
+        (once the winner is announced) or ended early."""
         where = "WHERE ended_at IS NOT NULL OR finished_at IS NOT NULL" if past else ""
         with self._db() as db:
             return db.execute(f"SELECT * FROM games {where} ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-
-    def game(self, game_id):
-        with self._db() as db:
-            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
 
     def save_state(self, game_id, state, finished_at=None, players=None):
         with self._db() as db:
@@ -365,8 +400,9 @@ class Game:
     """One game: a frozen quiz, its players and their progress. Guarded by a lock
     and saved after every change."""
 
-    def __init__(self, row, store=None, version=None):
+    def __init__(self, row, store=None):
         self.id = row["id"]
+        self.code = row["code"]
         self.store = store
         # Templates read the players from quiz.players, as when they lived in the quiz file.
         self.quiz = {**json.loads(row["quiz"]), "players": json.loads(row["players"])}
@@ -383,7 +419,7 @@ class Game:
         self.turn = None
         self.buzzer = None
         self.revealed = False
-        self.version = secrets.randbelow(1 << 30) if version is None else version
+        self.version = secrets.randbelow(1 << 30)
 
     # --- persistence -------------------------------------------------------
 
@@ -432,8 +468,8 @@ class Game:
         return "finished" if self.finished_at else "abandoned" if self.ended_at else "ongoing"
 
     def in_progress(self):
-        """Something was scored and the board isn't finished: starting another game would cut it short."""
-        return bool(self.state["history"]) and not self.is_over()
+        """Something was scored, the game isn't over and wasn't ended: starting another game would cut it short."""
+        return bool(self.state["history"]) and not self.is_over() and not self.ended_at
 
     def can_undo(self):
         return bool(self.state["history"])
@@ -815,24 +851,62 @@ class Game:
 
 
 class Kviss:
-    """The quiz library, and the one game that is on the TV right now (or None)."""
+    """The quiz library, and the games, each at its own code. A game is loaded the first time it is
+    opened and then kept, so everyone who opens it shares one Game: its lock, and the live state the
+    database doesn't have (the question on the TV, who buzzed)."""
 
     def __init__(self, store, media_dir):
         self.store = store
         self.media_dir = Path(media_dir)
-        self.lock = threading.Lock()
-        row = store.current_game()
-        self.game = Game(row, store) if row else None
+        self.lock = threading.Lock()  # starting and ending games, joining, renaming audio
+        self._loaded = {}  # code -> Game
+        self._loading = threading.Lock()
+        row = store.latest_game()
+        self.latest_code = row["code"] if row else None
+
+    def get(self, code):
+        """The game with this code (any letter case), or None."""
+        code = code.upper()
+        with self._loading:
+            game = self._loaded.get(code)
+            if game is None:
+                row = self.store.game_by_code(code)
+                if row is None:
+                    return None
+                game = self._loaded[code] = Game(row, self.store)
+            return game
+
+    def latest(self):
+        """The newest game, the one the start pages lead to (or None)."""
+        return self.get(self.latest_code) if self.latest_code else None
 
     def start(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False):
         with self.lock:
-            row = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic)
-            if row is None:
+            started = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic)
+            if started is None:
                 return None
-            # Continue the version count so the host view always notices the switch.
-            old = self.game
-            self.game = Game(row, self.store, version=old.version + 1 if old else None)
-            return self.game
+            row, stamp, ended, dropped = started
+            with self._loading:
+                for code, game in list(self._loaded.items()):
+                    if game.id in dropped:
+                        del self._loaded[code]
+                    elif game.id in ended:
+                        game.ended_at = stamp
+                game = self._loaded[row["code"]] = Game(row, self.store)
+            self.latest_code = game.code
+            return game
+
+    def end(self, game):
+        """Avslutt: end a game in progress early. It stays in the history and can still be opened."""
+        with self.lock:
+            stamp = self.store.end_game(game.id)
+            if stamp:
+                game.ended_at = stamp
+
+    def ongoing_audio(self):
+        """The audio files of the games in progress, which must keep their names."""
+        return {q["audio"] for quiz in self.store.ongoing_quizzes() for cat in quiz["categories"]
+                for q in cat["questions"] if q.get("audio")}
 
 
 # --- web app ------------------------------------------------------------------
@@ -895,11 +969,35 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     def when(stamp):
         return datetime.fromisoformat(stamp).astimezone(tz).strftime("%d.%m.%Y %H:%M") if stamp else ""
 
+    # Every page of a game has its code in the URL. This loads the game before the view runs (g.game,
+    # None for an unknown code), and url_for fills in the code from there, so a page links to the
+    # same game's pages without naming it: url_for("board") on /vert/ATGH gives /brett/ATGH.
+    @app.url_value_preprocessor
+    def load_game(endpoint, values):
+        if values and "code" in values:
+            g.game = kviss.get(values.pop("code"))
+
+    @app.url_defaults
+    def add_code(endpoint, values):
+        game = g.get("game")
+        if game and "code" not in values and app.url_map.is_endpoint_expecting(endpoint, "code"):
+            values["code"] = game.code
+
+    # Host pages show a banner when a newer game has started, so nobody keeps scoring last game's board.
+    NEWER_GAME_PAGES = {"board", "question", "rules", "host", "admin"}
+
     @app.context_processor
     def inject():
-        game = kviss.game
-        return {"game": game, "quiz": game.quiz if game else {"title": "Kviss"},
-                "game_name": game.name if game else "Kviss"}
+        game = g.get("game")
+        ctx = {"game": game, "quiz": game.quiz if game else {"title": "Kviss"},
+               "game_name": game.name if game else "Kviss", "newer": None, "newer_poll": None}
+        if game and request.endpoint in NEWER_GAME_PAGES:
+            ctx["newer"], ctx["newer_poll"] = newer_game(game), url_for("newer_game_banner")
+        return ctx
+
+    def newer_game(game):
+        latest = kviss.latest()
+        return latest if latest and latest.id > game.id else None
 
     def form(model):
         """The posted form, validated by a schemas.py model. Bad values (only possible with a
@@ -910,37 +1008,42 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             abort(400)
 
     def current_game(allow_lobby=False):
-        """The game on the TV, or abort with a redirect to the landing page."""
-        game = kviss.game
+        """The game in the URL, or abort with a redirect to the landing page if there is no such game."""
+        game = g.get("game")
         if game is None:
             abort(redirect(url_for("home")))
         if game.waiting and not allow_lobby:
             abort(redirect(url_for("board")))
         return game
 
+    def to_latest(endpoint):
+        """/brett, /vert and /admin without a code: the newest game's page, or the landing page."""
+        game = kviss.latest()
+        return redirect(url_for(endpoint, code=game.code) if game else url_for("home"))
+
     # --- landing page and results ------------------------------------------
 
     @app.get("/")
     def home():
         past = [Game(row) for row in store.games(limit=50, past=True)]
-        return render_template("home.html", past=past, version=version)
+        latest = kviss.latest()
+        return render_template("home.html", past=past, version=version, latest=latest)
 
-    @app.get("/resultat/<int:game_id>")
-    def results(game_id):
-        game = kviss.game
-        if game is None or game.id != game_id:  # the current game is read live, the rest from the database
-            row = store.game(game_id)
-            if row is None:
-                abort(404)
-            game = Game(row)
+    @app.get("/resultat/<code>")
+    def results():
+        game = g.get("game")
+        if game is None:
+            abort(404)
         rows = max(len(cat["questions"]) for cat in game.quiz["categories"])
         return render_template("results.html", g=game, rows=rows)
 
     # --- player devices and lobby --------------------------------------------
 
-    def invited_game(code):
-        game = kviss.game
-        if not game or not game.room or game.room["code"] != code.upper():
+    def invited_game():
+        """The game in a player link. Gone (410) if it has no players' devices, was ended early, or was
+        dropped by a new game before anything was scored."""
+        game = g.get("game")
+        if not game or not game.room or game.ended_at or kviss.get(game.code) is not game:
             abort(410, "Spillet er ikke lenger tilgjengelig.")
         return game
 
@@ -951,10 +1054,10 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         return game.room["devices"].get(device_id(request.cookies.get("kviss_player", "")))
 
     @app.route("/spill/<code>", methods=["GET", "POST"])
-    def join(code):
+    def join():
         submitted = request.form.to_dict() if request.method == "POST" else None
-        with kviss.lock:  # don't let a replacement game reuse the row during registration
-            game = invited_game(code)
+        with kviss.lock:  # don't let a new game drop this one during registration
+            game = invited_game()
             with game.lock:
                 player = device_player(game)
                 if player is None and game.waiting and submitted is not None:
@@ -964,7 +1067,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                         game.register(entry.name, device_id(token))
                     except FormError as e:
                         return render_template("player.html", error=str(e), limit=MAX_NAME), 400
-                    response = redirect(url_for("join", code=code))
+                    response = redirect(url_for("join"))
                     response.set_cookie("kviss_player", token, httponly=True, samesite="Lax", path="/spill")
                     return response
         if player is not None:
@@ -974,8 +1077,8 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         return render_template("player.html", limit=MAX_NAME)
 
     @app.get("/spill/<code>/status")
-    def player_status(code):
-        game = invited_game(code)
+    def player_status():
+        game = invited_game()
         with game.lock:
             player = device_player(game)
             if player is None:
@@ -983,16 +1086,16 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             return jsonify(game.buzz_status(player))
 
     @app.post("/spill/<code>/buzz")
-    def buzz(code):
-        game = invited_game(code)
+    def buzz():
+        game = invited_game()
         player = device_player(game)
         if player is None:
             abort(403)
         return jsonify(game.buzz(player, request.form.get("turn")))
 
     @app.post("/spill/<code>/finale")
-    def player_final(code):
-        game = invited_game(code)
+    def player_final():
+        game = invited_game()
         player = device_player(game)
         if player is None:
             abort(403)
@@ -1000,21 +1103,23 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             game.submit_final(player, parse_form(FinalEntryForm, request.form.to_dict()))
         except FormError as e:
             return render_template("player.html", player=game.quiz["players"][player], error=str(e)), 400
-        return redirect(url_for("join", code=code))
+        return redirect(url_for("join"))
 
-    @app.post("/brett/start/<code>")
-    def start_board(code):
+    @app.post("/brett/<code>/start")
+    def start_board():
         with kviss.lock:
-            game = invited_game(code)
+            game = current_game(allow_lobby=True)
             with game.lock:
                 if game.waiting and game.quiz["players"]:
                     game.room["open"] = False
                     game._save()
         return redirect(url_for("board"))
 
-    @app.get("/brett/live/<code>")
-    def board_live(code):
-        game = invited_game(code)
+    @app.get("/brett/<code>/live")
+    def board_live():
+        game = current_game(allow_lobby=True)
+        if not game.room:
+            abort(404)
         with game.lock:
             if game.waiting:
                 return jsonify(players=game.quiz["players"])
@@ -1027,11 +1132,23 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     # --- the game on the TV --------------------------------------------------
 
     @app.get("/brett")
+    def latest_board():
+        return to_latest("board")
+
+    @app.get("/brett/<code>/nyere")
+    def newer_game_banner():
+        """Polled by app.js on the host pages: the banner for a newer game, or 204 while there is none."""
+        newer = newer_game(current_game(allow_lobby=True))
+        if newer is None:
+            return Response(status=204)
+        return jsonify(name=newer.name, url=url_for("board", code=newer.code))
+
+    @app.get("/brett/<code>")
     def board():
         game = current_game(allow_lobby=True)
         if game.waiting:
             scheme = "https" if request.headers.get("X-Forwarded-Proto") == "https" else request.scheme
-            link = url_for("join", code=game.room["code"], _external=True, _scheme=scheme)
+            link = url_for("join", _external=True, _scheme=scheme)
             qr = segno.make_qr(link).png_data_uri(scale=6)
             return render_template("lobby.html", link=link, qr=qr)
         game.set_current(None)
@@ -1043,16 +1160,16 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         rows = max(len(cat["questions"]) for cat in cats)
         return render_template("board.html", rows=rows)
 
-    # Final Jeopardy: /brett shows it once the board is empty. The host moves it on step by step.
+    # Final Jeopardy: the board shows it once it is empty. The host moves it on step by step.
 
-    @app.post("/finale/sporsmal")
+    @app.post("/brett/<code>/finale/sporsmal")
     def final_question():
         current_game().show_final_question()
         return redirect(url_for("board"))
 
-    @app.post("/finale/<code>/lever/<int:player>")
-    def host_final_entry(code, player):
-        game = invited_game(code)
+    @app.post("/brett/<code>/finale/lever/<int:player>")
+    def host_final_entry(player):
+        game = current_game()
         from_host = request.args.get("view") == "host"
         if not game.device_final() or not game.final_on():
             if from_host:
@@ -1066,17 +1183,17 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             return render_template("final_round.html", error=str(e)), 400
         return redirect(url_for("host" if from_host else "board"))
 
-    @app.post("/finale/<code>/vis/<int:player>")
-    def reveal_final(code, player):
-        invited_game(code).reveal_final(player)
+    @app.post("/brett/<code>/finale/vis/<int:player>")
+    def reveal_final(player):
+        current_game().reveal_final(player)
         return redirect(url_for("board"))
 
-    @app.post("/finale/innsats")
+    @app.post("/brett/<code>/finale/innsats")
     def final_bets():
         current_game().start_final_bets()
         return redirect(url_for("board"))
 
-    @app.post("/finale/vis-svar")
+    @app.post("/brett/<code>/finale/vis-svar")
     def final_answer():
         game = current_game()
         wagers = {}
@@ -1090,18 +1207,18 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             return render_template("final_round.html", error=error, form=request.form), 400
         return redirect(url_for("board"))
 
-    @app.post("/finale/svar")
+    @app.post("/brett/<code>/finale/svar")
     def final_judge():
         verdict = form(FinalJudgeForm)
         current_game().judge_final(verdict.player, verdict.result == "correct")
         return redirect(url_for("board"))
 
-    @app.post("/finale/ferdig")
+    @app.post("/brett/<code>/finale/ferdig")
     def final_done():
         current_game().finish_final()
         return redirect(url_for("board"))
 
-    @app.get("/q/<int:c>/<int:r>")
+    @app.get("/brett/<code>/q/<int:c>/<int:r>")
     def question(c, r):
         game = current_game()
         q = game.question(c, r)
@@ -1118,7 +1235,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         return render_template("question.html", c=c, r=r, q=q, category=category,
                                reveal=reveal or game.revealed, test=test)
 
-    @app.post("/q/<int:c>/<int:r>/wager")
+    @app.post("/brett/<code>/q/<int:c>/<int:r>/wager")
     def wager(c, r):
         game = current_game()
         q = game.question(c, r)
@@ -1134,7 +1251,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                                    category=game.quiz["categories"][c]["name"], form=request.form), 400
         return redirect(url_for("question", c=c, r=r))
 
-    @app.post("/q/<int:c>/<int:r>/judge")
+    @app.post("/brett/<code>/q/<int:c>/<int:r>/judge")
     def judge(c, r):
         game = current_game()
         if game.question(c, r) is None:
@@ -1146,7 +1263,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         reveal = {"reveal": "1"} if verdict.reveal else {}
         return redirect(url_for("question", c=c, r=r, **reveal))
 
-    @app.get("/regler")
+    @app.get("/brett/<code>/regler")
     def rules():
         game = current_game()
         values = [q["value"] for cat in game.quiz["categories"] for q in cat["questions"]]
@@ -1154,8 +1271,8 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
 
     # Host view follows the TV live and can fill in missing device entries in the final.
     def host_context():
-        game = kviss.game
-        ctx = {"current": None, "version": game.version if game else 0}
+        game = current_game(allow_lobby=True)
+        ctx = {"current": None, "version": game.version}
         if game and game.current:
             c, r, test = game.current
             ctx["current"] = {
@@ -1170,10 +1287,14 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         return ctx
 
     @app.get("/vert")
+    def latest_host():
+        return to_latest("host")
+
+    @app.get("/vert/<code>")
     def host():
         return render_template("host.html", **host_context())
 
-    @app.get("/vert/panel")
+    @app.get("/vert/<code>/panel")
     def host_panel():
         # Polled by app.js. 204 = nothing changed since the version the page already shows.
         ctx = host_context()
@@ -1183,11 +1304,11 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         resp.headers["Cache-Control"] = "no-store"
         return resp
 
-    @app.get("/media/<path:name>")
+    @app.get("/media/<code>/<path:name>")
     def media(name):
-        # Only files the current quiz refers to; send_from_directory also refuses paths
+        # Only files the game's quiz refers to; send_from_directory also refuses paths
         # outside the folder. It answers Range requests, which Safari needs to play and seek audio.
-        game = kviss.game
+        game = g.get("game")
         if game is None or name not in game.audio_files:
             abort(404)
         return send_from_directory(kviss.media_dir, name)
@@ -1203,18 +1324,21 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         chosen = store.quiz(slug)
         if chosen is None:
             abort(404)
-        game = kviss.game
+        # Starting ends the game in progress, so the page warns about it.
+        latest = kviss.latest()
+        ongoing = latest if latest and latest.in_progress() else None
         if request.method == "GET":
             players = chosen["players"] or store.last_players()
             name = f"{chosen['title']} · {datetime.now(tz):%d.%m.%Y}"  # a suggestion the host can change
             return render_template("new_game_players.html", chosen=chosen, name=name, players="\n".join(players),
-                                   with_final=False, final_seconds=store.last_final_seconds() or FINAL_SECONDS)
+                                   with_final=False, final_seconds=store.last_final_seconds() or FINAL_SECONDS,
+                                   ongoing=ongoing)
         try:
             entry = parse_form(NewGameForm, request.form.to_dict())
             if entry.daily_doubles > chosen["questions"]:
                 raise FormError(f"Kvissen har bare {chosen['questions']} spørsmål, så det kan ikke være flere "
                                 "Dagens dobbel enn det.")
-            if game and game.in_progress() and not entry.confirm:
+            if ongoing and not entry.confirm:
                 raise FormError("Kryss av for å avslutte spillet som pågår.")
         except FormError as e:
             return render_template("new_game_players.html", chosen=chosen, name=request.form.get("name", "").strip(),
@@ -1223,10 +1347,12 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                                    daily_double=request.form.get("daily_double") == "yes",
                                    daily_doubles=request.form.get("daily_doubles", "1"),
                                    with_final=request.form.get("final") == "yes",
-                                   final_seconds=request.form.get("final_seconds", FINAL_SECONDS)), 400
-        if kviss.start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic) is None:
+                                   final_seconds=request.form.get("final_seconds", FINAL_SECONDS),
+                                   ongoing=ongoing), 400
+        game = kviss.start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic)
+        if game is None:
             abort(404)  # deleted in the meantime
-        return redirect(url_for("board"))
+        return redirect(url_for("board", code=game.code))
 
     # --- uploading quizzes from the browser ------------------------------------
 
@@ -1286,7 +1412,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     @app.get("/lag/lyd/<path:name>")
     def preview_audio(name):
         """Any audio file in the media folder, so the builder can test a clip before the quiz is saved.
-        /media/ only serves the current game's files. send_from_directory refuses paths outside the folder."""
+        /media/ only serves the files of the game in its URL. send_from_directory refuses paths outside the folder."""
         if Path(name).suffix.lower() not in AUDIO_TYPES:
             abort(404)
         return send_from_directory(kviss.media_dir, name)
@@ -1314,8 +1440,8 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         return jsonify(file=name, format=fmt.label, reused=reused), 200 if reused else 201
 
     # --- the audio files in the media folder -------------------------------------
-    # /lydfiler lists them with the quizzes that use them, and uploads, renames and deletes them. A file the
-    # game on the TV plays can't be renamed or deleted (the game has its own copy of the quiz), and one a
+    # /lydfiler lists them with the quizzes that use them, and uploads, renames and deletes them. A file a
+    # game in progress plays can't be renamed or deleted (the game has its own copy of the quiz), and one a
     # stored quiz uses can't be deleted; renaming it updates those quizzes. kviss.lock keeps a game from
     # starting halfway through.
 
@@ -1326,15 +1452,15 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             for name in {question["audio"] for c in q["categories"] for question in c["questions"]
                          if question.get("audio")}:
                 used_by.setdefault(name, []).append(q)
-        on_tv = kviss.game.audio_files if kviss.game else set()
+        in_play = kviss.ongoing_audio()
         files = []
         for name in audio_files(kviss.media_dir):
             stat = (kviss.media_dir / name).stat()
             files.append({"name": name, "stem": Path(name).stem, "size": stat.st_size,
                           "modified": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
-                          "quizzes": used_by.get(name, []), "on_tv": name in on_tv})
+                          "quizzes": used_by.get(name, []), "in_play": name in in_play})
         for f in files:
-            f["unused"] = not f["quizzes"] and not f["on_tv"]
+            f["unused"] = not f["quizzes"] and not f["in_play"]
         total = sum(f["size"] for f in files)
         try:
             free = shutil.disk_usage(kviss.media_dir if kviss.media_dir.is_dir() else kviss.media_dir.parent).free
@@ -1407,9 +1533,9 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             f = media_file(files, request.form.get("name", ""))
             if f is None:
                 return media_page(404, error="Fant ikke den lydfilen. Er den slettet eller har fått nytt navn?")
-            if f["on_tv"]:
-                return media_page(409, error=f"«{f['name']}» brukes i spillet på TV-en nå, og kan ikke få nytt navn "
-                                             "før et nytt spill er startet.")
+            if f["in_play"]:
+                return media_page(409, error=f"«{f['name']}» brukes i et spill som pågår, og kan ikke få nytt navn "
+                                             "før spillet er ferdig eller avsluttet.")
             try:
                 new = audio.rename(kviss.media_dir, f["name"], new_name)
             except AudioError as e:
@@ -1472,29 +1598,45 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     # --- admin -------------------------------------------------------------
 
     @app.get("/admin")
+    def latest_admin():
+        game = kviss.latest()
+        if game:
+            return redirect(url_for("admin", code=game.code))
+        return render_template("admin.html", past=[])
+
+    @app.get("/admin/<code>")
     def admin():
+        current_game(allow_lobby=True)
         past = [Game(row) for row in store.games()]
         return render_template("admin.html", past=past)
 
-    @app.post("/adjust")
+    @app.post("/brett/<code>/adjust")
     def adjust():
         change = form(AdjustForm)
         current_game().adjust(change.player, change.delta)
         return redirect(url_for("admin"))
 
-    @app.post("/undo")
+    @app.post("/brett/<code>/undo")
     def undo():
         game = current_game()
         target = form(UndoForm).next
         game.undo()
         return redirect(url_for(target))
 
-    @app.post("/reset")
+    @app.post("/brett/<code>/reset")
     def reset():
         game = current_game()
         form(ConfirmForm)
         game.reset()
         return redirect(url_for("board"))
+
+    @app.post("/brett/<code>/avslutt")
+    def end_game():
+        """End a game in progress without starting a new one. It moves to the history."""
+        game = current_game(allow_lobby=True)
+        form(ConfirmForm)
+        kviss.end(game)
+        return redirect(url_for("results"))
 
     # --- JSON API for the quiz library ---------------------------------------
     # Same password as the rest of the app; anything beyond that is up to the proxy in front.
