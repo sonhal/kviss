@@ -92,6 +92,14 @@
     <p class="muted">Lydfiler (<code>"audio"</code>) må legges på serveren av den som drifter kviss før kvissen
       lastes opp. Test klippene under ⚙ Admin → Musikk før spillet.</p>
 
+    <h3>Bilder</h3>
+    <p>Et spørsmål kan vise et bilde sammen med spørsmålet (<code>"image"</code>) og et annet når svaret vises
+      (<code>"answer_image"</code>). Det samme gjelder finalen, men der vises bildene bare på TV-en, ikke på
+      deltakernes telefoner:</p>
+<pre><code>{ "value": 200, "question": "Denne fuglen kalles ofte «flygende rotter».",
+  "answer": "Måke", "image": "maake.jpg" }</code></pre>
+    <p class="muted">Bildene må ligge på serveren først. Last dem opp under ⚙ Admin → Mediefiler, eller i Lag kviss.</p>
+
     <h3 id="finale">Finale</h3>
     <p>En kviss kan ha ett finalespørsmål (som Final Jeopardy) med egen kategori. Legg det til etter
       <code>categories</code>:</p>

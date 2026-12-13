@@ -26,10 +26,15 @@
 - Builder drafts are stored unencrypted in the browser's `localStorage`, outside the password. Anyone who can use
   that browser profile can read them, so on a shared computer, save or delete drafts when you're done.
 - A `youtube` value must be exactly an 11-character ID (`A-Z a-z 0-9 _ -`), so the quiz file can't point the
-  player at anything else. `/media/<code>/` serves only the audio files that game's quiz names, from inside the `media/`
-  folder, and is behind the same password as everything else. The builder's **▶ Test** uses `/lag/lyd/`, which serves
-  any audio file (`.mp3`, `.m4a`, `.aac`, `.wav`) in `media/`, so a clip can be heard before the quiz is saved. It is
-  behind the password too, refuses other file types, and can't reach outside the folder.
+  player at anything else. `/media/<code>/` serves only the audio files and pictures that game's quiz names, from
+  inside the `media/` folder, and is behind the same password as everything else, so the players' phones can't load
+  them (the final's pictures are never sent to the phones at all). The builder's **▶ Test** uses `/lag/lyd/`, which
+  serves any audio file (`.mp3`, `.m4a`, `.aac`, `.wav`) in `media/`, so a clip can be heard before the quiz is
+  saved, and its picture previews use `/lag/bilde/`, which serves any picture (`.jpg`, `.jpeg`, `.png`, `.webp`,
+  `.gif`). Both are behind the password too, refuse other file types, and can't reach outside the folder.
+- Every response has `X-Content-Type-Options: nosniff`, so a browser uses the type the server sends (taken from the
+  extension, which an upload sets from the file's contents) and never guesses another one from the bytes. SVG is
+  never accepted as a picture: an SVG opened on its own is a page on kviss's origin that can run scripts.
 - **Audio uploads** (`POST /lag/lyd`, the builder's **⤒ Last opp lydfil**) need the password and pass the same-origin
   check. It is the only route that accepts bodies over 1 MB, up to 25 MB, and it checks the size again while it
   copies the file. The file's type is decided from its contents (`audio.py`: MP3 and ADTS frame headers, the RIFF/WAVE
@@ -40,8 +45,23 @@
   refused upload leaves nothing behind. There is no quota unless `KVISS_MEDIA_MAX_MB` is set: without it, anyone
   with the password can fill the disk 25 MB at a time. Werkzeug buffers uploads over 500 kB in a temporary file (in
   `/tmp`, which is memory in the Docker setup).
-- **Renaming and deleting audio files** (`/lydfiler`) is behind the password and the same-origin check. The posted
-  name must be one of the files the page lists (audio files in `media/`, no hidden files), so a hand-made request
+- **Picture uploads** (`POST /lag/bilde`, the builder's **⤒ Last opp bilde**, and pictures on **Mediefiler**) follow
+  the same rules, up to 20 MB, and are then **decoded and written anew** with Pillow (`images.py`) instead of being
+  stored as they came:
+  - Only Pillow's JPEG, PNG, WebP and GIF decoders are tried (`Image.open(formats=…)`). Pillow can read dozens of
+    formats; each decoder is code that parses untrusted bytes, so the rest are never reached.
+  - The size in pixels is read from the header and anything over 60 megapixels is refused **before** it is decoded,
+    so a small file that unpacks to gigabytes ("decompression bomb") can't exhaust memory. Pillow's own
+    `DecompressionBombError` is a second guard. JPEGs are decoded at a reduced scale where Pillow can
+    (`draft`), which also saves memory.
+  - What is stored is a new JPEG or PNG made from the pixels only: no EXIF (camera model, time, **GPS position**),
+    XMP or comments, so a photo taken at home doesn't tell the people at the party where home is. The EXIF
+    orientation is applied first. Only an RGB colour profile is kept.
+  - Pictures copied into `media/` by hand are served as they are, with their metadata, since nothing converts them.
+  - Pillow is a C library and has had security fixes for its decoders; keep it updated (`pip install -r
+    requirements.txt`, or rebuild the Docker image) like the rest of the dependencies.
+- **Renaming and deleting media files** (`/mediefiler`) is behind the password and the same-origin check. The posted
+  name must be one of the files the page lists (audio files and pictures in `media/`, no hidden files), so a hand-made request
   can't reach another file or outside the folder. A new name is cleaned to `a-z 0-9 -`, keeps the folder and
   extension, and is claimed with `O_EXCL`, so it never replaces another file. A file a stored quiz or a game in
   progress uses can't be deleted, and a game in progress's files can't be renamed; these checks and the change run

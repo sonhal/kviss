@@ -14,6 +14,8 @@
     {%- else %}<span class="muted">Venter på innsats.</span>{% endif %}</p>
   {% endif %}
   <p class="host-question">{{ current.q.question }}</p>
+  {% if current.q.image %}<img class="host-image" src="{{ url_for('media', name=current.q.image) }}"
+                               alt="Bilde til spørsmålet">{% endif %}
   {% if current.q.youtube or current.q.audio %}
   {% set q = current.q %}
   <p class="host-music">♪ {% if q.youtube %}YouTube {{ q.youtube }}{% else %}{{ q.audio }}{% endif %},
@@ -21,6 +23,8 @@
   {% endif %}
   <p class="host-label">Svar</p>
   <p class="host-answer">{{ current.q.answer }}</p>
+  {% if current.q.answer_image %}<img class="host-image" src="{{ url_for('media', name=current.q.answer_image) }}"
+                                      alt="Bilde til svaret">{% endif %}
   {% if current.buzzer is not none %}
   <p class="host-status">{{ quiz.players[current.buzzer] }} svarer</p>
   {% endif %}
@@ -37,8 +41,12 @@
   <p class="host-meta">Finale · <span class="gold">{{ quiz.final.category }}</span></p>
   {% if not game.device_final() or final.phase != "category" %}
   <p class="host-question">{{ quiz.final.question }}</p>
+  {% if quiz.final.image %}<img class="host-image" src="{{ url_for('media', name=quiz.final.image) }}"
+                                alt="Bilde til spørsmålet">{% endif %}
   <p class="host-label">Svar</p>
   <p class="host-answer">{{ quiz.final.answer }}</p>
+  {% if quiz.final.answer_image %}<img class="host-image" src="{{ url_for('media', name=quiz.final.answer_image) }}"
+                                       alt="Bilde til svaret">{% endif %}
   {% endif %}
   {% if game.device_final() %}
   {% from "_manual_final.html" import manual_entry %}

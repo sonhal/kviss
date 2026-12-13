@@ -13,6 +13,7 @@
   const MAX_CATEGORIES = 12;
   const MAX_QUESTIONS = 20;
   const MAX_AUDIO_MB = Number(root.dataset.audioMaxMb) || 25;
+  const MAX_IMAGE_MB = Number(root.dataset.imageMaxMb) || 20;
   const $ = (selector, el = root) => el.querySelector(selector);
   const views = { start: $("#builder-start"), editor: $("#builder-editor"), saved: $("#builder-saved") };
   const editor = views.editor;
@@ -73,7 +74,7 @@
 
   const blankQuestion = (value) => ({
     value: value ? String(value) : "", question: "", answer: "",
-    source: "", youtube: "", audio: "", start: "", end: "",
+    source: "", youtube: "", audio: "", start: "", end: "", image: "", answer_image: "",
   });
   const blankCategory = () => ({ name: "", questions: [100, 200, 300, 400, 500].map(blankQuestion) });
   const text = (v) => (v == null ? "" : String(v));
@@ -89,13 +90,34 @@
           value: text(q.value), question: text(q.question), answer: text(q.answer),
           source: q.youtube ? "youtube" : q.audio ? "audio" : "",
           youtube: text(q.youtube), audio: text(q.audio), start: text(q.start), end: text(q.end),
+          image: text(q.image), answer_image: text(q.answer_image),
         })),
       })),
       finalOn: Boolean(quiz.final),
-      final: { category: text(quiz.final?.category), question: text(quiz.final?.question), answer: text(quiz.final?.answer) },
+      final: { category: text(quiz.final?.category), question: text(quiz.final?.question), answer: text(quiz.final?.answer),
+        image: text(quiz.final?.image), answer_image: text(quiz.final?.answer_image) },
     };
   }
   const blankForm = () => fromQuiz({});
+
+  // Drafts from before pictures existed lack their fields.
+  function upgradeForm(form) {
+    for (const q of form.categories.flatMap((c) => c.questions)) {
+      q.image ??= "";
+      q.answer_image ??= "";
+    }
+    form.final.image ??= "";
+    form.final.answer_image ??= "";
+    return form;
+  }
+
+  // The picture fields that are filled in, as the quiz names them.
+  function withPictures(out, part) {
+    for (const key of ["image", "answer_image"]) {
+      if (part[key]?.trim()) out[key] = part[key].trim();
+    }
+    return out;
+  }
 
   // A whole number, or what was typed (the server then says what's wrong with it).
   function wholeNumber(value) {
@@ -143,10 +165,13 @@
           if (start !== null) out.start = start;
           if (end !== null) out.end = end;
         }
-        return out;
+        return withPictures(out, q);
       }),
     }));
-    if (form.finalOn) quiz.final = { ...form.final };
+    if (form.finalOn) {
+      const { category, question, answer } = form.final;
+      quiz.final = withPictures({ category, question, answer }, form.final);
+    }
     return quiz;
   }
 
@@ -228,6 +253,7 @@
 
   function openEditor(draft, ci = 0) {
     flushDraft();
+    upgradeForm(draft.quiz);
     current = draft;
     undoStack = [];
     problems = [];
@@ -254,6 +280,9 @@
 
   function renderFinal() {
     const final = $(".builder-final", editor);
+    const pictures = $(".builder-final-pictures", editor);
+    pictures.replaceChildren(...pictureFields("final", current.quiz.final, "finale"));
+    pictures.closest("details").open = hasPicture(current.quiz.final);
     final.hidden = !current.quiz.finalOn;
     final.disabled = !current.quiz.finalOn;
   }
@@ -286,6 +315,19 @@
   // check (schemas.py) stays the authority: it also checks e.g. that an audio file exists.
 
   const AUDIO_TYPES = [".mp3", ".m4a", ".aac", ".wav"];
+  const IMAGE_TYPES = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+
+  function checkPictures(part, add, ...at) {
+    for (const key of ["image", "answer_image"]) {
+      const name = (part[key] || "").trim();
+      if (!name) continue;
+      if (!IMAGE_TYPES.some((ext) => name.toLowerCase().endsWith(ext))) {
+        add("Bildet må være JPEG, PNG, WebP eller GIF. Last det opp, så ordnes det.", ...at, key);
+      } else if (imageFiles && !imageFiles.some((f) => f.name === name)) {
+        add(`Finner ikke bildet «${name}» på serveren. Velg et fra listen, eller last det opp.`, ...at, key);
+      }
+    }
+  }
   const positive = (value) => {
     const n = wholeNumber(value);
     return Number.isInteger(n) && n > 0 && n <= 1_000_000;
@@ -339,12 +381,14 @@
             add("Slutt må være etter start.", ...at, "end");
           }
         }
+        checkPictures(q, add, ...at);
       });
     });
     if (form.finalOn) {
       if (!form.final.category.trim()) add("Skriv finalekategorien.", "final", "category");
       if (!form.final.question.trim()) add("Skriv finalespørsmålet.", "final", "question");
       if (!form.final.answer.trim()) add("Skriv finalesvaret.", "final", "answer");
+      checkPictures(form.final, add, "final");
     }
     return found;
   }
@@ -394,7 +438,8 @@
     const label = (cat, ci) => cat.name.trim() || `Kategori ${ci + 1}`;
     const summary = (cat) => {
       const done = cat.questions.filter((q) => !missing(q).length).length;
-      return [`${done}/${cat.questions.length}`, cat.questions.some((q) => q.source) ? "♪" : null].filter(Boolean).join(" · ");
+      return [`${done}/${cat.questions.length}`, cat.questions.some((q) => q.source) ? "♪" : null,
+        cat.questions.some(hasPicture) ? "🖼" : null].filter(Boolean).join(" · ");
     };
     const flagged = new Set(problems.filter((p) => p.location[0] === "categories").map((p) => p.location[1]));
     $(".builder-cat-list", editor).replaceChildren(...cats.map((cat, ci) => h("li", {},
@@ -453,6 +498,7 @@
       h("span", { class: "builder-q-points", text: q.value.trim() || "–" }),
       h("span", { class: `builder-q-text${excerpt ? "" : " muted"}`, text: excerpt || "Uten spørsmål" }),
       q.source ? h("span", { class: "builder-q-music", title: "Musikk", text: "♪" }) : null,
+      hasPicture(q) ? h("span", { class: "builder-q-music", title: "Bilde", text: "🖼" }) : null,
       h("span", { class: `builder-q-state${lack.length ? "" : " done"}`,
         text: lack.length ? `mangler ${listing(lack)}` : "✓ utfylt" }),
     ];
@@ -505,6 +551,8 @@
       field("Poeng", "value", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "builder-value" }),
       field("Spørsmål (hintet som vises)", "question", { rows: 2, maxlength: 1000 }, "textarea"),
       field("Svar", "answer", { maxlength: 1000 }),
+      h("details", { class: "builder-pictures", open: hasPicture(q) },
+        h("summary", { text: "🖼 Bilder" }), ...pictureFields(path, q)),
       music,
       h("div", { class: "builder-row builder-q-actions" },
         h("button", { type: "button", class: "tool", "data-action": "q-dup", "data-index": qi,
@@ -668,7 +716,7 @@
   // Each action changes the form and says where the focus goes after the editor is drawn again,
   // so a keyboard user stays on what they moved. false: nothing changed.
 
-  const hasText = (q) => [q.question, q.answer, q.youtube, q.audio].some((v) => v.trim());
+  const hasText = (q) => [q.question, q.answer, q.youtube, q.audio, q.image, q.answer_image].some((v) => v.trim());
   const catName = (ci) => current.quiz.categories[ci].name.trim() || `Kategori ${ci + 1}`;
   const qName = (q) => (q.question.trim() ? `«${q.question.trim().slice(0, 40)}${q.question.trim().length > 40 ? "…" : ""}»` : "");
 
@@ -1218,6 +1266,170 @@
         : `Lastet opp som «${reply.file}» (${reply.format}, ${megabytes(file.size)}). Trykk ▶ Test for å høre den.`);
     });
     if (clip?.question === question) stopClip();
+    button.disabled = true;
+    say(status, `Laster opp «${file.name}» …`);
+    xhr.send(body);
+  }
+
+  // --- pictures ------------------------------------------------------------------------------
+  // A question (and the final) can show a picture with the question and another with the answer. Each field is the
+  // file's name in the media folder, typed or picked from the pictures already there (a <datalist> filled from
+  // GET /lag/bilde), or set by ⤒ Last opp bilde, which sends the file to POST /lag/bilde. The server turns it the
+  // right way up, scales it down and stores it without the camera's metadata (images.py).
+
+  const hasPicture = (q) => Boolean(q.image?.trim() || q.answer_image?.trim());
+  const pictureUrl = (name) => root.dataset.imageUrl + name.split("/").map(encodeURIComponent).join("/");
+  let imageFiles = null; // [{ name, size, modified, quizzes }] once fetched
+  let imageFetch = null;
+  let imageFetched = 0;
+
+  const imageList = h("datalist", { id: "b-image-files" });
+  editor.append(imageList);
+
+  function fetchImageFiles() {
+    if (imageFetch || (imageFiles && Date.now() - imageFetched < 60_000)) return imageFetch;
+    imageFetch = fetch(root.dataset.imageListUrl, { credentials: "same-origin" })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
+      .then((files) => {
+        imageFiles = files;
+        imageFetched = Date.now();
+        renderImageList();
+      }, () => {})
+      .finally(() => { imageFetch = null; });
+    return imageFetch;
+  }
+
+  function renderImageList() {
+    imageList.replaceChildren(...(imageFiles || []).map((f) => h("option", { value: f.name })));
+  }
+
+  // place: what the fields are for, in the hint ("finale" says they're never shown on the phones).
+  function pictureFields(path, part, place = "") {
+    const field = (key, label) => {
+      const id = `b-${path.replaceAll(".", "-")}-${key}`;
+      const box = h("div", { class: "builder-picture" },
+        h("label", { class: "builder-field", for: id }, h("span", { text: label })),
+        h("input", { id, type: "text", list: "b-image-files", autocomplete: "off", spellcheck: "false",
+          class: "builder-picture-name", "data-path": `${path}.${key}`, value: part[key] || "",
+          placeholder: "Last opp, eller skriv for å søke" }),
+        h("img", { class: "builder-picture-preview", alt: "", hidden: true }),
+        h("div", { class: "builder-row" },
+          h("button", { type: "button", class: "tool", "data-action": "picture-upload", text: "⤒ Last opp bilde" }),
+          h("button", { type: "button", class: "tool", "data-action": "picture-clear", text: "Fjern" }),
+          h("input", { type: "file", class: "builder-picture-input", hidden: true,
+            accept: "image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" })),
+        h("p", { class: "muted builder-picture-status", "aria-live": "polite", hidden: true }));
+      showPicture(box);
+      return box;
+    };
+    return [
+      field("image", "Bilde med spørsmålet"),
+      field("answer_image", "Bilde med svaret"),
+      h("p", { class: "muted", text: `JPEG, PNG, WebP eller GIF, maks ${MAX_IMAGE_MB} MB. Bildet med svaret erstatter `
+        + "bildet med spørsmålet når svaret vises. Bilder lagres snudd riktig vei, mindre og uten GPS-posisjon og "
+        + "annen informasjon fra kameraet."
+        + (place === "finale" ? " I finalen vises bildene bare på TV-en, ikke på telefonene." : "") }),
+    ];
+  }
+
+  function showPicture(box) {
+    const name = box.querySelector(".builder-picture-name").value.trim();
+    const img = box.querySelector(".builder-picture-preview");
+    const clear = box.querySelector('[data-action="picture-clear"]');
+    clear.disabled = !name;
+    if (!name || !IMAGE_TYPES.some((ext) => name.toLowerCase().endsWith(ext))) {
+      img.hidden = true;
+      img.removeAttribute("src");
+      return;
+    }
+    img.onerror = () => { img.hidden = true; };
+    img.onload = () => { img.hidden = false; };
+    if (img.getAttribute("src") !== pictureUrl(name)) img.src = pictureUrl(name);
+  }
+
+  function setPicture(box, name) {
+    const input = box.querySelector(".builder-picture-name");
+    input.value = name;
+    input.dispatchEvent(new Event("input", { bubbles: true })); // saved like typing
+    showPicture(box);
+  }
+
+  editor.addEventListener("focusin", (e) => { if (e.target.matches?.(".builder-picture-name")) fetchImageFiles(); });
+  // A name picked from the list, or typed and left: show it.
+  editor.addEventListener("change", (e) => {
+    if (e.target.matches(".builder-picture-name")) showPicture(e.target.closest(".builder-picture"));
+  });
+  editor.addEventListener("input", (e) => {
+    const box = e.target.closest?.(".builder-picture");
+    // Picking from the <datalist> fires input with the whole name: show it at once.
+    if (box && e.target.matches(".builder-picture-name") && imageFiles?.some((f) => f.name === e.target.value.trim())) {
+      showPicture(box);
+    }
+  });
+  editor.addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-action]");
+    const box = button?.closest(".builder-picture");
+    if (!box) return;
+    if (button.dataset.action === "picture-upload") box.querySelector(".builder-picture-input").click();
+    if (button.dataset.action === "picture-clear") {
+      setPicture(box, "");
+      say(box.querySelector(".builder-picture-status"), "");
+      box.querySelector(".builder-picture-name").focus();
+    }
+  });
+  editor.addEventListener("change", (e) => {
+    const input = e.target;
+    if (!input.classList.contains("builder-picture-input") || !input.files.length) return;
+    const file = input.files[0];
+    input.value = ""; // choosing the same file again fires change again
+    uploadPicture(input.closest(".builder-picture"), file);
+  });
+
+  function uploadPicture(box, file) {
+    const status = box.querySelector(".builder-picture-status");
+    const button = box.querySelector('[data-action="picture-upload"]');
+    if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
+      return say(status, `«${file.name}» er ${megabytes(file.size)}. Maks er ${MAX_IMAGE_MB} MB.`);
+    }
+    // The question may be moved, or the editor closed, before the upload is done: keep the object it belongs to.
+    const draft = current;
+    const path = box.querySelector(".builder-picture-name").dataset.path.split(".");
+    const key = path.pop();
+    const part = getPath(draft.quiz, path.join("."));
+    const body = new FormData();
+    body.append("file", file);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", root.dataset.imageUploadUrl);
+    xhr.responseType = "json";
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable) say(status, `Laster opp «${file.name}» … ${Math.round((e.loaded / e.total) * 100)} %`);
+    });
+    const done = (message) => {
+      button.disabled = false;
+      say(status, message);
+    };
+    xhr.addEventListener("error", () => done("Fikk ikke kontakt med serveren. Prøv igjen."));
+    xhr.addEventListener("load", () => {
+      const reply = xhr.response;
+      if (xhr.status !== 200 && xhr.status !== 201) {
+        return done(reply?.error || `Opplastingen feilet (HTTP ${xhr.status}).`);
+      }
+      if (imageFiles && !imageFiles.some((f) => f.name === reply.file)) {
+        imageFiles.push({ name: reply.file, size: 0, modified: new Date().toISOString(), quizzes: [] });
+        imageFiles.sort((a, b) => a.name.localeCompare(b.name, "nb"));
+        renderImageList();
+      }
+      if (draft === current && box.isConnected) {
+        setPicture(box, reply.file);
+      } else {
+        part[key] = reply.file;
+        draft.rev = (draft.rev || 0) + 1;
+        draft.updated = new Date().toISOString();
+        if (draft === current) saveSoon(); else putDraft(draft);
+      }
+      done(reply.reused ? `«${reply.file}» fantes allerede på serveren, og brukes.`
+        : `Lastet opp som «${reply.file}» (${reply.format}).`);
+    });
     button.disabled = true;
     say(status, `Laster opp «${file.name}» …`);
     xhr.send(body);
