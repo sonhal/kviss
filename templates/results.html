@@ -6,8 +6,7 @@
 <header class="topbar">
   <h1>{{ g.name }}</h1>
   <nav>
-    {% if not g.ended_at %}<a class="tool" href="{{ url_for('board') }}">
-      {%- if g.finished_at %}Til brettet{% else %}Fortsett{% endif %}</a>{% endif %}
+    <a class="tool" href="{{ url_for('board') }}">{% if g.finished_at %}Til brettet{% else %}Fortsett{% endif %}</a>
     <a class="tool" href="{{ url_for('home') }}">← Hjem</a>
   </nav>
 </header>

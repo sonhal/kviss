@@ -15,7 +15,7 @@
 </p>
 
 The host opens Kviss on a phone, mirrors it to the TV, and runs the game: pick a tile, read the question,
-tap ✓ or ✗ for each team. A second phone on `/vert` (right) shows the host the answer while the TV shows only
+tap ✓ or ✗ for each team. A second phone on `/vert/<code>` (right) shows the host the answer while the TV shows only
 the question. The screens are in Norwegian; the code and docs are in English.
 
 ## Features

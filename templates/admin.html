@@ -13,8 +13,10 @@
 <main class="admin">
   <section>
     <h2>Nytt spill</h2>
-    <p>{% if game %}På TV-en nå: <strong>{{ game_name }}</strong>{% if game_name != quiz.title %} ({{ quiz.title }}){% endif %}, startet {{ game.started_at|when }}.
-      {% else %}Ingen spill pågår.{% endif %}</p>
+    <p>{% if game %}Spill <strong class="gold">{{ game.code }}</strong>: <strong>{{ game_name }}</strong>
+      {%- if game_name != quiz.title %} ({{ quiz.title }}){% endif %}, startet {{ game.started_at|when }}
+      {%- if game.finished_at %}, ferdig {{ game.finished_at|when }}{% elif game.ended_at %}, avsluttet {{ game.ended_at|when }}{% endif %}.
+      {% else %}Ingen spill ennå.{% endif %}</p>
     <a class="tool" href="{{ url_for('new_game') }}">Velg kviss og deltakere →</a>
     <a class="tool" href="{{ url_for('build_quiz') }}">＋ Lag kviss</a>
     <a class="tool" href="{{ url_for('upload_quiz') }}">＋ Last opp kviss</a>
@@ -71,6 +73,13 @@
       <label><input type="checkbox" name="confirm" value="yes" required> Ja, nullstill alle poeng</label>
       <button class="bad">Nullstill spill</button>
     </form>
+    {% if game.status() == "ongoing" %}
+    <form method="post" action="{{ url_for('end_game') }}" class="reset">
+      <label><input type="checkbox" name="confirm" value="yes" required> Ja, avslutt spillet nå</label>
+      <button class="bad">Avslutt spill</button>
+    </form>
+    <p class="muted">Avslutter spillet uten å starte et nytt. Det lagres i historikken og kan åpnes igjen derfra.</p>
+    {% endif %}
   </section>
   {% endif %}
 
@@ -81,7 +90,7 @@
       {% for g in past %}
       <li>
         <span class="muted">{{ g.started_at|when }}</span>
-        <a href="{{ url_for('results', game_id=g.id) }}"><strong>{{ g.name }}</strong></a>{% if g.name != g.quiz.title %} <span class="muted">({{ g.quiz.title }})</span>{% endif %}
+        <a href="{{ url_for('results', code=g.code) }}"><strong>{{ g.name }}</strong></a>{% if g.name != g.quiz.title %} <span class="muted">({{ g.quiz.title }})</span>{% endif %}
         {% if g.status() == "ongoing" %}<span class="gold">(pågår)</span>{% endif %}
         <span class="muted">{{ g.state.used|length }} av {{ g.total_questions() }} spilt</span><br>
         {% for p in g.standings() %}{{ p.place }}. {{ p.name }} <strong>{{ p.score }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}

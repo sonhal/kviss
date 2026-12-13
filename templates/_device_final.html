@@ -7,7 +7,7 @@
   {% include "_final_question.html" %}
   <p class="finale-help">Lever svaret på din egen enhet før tiden går ut.</p>
   {% endif %}
-  <div class="finale-bets" data-final-phase="{{ phase }}" data-live-url="{{ url_for('board_live', code=game.room.code) }}">
+  <div class="finale-bets" data-final-phase="{{ phase }}" data-live-url="{{ url_for('board_live') }}">
     <ul class="finale-teams">
       {% for p in game.final_players() %}
       <li data-final-player="{{ p }}">
@@ -19,7 +19,7 @@
     </ul>
     {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
     <p data-connection role="alert" hidden></p>
-    <form method="post" action="{{ url_for('final_question') if betting else url_for('reveal_final', code=game.room.code, player=final.order[0]) }}">
+    <form method="post" action="{{ url_for('final_question') if betting else url_for('reveal_final', player=final.order[0]) }}">
       <button class="dd-go" data-advance {% if not game.final_ready() %}disabled{% endif %}>
         {{ "Vis spørsmålet" if betting else "Vis første svar" }}
       </button>
@@ -51,7 +51,7 @@
     <button name="result" value="wrong" class="bad" aria-label="Feil">✗</button>
   </form>
   {% else %}
-  <form method="post" action="{{ url_for('reveal_final', code=game.room.code, player=p) }}">
+  <form method="post" action="{{ url_for('reveal_final', player=p) }}">
     <button class="dd-go">Vis svaret til {{ quiz.players[p] }}</button>
   </form>
   {% endif %}
