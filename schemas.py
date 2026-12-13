@@ -287,7 +287,6 @@ class NewGameForm(_Form):
     name: Annotated[str, StringConstraints(strip_whitespace=True)] = ""  # empty = named after the quiz
     dynamic: Checkbox = False
     players: Annotated[list[str], BeforeValidator(_lines)] = Field(default_factory=list, validate_default=True)
-    confirm: Checkbox = False
     # Daily Doubles: hidden on this many tiles, picked at random when the game starts.
     daily_double: Checkbox = False
     daily_doubles: int = 0  # 0 when daily_double is off

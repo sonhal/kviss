@@ -75,7 +75,7 @@
   </form>
 </footer>
 {% elif game.room %}
-<footer class="judge" data-buzz-judge data-live-url="{{ url_for('board_live', code=game.room.code) }}"
+<footer class="judge" data-buzz-judge data-live-url="{{ url_for('board_live') }}"
         data-turn="{{ game.turn }}" data-revealed="{{ 'yes' if reveal else 'no' }}">
   <p data-connection role="alert" hidden></p>
   <span class="player" data-waiting {% if game.buzzer is not none %}hidden{% endif %}>

@@ -61,6 +61,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-size: clamp(12px, 2.6vmin, 20px);
 }
 
+/* A newer game has started while this page shows the old one. */
+.newer-game {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4em 0.8em;
+  margin: 0;
+  padding: 0.4em 1em;
+  background: var(--gold);
+  color: var(--bg);
+  font-size: clamp(12px, 2.6vmin, 20px);
+}
+.newer-game .tool { border-color: var(--bg); color: var(--bg); font-weight: bold; }
+
 /* --- board -------------------------------------------------------------- */
 
 .board {
@@ -774,7 +789,6 @@ a.cell:active { transform: scale(0.96); }
   font-size: 18px; /* 16px+ stops iOS zooming in on focus */
   line-height: 1.5;
 }
-.players-form .confirm { display: block; margin-bottom: 1rem; }
 .dd-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.5rem; margin-bottom: 1.5rem; }
 .dd-options.disabled { opacity: 0.45; }
 .dd-options.disabled label { cursor: not-allowed; }
@@ -877,6 +891,7 @@ a.cell:active { transform: scale(0.96); }
   background: var(--used);
 }
 .home-card p { margin-top: 0; }
+.home-game + .home-game { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--tile); }
 .home-standings { list-style: none; padding: 0; margin: 0 0 1rem; line-height: 1.6; }
 .home-standings strong { color: var(--gold); }
 .home-standings strong.negative { color: #ff6b6b; }

@@ -199,20 +199,20 @@ builder's **Lydfil** list does: `[{"name", "size", "modified", "quizzes": [title
 **⚙ Admin → ♪ Mediefiler** (`/mediefiler`; `/lydfiler` takes you there) lists every audio file and picture in the
 media folder, sub-folders included, whether it was uploaded or copied there by hand. Each file shows its size and
 date, a player to listen to it or a small picture, and the stored quizzes that use it, in a question or in the final
-(tap one to open it in the builder). **På TV-en nå** marks a file the game on the TV uses.
+(tap one to open it in the builder). **I spill som pågår** marks a file a game in progress uses.
 
 - **Last opp** takes several files at once, songs and pictures mixed. They are uploaded one at a time, with progress
   for each, by the same rules as in the builder. (Without JavaScript, the files in one upload can add up to 25 MB.)
 - **Gi nytt navn** renames a file. The name is cleaned like an upload's (`A-ha – Take On Me` →
   `a-ha-take-on-me.mp3`); the folder and extension stay. **Every stored quiz that uses the file is updated** in the
-  same step. Not changed: finished games (they don't play anything), and builder drafts in a browser, whose old
-  name is then reported when the draft is saved.
+  same step. Not changed: games that are over (if one is opened again, that question plays without sound), and
+  builder drafts in a browser, whose old name is then reported when the draft is saved.
 - **Slett** deletes a file no stored quiz uses. A file a quiz uses can't be deleted: remove it from the questions
   in **Lag kviss** first (the button is greyed out, and a hand-made request gets `409`).
 - **Slett ubrukte filer** deletes every file no stored quiz uses, after a page that lists them. A file that a quiz
   starts using before you confirm is kept.
-- **The game on the TV keeps its files.** It plays its own copy of the quiz, so a file it uses can't be renamed or
-  deleted, even if no stored quiz uses it any more, until another game is started.
+- **A game in progress keeps its files.** It plays its own copy of the quiz, so a file it uses can't be renamed or
+  deleted, even if no stored quiz uses it any more, until the game is finished or ended.
 - The page shows how much space the files take and how much is free on the disk. To cap it, set
   `KVISS_MEDIA_MAX_MB` (e.g. `2000`): uploads that would go past it are refused with
   "Mediemappen er full …". Audio and pictures share the limit. Files copied in by hand count too, but are never

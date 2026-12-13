@@ -425,6 +425,27 @@
     setTimeout(poll, 1500);
   }
 
+  // --- A newer game has started ---------------------------------------------
+  // Host pages of an old game ask now and then whether a newer game exists, and show a banner
+  // linking to it. Only a banner: the page doesn't switch by itself.
+  const newer = document.querySelector("[data-newer-poll]");
+  if (newer && newer.hidden) {
+    const check = async () => {
+      try {
+        const res = await fetch(newer.dataset.newerPoll, { cache: "no-store" });
+        if (res.status === 200) {
+          const game = await res.json();
+          newer.querySelector("[data-newer-name]").textContent = game.name;
+          newer.querySelector("[data-newer-link]").href = game.url;
+          newer.hidden = false;
+          return;
+        }
+      } catch (_) { /* offline for a moment: ask again later */ }
+      setTimeout(check, document.hidden ? 30000 : 5000);
+    };
+    setTimeout(check, 5000);
+  }
+
   // --- Animated numbers -----------------------------------------------------
   function countTo(el, from, to, delayMs = 0) {
     if (reduceMotion || from === to) { el.textContent = to; return; }

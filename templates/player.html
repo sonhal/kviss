@@ -10,15 +10,15 @@
     <p>Har du allerede meldt deg på? Åpne lenken i samme nettleser som sist.</p>
     {% elif player %}
     <h1>{{ player }}</h1>
-    <div data-handset data-live-url="{{ url_for('player_status', code=game.room.code) }}"
-         data-buzz-url="{{ url_for('buzz', code=game.room.code) }}">
+    <div data-handset data-live-url="{{ url_for('player_status') }}"
+         data-buzz-url="{{ url_for('buzz') }}">
       <p class="turn-status" role="status">Venter på spillet …</p>
       <button type="button" class="buzzer" disabled>Svar</button>
       <div data-player-final hidden>
         <h2 class="gold"></h2>
         <p data-question></p>
         <p data-progress role="status"></p>
-        <form hidden class="players-form" method="post" action="{{ url_for('player_final', code=game.room.code) }}">
+        <form hidden class="players-form" method="post" action="{{ url_for('player_final') }}">
           <input type="hidden" name="phase">
           <label for="entry"></label>
           <input type="text" name="value" id="entry" required autocomplete="off">
