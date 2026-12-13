@@ -1,4 +1,7 @@
 <p class="clue-text">{{ quiz.final.question }}</p>
+{# The TV only: the players' phones get the question's text from player_status, without the picture. #}
+{% if quiz.final.image %}<img class="clue-image" src="{{ url_for('media', name=quiz.final.image) }}"
+                              alt="Bilde til spørsmålet">{% endif %}
 {% set left = game.final_seconds_left() %}
 <div class="countdown{% if not left %} over{% endif %}" data-seconds="{{ final.seconds }}" data-left="{{ left }}">
   <span class="countdown-number">{{ left or "Tiden er ute!" }}</span>

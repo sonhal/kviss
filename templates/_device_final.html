@@ -29,6 +29,7 @@
 {% else %}
   <p class="finale-question">{{ quiz.final.question }}</p>
   <p class="clue-answer">Fasit: {{ quiz.final.answer }}</p>
+  {% include "_final_answer_image.html" %}
   <ol class="finale-reveal" aria-label="Resultater i finalen">
     {% for p in final.order if game.final_result(p) is not none %}
     <li class="{{ 'ok' if game.final_result(p) else 'bad' }}">{{ quiz.players[p] }}

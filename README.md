@@ -24,6 +24,7 @@ the question. The screens are in Norwegian; the code and docs are in English.
 - 📱 **Phone buzzers** (optional): players join by QR code, and the first to buzz answers.
 - 🎲 **Daily Doubles and a Final**, with wagers and a countdown.
 - 🎵 **Music questions** from YouTube (sound only) or uploaded audio files.
+- 🖼️ **Picture questions**, with a picture for the question and another for the answer.
 - ✏️ **A quiz builder** in the browser, plus JSON upload and a REST API.
 - 🏆 **A podium** with confetti, and a history of every game played.
 - 💾 **Nothing gets lost**: every action is saved, and **Angre** undoes up to 50 steps.
@@ -52,6 +53,7 @@ password `dev`.
 | | |
 |---|---|
 | Backend | Python, [Flask](https://flask.palletsprojects.com) and gunicorn, all in `app.py` |
+| Pictures | [Pillow](https://python-pillow.org), which turns uploads upright and strips their metadata |
 | Validation | [Pydantic](https://docs.pydantic.dev) models in `schemas.py` |
 | Storage | SQLite |
 | Frontend | Jinja templates, plain CSS and vanilla JavaScript (no build step) |
@@ -81,7 +83,7 @@ since the title decides the next release.
 | | |
 |---|---|
 | [Playing](docs/playing.md) | Every screen, the Daily Double and Final rules, and game-night tips |
-| [Writing quizzes](docs/quizzes.md) | The builder, the JSON format, music questions, the API, and an AI prompt for writing quizzes |
+| [Writing quizzes](docs/quizzes.md) | The builder, the JSON format, music and picture questions, the API, and an AI prompt for writing quizzes |
 | [Deploying](docs/deploy.md) | Docker, systemd + Caddy, settings and backups |
 | [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
 | [CI and releases](docs/ci-and-releases.md) | The pipeline and how releases are cut |

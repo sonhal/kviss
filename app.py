@@ -36,15 +36,19 @@ from flask import (Flask, Response, abort, g, jsonify, redirect, render_template
 from werkzeug.exceptions import RequestEntityTooLarge
 
 import audio
-from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, AudioTooLarge, audio_files, save_upload, size_text
-from schemas import (AUDIO_TYPES, FINAL_SECONDS, MAX_NAME, MAX_PLAYERS, MIN_WAGER, AdjustForm, ConfigError,
+import images
+from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, FileTooLarge, MediaError, save_upload, size_text
+from images import MAX_IMAGE_MB, MAX_IMAGE_UPLOAD
+from schemas import (AUDIO_TYPES, FINAL_SECONDS, IMAGE_TYPES, MAX_NAME, MAX_PLAYERS, MIN_WAGER, AdjustForm, ConfigError,
                      ConfirmForm, FinalEntryForm, FinalJudgeForm, FormError, JoinForm, JudgeForm, NewGameForm, UndoForm,
                      WagerForm, parse_form, parse_quiz)
 
 BASE_DIR = Path(__file__).resolve().parent
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 # Audio for music questions, in case the system's MIME table lacks one (Safari wants the right type).
-for _type, _ext in (("audio/mpeg", ".mp3"), ("audio/mp4", ".m4a"), ("audio/aac", ".aac"), ("audio/wav", ".wav")):
+for _type, _ext in (("audio/mpeg", ".mp3"), ("audio/mp4", ".m4a"), ("audio/aac", ".aac"), ("audio/wav", ".wav"),
+                    ("image/jpeg", ".jpg"), ("image/jpeg", ".jpeg"), ("image/png", ".png"), ("image/webp", ".webp"),
+                    ("image/gif", ".gif")):
     mimetypes.add_type(_type, _ext)
 UNDO_LIMIT = 50
 MAX_UPLOAD = 1024 * 1024  # bytes; a big quiz is well under 100 kB
@@ -101,6 +105,21 @@ def validate_quiz(data, media_dir):
     Audio files for music questions must already be in media_dir.
     """
     return parse_quiz(data, media_dir)
+
+
+MEDIA_FIELDS = ("audio", "image", "answer_image")  # the fields that name a file in the media folder
+
+
+def media_holders(quiz):
+    """The questions and the final question: the parts of a quiz that can name media files."""
+    yield from (q for c in quiz["categories"] for q in c["questions"])
+    if quiz.get("final"):
+        yield quiz["final"]
+
+
+def quiz_media(quiz):
+    """The names of the media files a quiz uses."""
+    return {part[field] for part in media_holders(quiz) for field in MEDIA_FIELDS if part.get(field)}
 
 
 def load_quiz(path, media_dir=None):
@@ -283,6 +302,8 @@ class Store:
             "slug": row["slug"], **data,
             "questions": sum(len(c["questions"]) for c in data["categories"]),
             "music": sum(1 for c in data["categories"] for q in c["questions"] if q.get("youtube") or q.get("audio")),
+            "pictures": sum(1 for c in data["categories"] for q in c["questions"]
+                            if q.get("image") or q.get("answer_image")),
             "updated_at": row["updated_at"], "plays": row["plays"], "last_played": row["last_played"],
         }
 
@@ -291,17 +312,18 @@ class Store:
         with self._db() as db:
             return db.execute("DELETE FROM quizzes WHERE slug = ?", (slug,)).rowcount > 0
 
-    def rename_audio(self, old, new):
-        """Point every stored quiz's music questions at the audio file `new` instead of `old`, in one
+    def rename_media(self, old, new):
+        """Point every stored quiz's questions (and final) at the media file `new` instead of `old`, in one
         transaction. Games keep their own copy of the quiz and are not changed. Returns the titles changed."""
         changed = []
         with self._db() as db:
             for row in db.execute("SELECT id, title, data FROM quizzes").fetchall():
                 data = json.loads(row["data"])
-                questions = [q for c in data["categories"] for q in c["questions"] if q.get("audio") == old]
-                for q in questions:
-                    q["audio"] = new
-                if questions:
+                found = [(part, field) for part in media_holders(data) for field in MEDIA_FIELDS
+                         if part.get(field) == old]
+                for part, field in found:
+                    part[field] = new
+                if found:
                     db.execute("UPDATE quizzes SET data = ?, updated_at = ? WHERE id = ?",
                                (json.dumps(data, ensure_ascii=False), now(), row["id"]))
                     changed.append(row["title"])
@@ -409,8 +431,7 @@ class Game:
         self.state = {"daily_doubles": [], "wagers": {}, "final": None,  # older games have none of these
                       **json.loads(row["state"])}
         self.started_at, self.ended_at, self.finished_at = row["started_at"], row["ended_at"], row["finished_at"]
-        self.audio_files = {q["audio"] for cat in self.quiz["categories"]  # the only files /media/ serves
-                            for q in cat["questions"] if q.get("audio")}
+        self.media_files = quiz_media(self.quiz)  # the only files /media/ serves
         self.lock = threading.Lock()
         # Live, in-memory only (not saved, not undoable): the question the TV is
         # showing, and a counter that changes whenever anything a viewer sees changes.
@@ -900,9 +921,9 @@ class Kviss:
         """The games in progress, newest first."""
         return [game for game in map(self.get, self.store.ongoing_codes()) if game]
 
-    def ongoing_audio(self):
-        """The audio files of the games in progress, which must keep their names."""
-        return {name for game in self.ongoing() for name in game.audio_files}
+    def ongoing_media(self):
+        """The audio files and pictures of the games in progress, which must keep their names."""
+        return {name for game in self.ongoing() for name in game.media_files}
 
 
 # --- web app ------------------------------------------------------------------
@@ -955,6 +976,12 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             origin = request.headers.get("Origin")
             if origin and urlparse(origin).netloc != request.host:
                 abort(403)
+
+    @app.after_request
+    def no_sniffing(resp):
+        # Browsers use the Content-Type as sent, and never guess: a media file is only ever an image or audio.
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        return resp
 
     @app.template_filter("mmss")
     def mmss(seconds):
@@ -1304,8 +1331,9 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     def media(name):
         # Only files the game's quiz refers to; send_from_directory also refuses paths
         # outside the folder. It answers Range requests, which Safari needs to play and seek audio.
+        # Behind the password like the board: the players' phones never load these (nor the final's pictures).
         game = g.get("game")
-        if game is None or name not in game.audio_files:
+        if game is None or name not in game.media_files:
             abort(404)
         return send_from_directory(kviss.media_dir, name)
 
@@ -1389,14 +1417,16 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
 
     @app.get("/lag")
     def build_quiz():
-        return render_template("builder.html", quizzes=store.quizzes(), source=None, audio_max_mb=MAX_AUDIO_MB)
+        return render_template("builder.html", quizzes=store.quizzes(), source=None, audio_max_mb=MAX_AUDIO_MB,
+                               image_max_mb=MAX_IMAGE_MB)
 
     @app.get("/lag/<slug>")
     def edit_quiz(slug):
         q = store.quiz(slug)
         if q is None:
             abort(404)
-        return render_template("builder.html", quizzes=store.quizzes(), source=downloadable(q), audio_max_mb=MAX_AUDIO_MB)
+        return render_template("builder.html", quizzes=store.quizzes(), source=downloadable(q), audio_max_mb=MAX_AUDIO_MB,
+                               image_max_mb=MAX_IMAGE_MB)
 
     @app.get("/lag/lyd/<path:name>")
     def preview_audio(name):
@@ -1406,46 +1436,81 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             abort(404)
         return send_from_directory(kviss.media_dir, name)
 
-    @app.post("/lag/lyd")
-    def upload_audio():
-        """One audio file (form field "file") from the builder's upload button, saved in the media folder.
+    @app.get("/lag/bilde/<path:name>")
+    def preview_image(name):
+        """Any picture in the media folder, for the builder's preview (see preview_audio)."""
+        if Path(name).suffix.lower() not in IMAGE_TYPES:
+            abort(404)
+        return send_from_directory(kviss.media_dir, name)
 
-        201 {"file": name for the quiz's "audio" field, "format", "reused": false}, or 200 with reused true when
-        the same file is already there. 400/413 {"error": message for the user}. Only this route accepts
-        bodies over 1 MB; the file's format is checked from its contents (audio.py).
+    def prepare_any(path):
+        """For the media page, which takes both: audio as it is, anything else as a picture."""
+        try:
+            return audio.sniff(path)
+        except AudioError:
+            if path.stat().st_size > MAX_IMAGE_UPLOAD:
+                raise FileTooLarge(MAX_IMAGE_UPLOAD) from None
+            try:
+                return images.prepare(path)
+            except images.ImageError:
+                raise MediaError("Filen er verken en lydfil eller et bilde kviss kan bruke. Bruk MP3, M4A/MP4 (AAC), "
+                                 "AAC eller WAV, eller JPEG, PNG, WebP eller GIF.") from None
+
+    def upload_json(max_size, choose, **options):
+        """One file (form field "file"), saved in the media folder with save_upload(**options).
+
+        201 {"file": the name for the quiz, "format", "reused": false}, or 200 with reused true when the same file
+        is already there. 400/413 {"error": message for the user}. Only these routes accept bodies over 1 MB;
+        what a file is, is decided from its contents (audio.py, images.py).
         """
-        request.max_content_length = MAX_AUDIO_UPLOAD + 64 * 1024  # room for the multipart headers
+        request.max_content_length = max_size + 64 * 1024  # room for the multipart headers
         try:
             upload = request.files.get("file")
         except RequestEntityTooLarge:
-            return jsonify(error=str(AudioTooLarge(MAX_AUDIO_UPLOAD))), 413
+            return jsonify(error=str(FileTooLarge(max_size))), 413
         if upload is None or not upload.filename:
-            return jsonify(error="Velg en lydfil."), 400
+            return jsonify(error=choose), 400
         try:
-            name, fmt, reused = save_upload(upload.stream, upload.filename, kviss.media_dir, MAX_AUDIO_UPLOAD,
-                                            media_max)
-        except AudioError as e:
-            return jsonify(error=str(e)), 413 if isinstance(e, AudioTooLarge) else 400
+            name, fmt, reused = save_upload(upload.stream, upload.filename, kviss.media_dir, max_size, media_max,
+                                            **options)
+        except MediaError as e:
+            return jsonify(error=str(e)), 413 if isinstance(e, FileTooLarge) else 400
         return jsonify(file=name, format=fmt.label, reused=reused), 200 if reused else 201
 
-    # --- the audio files in the media folder -------------------------------------
-    # /lydfiler lists them with the quizzes that use them, and uploads, renames and deletes them. A file a
-    # game in progress plays can't be renamed or deleted (the game has its own copy of the quiz), and one a
+    @app.post("/lag/lyd")
+    def upload_audio():
+        """An audio file from the builder's upload button, for a question's "audio" field (see upload_json)."""
+        return upload_json(MAX_AUDIO_UPLOAD, "Velg en lydfil.")
+
+    @app.post("/lag/bilde")
+    def upload_image():
+        """A picture from the builder, for an "image" or "answer_image" field: converted by images.prepare
+        (turned upright, scaled down, metadata such as GPS positions removed) before it is stored."""
+        return upload_json(MAX_IMAGE_UPLOAD, "Velg et bilde.", prepare=images.prepare, fallback="bilde")
+
+    @app.post("/mediefiler/fil")
+    def upload_media():
+        """One file from the media page's script, audio or a picture."""
+        return upload_json(MAX_AUDIO_UPLOAD, "Velg en fil.", prepare=prepare_any, fallback="fil")
+
+    # --- the audio files and pictures in the media folder -------------------------
+    # /mediefiler lists them with the quizzes that use them, and uploads, renames and deletes them. A file the
+    # game in progress uses can't be renamed or deleted (the game has its own copy of the quiz), and one a
     # stored quiz uses can't be deleted; renaming it updates those quizzes. kviss.lock keeps a game from
     # starting halfway through.
 
     def media_files():
-        """Every audio file, with its size, date and what uses it, and the totals for the page."""
+        """Every audio file and picture, with its size, date and what uses it, and the totals for the page."""
         used_by = {}
         for q in store.quizzes():
-            for name in {question["audio"] for c in q["categories"] for question in c["questions"]
-                         if question.get("audio")}:
+            for name in quiz_media(q):
                 used_by.setdefault(name, []).append(q)
-        in_play = kviss.ongoing_audio()
+        in_play = kviss.ongoing_media()
         files = []
-        for name in audio_files(kviss.media_dir):
+        for name in audio.media_files(kviss.media_dir):
             stat = (kviss.media_dir / name).stat()
-            files.append({"name": name, "stem": Path(name).stem, "size": stat.st_size,
+            kind = "image" if Path(name).suffix.lower() in IMAGE_TYPES else "audio"
+            files.append({"name": name, "stem": Path(name).stem, "size": stat.st_size, "kind": kind,
                           "modified": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
                           "quizzes": used_by.get(name, []), "in_play": name in in_play})
         for f in files:
@@ -1460,6 +1525,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     def media_page(status=200, **ctx):
         files, usage = media_files()
         return render_template("media.html", files=files, usage=usage, audio_max_mb=MAX_AUDIO_MB,
+                               image_max_mb=MAX_IMAGE_MB,
                                size_text=size_text, **ctx), status
 
     def media_file(files, name):
@@ -1467,23 +1533,35 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         request can't point outside the folder or at another kind of file."""
         return next((f for f in files if f["name"] == name), None)
 
-    @app.get("/lag/lyd")
-    def list_audio():
-        """The audio files in the media folder, for the builder's file picker:
-        [{"name", "size", "modified", "quizzes": [titles of the stored quizzes that use it]}], by name."""
+    def file_list(kind):
+        """[{"name", "size", "modified", "quizzes": [titles of the stored quizzes that use it]}], by name."""
         files, _ = media_files()
         return jsonify(sorted(({"name": f["name"], "size": f["size"], "modified": f["modified"],
-                                "quizzes": [q["title"] for q in f["quizzes"]]} for f in files),
+                                "quizzes": [q["title"] for q in f["quizzes"]]} for f in files if f["kind"] == kind),
                               key=lambda f: f["name"].casefold()))
 
+    @app.get("/lag/lyd")
+    def list_audio():
+        """The audio files in the media folder, for the builder's file picker."""
+        return file_list("audio")
+
+    @app.get("/lag/bilde")
+    def list_images():
+        """The pictures in the media folder, for the builder's picture fields."""
+        return file_list("image")
+
     @app.get("/lydfiler")
+    def old_media_list():
+        return redirect(url_for("media_list"), 301)  # the page's name before it also had pictures
+
+    @app.get("/mediefiler")
     def media_list():
         return media_page()
 
-    @app.post("/lydfiler")
+    @app.post("/mediefiler")
     def media_upload():
         """Upload without JavaScript: one or more files in one request (the page's script sends them one at
-        a time to /lag/lyd instead, with progress)."""
+        a time to /mediefiler/fil instead, with progress)."""
         request.max_content_length = MAX_AUDIO_UPLOAD + 64 * 1024
         try:
             uploads = [f for f in request.files.getlist("files") if f.filename]
@@ -1491,55 +1569,55 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
             return media_page(413, error=f"Filene er for store til sammen (maks {MAX_AUDIO_MB} MB om gangen uten "
                                          "JavaScript). Last opp én og én.")
         if not uploads:
-            return media_page(400, error="Velg minst én lydfil.")
+            return media_page(400, error="Velg minst én fil.")
         results = []
         for upload in uploads:
             try:
                 name, fmt, reused = save_upload(upload.stream, upload.filename, kviss.media_dir, MAX_AUDIO_UPLOAD,
-                                                media_max)
+                                                media_max, prepare=prepare_any, fallback="fil")
                 results.append({"file": upload.filename, "name": name, "format": fmt.label, "reused": reused})
-            except AudioError as e:
+            except MediaError as e:
                 results.append({"file": upload.filename, "error": str(e)})
         return media_page(400 if all("error" in r for r in results) else 200, results=results)
 
-    @app.post("/lydfiler/slett")
+    @app.post("/mediefiler/slett")
     def media_delete():
         with kviss.lock:
             files, _ = media_files()
             f = media_file(files, request.form.get("name", ""))
             if f is None:
-                return media_page(404, error="Fant ikke den lydfilen. Er den allerede slettet?")
+                return media_page(404, error="Fant ikke den filen. Er den allerede slettet?")
             if not f["unused"]:
                 return media_page(409, error=f"«{f['name']}» er i bruk og kan ikke slettes.")
             (kviss.media_dir / f["name"]).unlink(missing_ok=True)
         return media_page(notice=f"Slettet «{f['name']}».")
 
-    @app.post("/lydfiler/nytt-navn")
+    @app.post("/mediefiler/nytt-navn")
     def media_rename():
         new_name = request.form.get("new_name", "")[:200]
         with kviss.lock:
             files, _ = media_files()
             f = media_file(files, request.form.get("name", ""))
             if f is None:
-                return media_page(404, error="Fant ikke den lydfilen. Er den slettet eller har fått nytt navn?")
+                return media_page(404, error="Fant ikke den filen. Er den slettet eller har fått nytt navn?")
             if f["in_play"]:
                 return media_page(409, error=f"«{f['name']}» brukes i et spill som pågår, og kan ikke få nytt navn "
                                              "før spillet er ferdig eller avsluttet.")
             try:
                 new = audio.rename(kviss.media_dir, f["name"], new_name)
-            except AudioError as e:
+            except MediaError as e:
                 return media_page(400, error=str(e))
             if new == f["name"]:
                 return media_page(notice=f"«{new}» har allerede det navnet.")
             try:
-                changed = store.rename_audio(f["name"], new)
+                changed = store.rename_media(f["name"], new)
             except Exception:
                 os.replace(kviss.media_dir / new, kviss.media_dir / f["name"])  # keep file and quizzes in step
                 raise
         updated = f" Oppdaterte {', '.join(changed)}." if changed else ""
         return media_page(notice=f"«{f['name']}» heter nå «{new}».{updated}")
 
-    @app.post("/lydfiler/rydd")
+    @app.post("/mediefiler/rydd")
     def media_clean():
         """Delete the files no quiz uses. First post: the page asks, listing them. With confirm=yes: deletes
         the files it listed that are still unused (a file put to use in the meantime is kept)."""
@@ -1635,7 +1713,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
 
     def summary(q):
         return {"slug": q["slug"], "title": q["title"], "categories": len(q["categories"]),
-                "questions": q["questions"], "music": q["music"], "players": q["players"],
+                "questions": q["questions"], "music": q["music"], "pictures": q["pictures"], "players": q["players"],
                 "updated_at": q["updated_at"], "plays": q["plays"], "last_played": q["last_played"]}
 
     @app.get("/api/quizzes")

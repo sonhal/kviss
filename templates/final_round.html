@@ -47,6 +47,8 @@
 
   {% elif phase == "bets" %}
   <p class="finale-question">{{ quiz.final.question }}</p>
+  {% if quiz.final.image %}<img class="clue-image clue-image-small" src="{{ url_for('media', name=quiz.final.image) }}"
+                                alt="Bilde til spørsmålet">{% endif %}
   <form method="post" action="{{ url_for('final_answer') }}" class="finale-bets">
     <p class="finale-help">Skriv inn innsatsen fra hver lapp. Svaret vises når alle er skrevet inn.</p>
     <div class="finale-teams">
@@ -64,6 +66,7 @@
   {% else %}{# answer #}
   <p class="finale-question">{{ quiz.final.question }}</p>
   <p class="clue-answer pop-in">{{ quiz.final.answer }}</p>
+  {% include "_final_answer_image.html" %}
   <ol class="finale-reveal">
     {% for p in final.order %}
     {% set name = quiz.players[p] %}

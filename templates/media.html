@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Lydfiler{% endblock %}
+{% block title %}Mediefiler{% endblock %}
 {% block body_class %}page-admin{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='media.js') }}" defer></script>{% endblock %}
 {% block content %}
 <header class="topbar">
-  <h1>Lydfiler</h1>
+  <h1>Mediefiler</h1>
   <nav>
     <a class="tool" href="{{ url_for('latest_admin') }}">← Admin</a>
     <a class="tool" href="{{ url_for('home') }}" aria-label="Hjem">⌂</a>
@@ -48,18 +48,20 @@
   <section>
     <h2>Last opp</h2>
     <form method="post" action="{{ url_for('media_upload') }}" enctype="multipart/form-data"
-          class="players-form upload-form" id="media-upload" data-upload-url="{{ url_for('upload_audio') }}"
+          class="players-form upload-form" id="media-upload" data-upload-url="{{ url_for('upload_media') }}"
           data-list-url="{{ url_for('media_list') }}"
-          data-max-mb="{{ audio_max_mb }}">
-      <label for="media-files-input">Velg én eller flere lydfiler: MP3, M4A/MP4 (AAC), AAC eller WAV, maks
-        {{ audio_max_mb }} MB per fil.</label>
-      <input id="media-files-input" name="files" type="file" accept="audio/*,.mp3,.m4a,.mp4,.aac,.wav" multiple
-             required>
+          data-max-mb="{{ audio_max_mb }}" data-image-max-mb="{{ image_max_mb }}">
+      <label for="media-files-input">Velg én eller flere filer. Lyd: MP3, M4A/MP4 (AAC), AAC eller WAV, maks
+        {{ audio_max_mb }} MB per fil. Bilder: JPEG, PNG, WebP eller GIF, maks {{ image_max_mb }} MB per fil.</label>
+      <input id="media-files-input" name="files" type="file" multiple required
+             accept="audio/*,.mp3,.m4a,.mp4,.aac,.wav,image/jpeg,image/png,image/webp,image/gif">
       <button class="start">Last opp</button>
       <ul class="media-progress" aria-live="polite" hidden></ul>
     </form>
     <p class="muted">Filene kan brukes i et spørsmål i <a class="gold" href="{{ url_for('build_quiz') }}">Lag kviss</a>
-      (♪ Musikk → En lydfil). Der kan du også laste opp rett fra spørsmålet.</p>
+      (♪ Musikk → En lydfil, eller 🖼 Bilder). Der kan du også laste opp rett fra spørsmålet.</p>
+    <p class="muted">Bilder lagres på nytt før de brukes: snudd riktig vei, gjort mindre (maks 1920 piksler) og uten
+      informasjon som GPS-posisjon og kameramodell.</p>
   </section>
 
   <section id="media-files">
@@ -69,18 +71,23 @@
       {{ size_text(usage.total) }}{% if usage.max %} av {{ size_text(usage.max) }}{% endif %} brukt
       {%- if usage.free is not none %} · {{ size_text(usage.free) }} ledig på disken{% endif %}</p>
     {% if usage.max and usage.total >= usage.max %}
-    <p class="form-error">Grensen for lydfiler er nådd. Slett filer du ikke trenger før du laster opp flere.</p>
+    <p class="form-error">Grensen for mediefiler er nådd. Slett filer du ikke trenger før du laster opp flere.</p>
     {% endif %}
 
     {% if files %}
     <ul class="media-list">
       {% for f in files %}
-      <li class="media-file">
+      <li class="media-file media-{{ f.kind }}">
         <div class="media-head">
           <strong class="gold media-name">{{ f.name }}</strong>
           <span class="muted">{{ size_text(f.size) }} · {{ f.modified|when }}</span>
         </div>
+        {% if f.kind == "image" %}
+        <a href="{{ url_for('preview_image', name=f.name) }}" target="_blank" class="media-thumb">
+          <img src="{{ url_for('preview_image', name=f.name) }}" alt="" loading="lazy" decoding="async"></a>
+        {% else %}
         <audio controls preload="none" src="{{ url_for('preview_audio', name=f.name) }}"></audio>
+        {% endif %}
         <p class="media-use">
           {% if f.in_play %}<span class="media-tag">I spill som pågår</span>{% endif %}
           {% if f.quizzes %}Brukes i
@@ -122,7 +129,7 @@
     <p class="muted">En fil som brukes i en kviss, kan ikke slettes. Fjern den fra spørsmålene i Lag kviss først.
       Tidligere spill som åpnes igjen, får ikke lyd på spørsmål med en fil som er slettet eller har fått nytt navn.</p>
     {% else %}
-    <p class="muted">Ingen lydfiler ennå.</p>
+    <p class="muted">Ingen lydfiler eller bilder ennå.</p>
     {% endif %}
   </section>
 </main>

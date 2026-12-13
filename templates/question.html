@@ -17,6 +17,7 @@
 
 <main class="clue">
   <p class="clue-text">{{ q.question }}</p>
+  {% if q.image %}<img class="clue-image" src="{{ url_for('media', name=q.image) }}" alt="Bilde til spørsmålet">{% endif %}
   {% if q.youtube or q.audio %}
   {# Music: app.js drives playback with the buttons. The YouTube video is never shown. #}
   <div class="music" data-start="{{ q.start or 0 }}"{% if q.end %} data-end="{{ q.end }}"{% endif %}
@@ -37,8 +38,11 @@
     {% endif %}
   </div>
   {% endif %}
-  {# The answer is always in the page; app.js reveals it in place. The link is the no-JS fallback. #}
-  <p class="clue-answer"{% if not reveal %} hidden{% endif %}>{{ q.answer }}</p>
+  {# The answer is always in the page; app.js reveals it in place. The link is the no-JS fallback.
+     The answer's picture is part of it, and takes the question's picture's place (style.css). #}
+  <p class="clue-answer"{% if not reveal %} hidden{% endif %}>{{ q.answer }}
+    {%- if q.answer_image %}<img class="clue-image" src="{{ url_for('media', name=q.answer_image) }}"
+                                alt="Bilde til svaret">{% endif %}</p>
   {% if not reveal %}
   <a class="reveal" href="{{ url_for('question', c=c, r=r, reveal=1, **({'test': 1} if test else {})) }}">Vis svar</a>
   {% endif %}
