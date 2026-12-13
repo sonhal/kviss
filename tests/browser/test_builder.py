@@ -296,7 +296,9 @@ class ImportTest(BrowserTest):
         self.put_draft({"title": "Ny", "categories": [{"name": "Egen", "questions": [{"value": 100}]}]})
         self.page.click('.builder-nav [data-action="import"]')
         self.assertTrue(self.page.is_visible("text=Utkast i nettleseren er ikke med"))
+        self.page.wait_for_selector('[data-import="quiz"]:has-text("Bibliotek")')  # the list is fetched first
         self.page.fill(".builder-import-search", "bibl")
+        self.page.wait_for_function("document.querySelectorAll('[data-import=\"quiz\"]').length === 1")
         self.assertEqual(self.page.locator('[data-import="quiz"]').count(), 1)
         self.page.fill(".builder-import-search", "")
         self.page.click('[data-import="quiz"]:has-text("Kilde")')
