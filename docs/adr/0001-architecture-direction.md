@@ -1,6 +1,6 @@
 # ADR 0001: Architecture direction: a typed game core, a command API and TypeScript clients
 
-- **Status:** Proposed
+- **Status:** Accepted. Step 1 is done (see [Step 1 as built](#step-1-as-built)).
 - **Date:** 2026-12-13
 - **Scope:** How the code is organised and how screens talk to the server. No behaviour changes are decided here;
   each step below is its own pull request.
@@ -130,8 +130,8 @@ The routes don't need to be RESTful: game actions are commands, not resources, a
   becomes worth having). `tsc --noEmit` and the bundle run in CI.
 - **The types are generated from the Pydantic models** (Pydantic → JSON Schema → TypeScript), and CI fails if the
   generated file is out of date. The contract is written once, in Python, never by hand in two languages.
-- No UI framework is decided yet. Whatever the screens use, text from quizzes and players goes into the page as text
-  (`textContent`, or a framework's escaping), never through `innerHTML`, as `builder.js` already does.
+- **No UI framework:** plain DOM code in TypeScript, as `builder.js` is today, with a small typed helper for building
+  elements. Text from quizzes and players goes into the page as text (`textContent`), never through `innerHTML`.
 - Modules are small and split by concern. No file should grow like `builder.js` or `app.py` have.
 
 ### 4. The order of the work
@@ -161,12 +161,10 @@ Each step is a pull request that can be released on its own; the earlier steps d
 - **A Node toolchain.** CI gets a Node job (install, type-check, bundle, check the generated types). The
   `Dockerfile` gets a build stage that compiles the TypeScript, and only its output is copied into the
   Python image, so the runtime image stays without Node.
-- **The systemd deploy** runs from a git checkout today, with no build step. It needs one of:
-  1. built assets attached to each GitHub Release, which the deploy downloads with the code (preferred);
-  2. Node on the server, building after each `git pull`;
-  3. built assets committed to the repository (not recommended: generated files in diffs and in reviews).
-
-  To be decided in step 2; [deploy.md](../deploy.md) changes with it.
+- **Only the Docker image is deployed.** The TypeScript is compiled in the image's build stage, so nothing else needs
+  Node. The systemd deploy, which runs from a git checkout with no build step, is retired in step 2 rather than given
+  a build of its own; [deploy.md](../deploy.md) and the Python 3.11 job in CI (kept for Debian 12's `python3`) change
+  with it.
 - **The player files behind Authelia.** [kviss-authelia.caddy](../../deploy/kviss-authelia.caddy) lists the exact
   static files players may load without logging in (`/static/app.js`, `/static/buzz.js`, …), and the app's
   `guard()` must match it. Bundles with hashed names (`player.3f9a1c.js`) would break that rule. The player's
@@ -199,6 +197,24 @@ None of this is built now, but steps 1–3 must not rule it out:
   countdown.
 - **Command schemas can be exported** (JSON Schema from the same Pydantic models), so tool definitions are
   generated, not written by hand.
+
+## Step 1 as built
+
+The game's rules are in `kviss/game` (`model.py` the typed state, `commands.py` the commands, `rules.py` the queries,
+`apply` and `allowed_actions`), checked with `mypy` in strict mode. `kviss/games.py` holds a game while it is played
+(lock, live state, saving) and runs every change through `Game.execute`. The routes are blueprints in `kviss/web`, and
+`app.py` only starts the app. Where it differs from the plan above:
+
+- **The saved state is dataclasses, not Pydantic.** It is read and written in exactly the format the database already
+  holds (`State.from_json`, `State.to_json`), so an older kviss can still open the database. Board positions are
+  `Tile`s in memory and `"c-r"` strings only in the JSON. The commands are Pydantic, for their JSON Schema. The
+  snapshot the API will send in step 3 is its own model, per viewer, not the saved state.
+- **Ending a game early is not a command.** It changes the game's row (`ended_at`), not its state, so it stays with
+  the list of games (`Kviss.end`).
+- **Who acts is checked by the rules:** the host, a player's device (`player:<n>`, which may only buzz and send its own
+  final entries), or a device that hasn't joined (`guest`, which may only join).
+- **Still to do:** `stats.py` reads the stored JSON itself rather than through `State.from_json`, and `schemas.py`,
+  `audio.py`, `images.py` and `stats.py` are still next to `app.py` and untyped.
 
 ## Open questions
 

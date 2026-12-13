@@ -11,10 +11,10 @@
     {% for cat in quiz.categories %}
       {% set c = loop.index0 %}
       {% if r < cat.questions|length %}
-        {% if game.is_used(c, r) %}
+        {% if game.is_used(tile(c, r)) %}
         <div class="cell used"></div>
         {% else %}
-        <a class="cell" href="{{ url_for('question', c=c, r=r) }}">{{ cat.questions[r].value }}</a>
+        <a class="cell" href="{{ url_for('board.question', c=c, r=r) }}">{{ cat.questions[r].value }}</a>
         {% endif %}
       {% else %}
       <div class="cell empty"></div>

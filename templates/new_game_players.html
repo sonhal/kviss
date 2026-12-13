@@ -4,7 +4,7 @@
 {% block content %}
 <header class="topbar">
   <h1>{{ chosen.title }}</h1>
-  <nav><a class="tool" href="{{ url_for('new_game') }}">← Velg kviss</a></nav>
+  <nav><a class="tool" href="{{ url_for('library.new_game') }}">← Velg kviss</a></nav>
 </header>
 
 <main class="admin">
@@ -37,7 +37,7 @@
         leverer innsats og svar på sin egen enhet med dynamiske deltakere, ellers på en lapp.</p>
       {% else %}
       <p class="muted">Denne kvissen har ikke et finalespørsmål. Legg til <code>final</code> i kvissen for å bruke det
-        (se <a class="gold" href="{{ url_for('upload_quiz') }}">Last opp kviss</a>).</p>
+        (se <a class="gold" href="{{ url_for('library.upload_quiz') }}">Last opp kviss</a>).</p>
       {% endif %}
       <div class="dd-options{% if not chosen.final %} disabled{% endif %}">
         <label><input type="checkbox" name="final" value="yes"

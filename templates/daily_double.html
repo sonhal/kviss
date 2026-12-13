@@ -4,12 +4,12 @@
 {# Shown instead of the question when a Daily Double tile is opened, until someone has bet. #}
 <header class="topbar">
   <h1>{{ category }} · <span class="gold">{{ q.value }}</span></h1>
-  <nav><a class="tool" href="{{ url_for('board') }}">← Brett</a></nav>
+  <nav><a class="tool" href="{{ url_for('board.board') }}">← Brett</a></nav>
 </header>
 
 <main class="clue">
   <p class="dd-title">Dagens dobbel!</p>
-  <form method="post" action="{{ url_for('wager', c=c, r=r) }}" class="dd-form">
+  <form method="post" action="{{ url_for('board.wager', c=c, r=r) }}" class="dd-form">
     <p class="dd-help">Hvem fant den? Sats fra {{ game.min_wager() }} poeng opp til hele poengsummen din,
       eller opp til {{ game.top_value() }} hvis du har mindre enn det.</p>
     <div class="dd-players">

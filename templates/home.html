@@ -4,8 +4,8 @@
 {% block content %}
 <header class="topbar">
   <h1>Kviss</h1>
-  <nav><a class="tool" href="{{ url_for('stats_page') }}">📊 Statistikk</a>
-    <a class="tool" href="{{ url_for('latest_admin') }}" aria-label="Admin">⚙</a></nav>
+  <nav><a class="tool" href="{{ url_for('pages.stats_page') }}">📊 Statistikk</a>
+    <a class="tool" href="{{ url_for('admin.latest_admin') }}" aria-label="Admin">⚙</a></nav>
 </header>
 
 <main class="admin home">
@@ -23,12 +23,12 @@
         <li>{{ p.place }}. {{ p.name }} <strong{% if p.score < 0 %} class="negative"{% endif %}>{{ p.score }}</strong></li>
         {% endfor %}
       </ol>
-      <a class="home-btn" href="{{ url_for('board', code=game.code) }}">Fortsett →</a>
+      <a class="home-btn" href="{{ url_for('board.board', code=game.code) }}">Fortsett →</a>
       </div>
       {% else %}
       <p class="muted">Ingen spill pågår.</p>
       {% if latest and latest.finished_at %}{# just finished: its podium is one click away #}
-      <a class="home-btn" href="{{ url_for('board', code=latest.code) }}">Se sluttresultat for {{ latest.name }} →</a>
+      <a class="home-btn" href="{{ url_for('board.board', code=latest.code) }}">Se sluttresultat for {{ latest.name }} →</a>
       {% endif %}
       {% endfor %}
     </section>
@@ -37,9 +37,9 @@
       <h2>Nytt spill</h2>
       <p class="muted">Velg en kviss og hvordan deltakerne skal bli med.
 </p>
-      <a class="home-btn start" href="{{ url_for('new_game') }}">Nytt spill →</a>
-      <p class="home-upload muted"><a href="{{ url_for('build_quiz') }}">＋ Lag en kviss</a> ·
-        <a href="{{ url_for('upload_quiz') }}">Last opp en kviss</a></p>
+      <a class="home-btn start" href="{{ url_for('library.new_game') }}">Nytt spill →</a>
+      <p class="home-upload muted"><a href="{{ url_for('library.build_quiz') }}">＋ Lag en kviss</a> ·
+        <a href="{{ url_for('library.upload_quiz') }}">Last opp en kviss</a></p>
     </section>
   </div>
 
@@ -51,7 +51,7 @@
       {% set played = g.state.used|length %}
       {% set total = g.total_questions() %}
       <li>
-        <a class="quiz-pick" href="{{ url_for('results', code=g.code) }}">
+        <a class="quiz-pick" href="{{ url_for('pages.results', code=g.code) }}">
           <strong>{{ g.name }}</strong>
           {% if g.name != g.quiz.title %}<span class="muted">{{ g.quiz.title }}</span>{% endif %}
           <span>🏆 {{ g.standings()|selectattr('place', 'equalto', 1)|map(attribute='name')|join(' og ') }}

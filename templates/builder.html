@@ -6,8 +6,8 @@
 <header class="topbar">
   <h1>Lag kviss</h1>
   <nav>
-    <a class="tool" href="{{ url_for('new_game') }}">← Nytt spill</a>
-    <a class="tool" href="{{ url_for('home') }}" aria-label="Hjem">⌂</a>
+    <a class="tool" href="{{ url_for('library.new_game') }}">← Nytt spill</a>
+    <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>
   </nav>
 </header>
 
@@ -15,17 +15,17 @@
   <noscript>
     <section>
       <p class="form-error">Kvissbyggeren trenger JavaScript. Du kan i stedet
-        <a class="gold" href="{{ url_for('upload_quiz') }}">laste opp en kviss-fil</a>.</p>
+        <a class="gold" href="{{ url_for('library.upload_quiz') }}">laste opp en kviss-fil</a>.</p>
     </section>
   </noscript>
   {% if source %}<script type="application/json" id="builder-source">{{ source|tojson }}</script>{% endif %}
 
-  <div id="builder" data-save-url="{{ url_for('save_built_quiz') }}" data-home-url="{{ url_for('build_quiz') }}"
-       data-audio-url="{{ url_for('build_quiz') }}/lyd/" data-audio-list-url="{{ url_for('list_audio') }}"
-       data-quizzes-url="{{ url_for('api_quizzes') }}"
-       data-upload-url="{{ url_for('upload_audio') }}"
-       data-image-url="{{ url_for('build_quiz') }}/bilde/" data-image-list-url="{{ url_for('list_images') }}"
-       data-image-upload-url="{{ url_for('upload_image') }}" data-image-max-mb="{{ image_max_mb }}"
+  <div id="builder" data-save-url="{{ url_for('library.save_built_quiz') }}" data-home-url="{{ url_for('library.build_quiz') }}"
+       data-audio-url="{{ url_for('library.build_quiz') }}/lyd/" data-audio-list-url="{{ url_for('media.list_audio') }}"
+       data-quizzes-url="{{ url_for('api.api_quizzes') }}"
+       data-upload-url="{{ url_for('media.upload_audio') }}"
+       data-image-url="{{ url_for('library.build_quiz') }}/bilde/" data-image-list-url="{{ url_for('media.list_images') }}"
+       data-image-upload-url="{{ url_for('media.upload_image') }}" data-image-max-mb="{{ image_max_mb }}"
        data-audio-max-mb="{{ audio_max_mb }}" hidden>
     <p class="form-error" id="builder-no-storage" role="alert" hidden>Nettleseren lar ikke kviss lagre utkast
       (privat surfing?). Du kan bygge kvissen, men den blir borte hvis du lukker siden før du lagrer.</p>
@@ -50,7 +50,7 @@
         <ul class="quiz-list builder-library">
           {% for q in quizzes %}
           <li class="builder-draft" data-search="{{ q.title }} {{ q.categories|map(attribute='name')|join(' ') }}">
-            <a class="quiz-pick" href="{{ url_for('edit_quiz', slug=q.slug) }}">
+            <a class="quiz-pick" href="{{ url_for('library.edit_quiz', slug=q.slug) }}">
               <strong>{{ q.title }}</strong>
               <span class="muted">{{ q.categories|length }} {{ "kategori" if q.categories|length == 1 else "kategorier" }} · {{ q.questions }} spørsmål
                 {%- if q.final %} · finale{% endif %}</span>
@@ -64,8 +64,8 @@
         {% else %}
         <p class="muted">Ingen kviss er lagret ennå.</p>
         {% endif %}
-        <p class="muted">Har du en kviss-fil? <a class="gold" href="{{ url_for('upload_quiz') }}">Last den opp</a>.
-          Sanger og bilder finner du under <a class="gold" href="{{ url_for('media_list') }}">Mediefiler</a>.</p>
+        <p class="muted">Har du en kviss-fil? <a class="gold" href="{{ url_for('library.upload_quiz') }}">Last den opp</a>.
+          Sanger og bilder finner du under <a class="gold" href="{{ url_for('media.media_list') }}">Mediefiler</a>.</p>
       </section>
     </div>
 
@@ -193,7 +193,7 @@
         </a></li>
       </ul>
       <p><a class="tool builder-edit-again" href="#">Rediger kvissen igjen</a>
-        <a class="tool" href="{{ url_for('build_quiz') }}">Til utkastene</a></p>
+        <a class="tool" href="{{ url_for('library.build_quiz') }}">Til utkastene</a></p>
     </section>
   </div>
 </main>

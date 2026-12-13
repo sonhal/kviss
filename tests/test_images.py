@@ -167,7 +167,7 @@ class ImageRouteTest(AppTestCase):
         self.assertFalse(self.media.exists() and self.files())
 
     def test_size_limit(self):
-        with mock.patch("app.MAX_IMAGE_UPLOAD", 5000):
+        with mock.patch("kviss.web.media.MAX_IMAGE_UPLOAD", 5000):
             small = photo(size=(40, 30), gps=False)
             self.assertLess(len(small), 5000)
             self.assertEqual(self.image("liten.jpg", small).status_code, 201)
@@ -254,6 +254,6 @@ class MediaPagePictureTest(AppTestCase):
         self.assertIn("verken en lydfil eller et bilde", resp.get_json()["error"])
         resp = self.post(photo(size=(80, 60), color=(2, 2, 2)), "Uten js.png", url="/mediefiler", field="files")
         self.assertIn("uten-js.jpg", resp.get_data(as_text=True))
-        with mock.patch("app.MAX_IMAGE_UPLOAD", 1000):
+        with mock.patch("kviss.web.media.MAX_IMAGE_UPLOAD", 1000):
             resp = self.post(noise(), "stor.jpg", url="/mediefiler/fil")
             self.assertEqual(resp.status_code, 413)

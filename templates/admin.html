@@ -5,8 +5,8 @@
 <header class="topbar">
   <h1>Admin</h1>
   <nav>
-    {% if game %}<a class="tool" href="{{ url_for('board') }}">← Brett</a>{% endif %}
-    <a class="tool" href="{{ url_for('home') }}">⌂ Hjem</a>
+    {% if game %}<a class="tool" href="{{ url_for('board.board') }}">← Brett</a>{% endif %}
+    <a class="tool" href="{{ url_for('pages.home') }}">⌂ Hjem</a>
   </nav>
 </header>
 
@@ -17,10 +17,10 @@
       {%- if game_name != quiz.title %} ({{ quiz.title }}){% endif %}, startet {{ game.started_at|when }}
       {%- if game.finished_at %}, ferdig {{ game.finished_at|when }}{% elif game.ended_at %}, avsluttet {{ game.ended_at|when }}{% endif %}.
       {% else %}Ingen spill ennå.{% endif %}</p>
-    <a class="tool" href="{{ url_for('new_game') }}">Velg kviss og deltakere →</a>
-    <a class="tool" href="{{ url_for('build_quiz') }}">＋ Lag kviss</a>
-    <a class="tool" href="{{ url_for('upload_quiz') }}">＋ Last opp kviss</a>
-    <a class="tool" href="{{ url_for('media_list') }}">♪ Mediefiler</a>
+    <a class="tool" href="{{ url_for('library.new_game') }}">Velg kviss og deltakere →</a>
+    <a class="tool" href="{{ url_for('library.build_quiz') }}">＋ Lag kviss</a>
+    <a class="tool" href="{{ url_for('library.upload_quiz') }}">＋ Last opp kviss</a>
+    <a class="tool" href="{{ url_for('media.media_list') }}">♪ Mediefiler</a>
   </section>
 
   {% if game %}
@@ -28,7 +28,7 @@
     <h2>Juster poeng</h2>
     {% for name in quiz.players %}
     {% set p = loop.index0 %}
-    <form method="post" action="{{ url_for('adjust') }}" class="adjust">
+    <form method="post" action="{{ url_for('admin.adjust') }}" class="adjust">
       <input type="hidden" name="player" value="{{ p }}">
       <span class="player-name">{{ name }}</span>
       <strong>{{ game.state.scores[p] }}</strong>
@@ -40,7 +40,7 @@
 
   <section>
     <h2>Vertsvisning</h2>
-    <p>Åpne <a class="gold" href="{{ url_for('host') }}">{{ request.host }}{{ url_for('host') }}</a> på en annen enhet
+    <p>Åpne <a class="gold" href="{{ url_for('host.host') }}">{{ request.host }}{{ url_for('host.host') }}</a> på en annen enhet
       for å se fasiten. I finalen med dynamiske deltakere kan du også levere manglende innsatser og svar.</p>
   </section>
 
@@ -54,7 +54,7 @@
     <p>Test at alle klippene spiller før spillet starter. Å åpne et spørsmål endrer ikke poengene.</p>
     <ul class="music-list">
       {% for c, r, name, q in music %}
-      <li><a class="gold" href="{{ url_for('question', c=c, r=r, test=1) }}">{{ name }} · {{ q.value }}</a>
+      <li><a class="gold" href="{{ url_for('board.question', c=c, r=r, test=1) }}">{{ name }} · {{ q.value }}</a>
         {{ q.answer }} <span class="muted">({% if q.youtube %}YouTube {{ q.youtube }}{% else %}{{ q.audio }}{% endif %},
         {{ (q.start or 0)|mmss }}–{% if q.end %}{{ q.end|mmss }}{% else %}slutt{% endif %})</span></li>
       {% endfor %}
@@ -65,16 +65,16 @@
   <section>
     <h2>Spill</h2>
     <p>{{ game.state.used|length }} av {{ game.total_questions() }} spørsmål spilt.</p>
-    <form method="post" action="{{ url_for('undo') }}">
+    <form method="post" action="{{ url_for('admin.undo') }}">
       <input type="hidden" name="next" value="admin">
       <button {% if not game.can_undo() %}disabled{% endif %}>↶ Angre siste handling</button>
     </form>
-    <form method="post" action="{{ url_for('reset') }}" class="reset">
+    <form method="post" action="{{ url_for('admin.reset') }}" class="reset">
       <label><input type="checkbox" name="confirm" value="yes" required> Ja, nullstill alle poeng</label>
       <button class="bad">Nullstill spill</button>
     </form>
     {% if game.status() == "ongoing" %}
-    <form method="post" action="{{ url_for('end_game') }}" class="reset">
+    <form method="post" action="{{ url_for('admin.end_game') }}" class="reset">
       <label><input type="checkbox" name="confirm" value="yes" required> Ja, avslutt spillet nå</label>
       <button class="bad">Avslutt spill</button>
     </form>
@@ -90,7 +90,7 @@
       {% for g in past %}
       <li>
         <span class="muted">{{ g.started_at|when }}</span>
-        <a href="{{ url_for('results', code=g.code) }}"><strong>{{ g.name }}</strong></a>{% if g.name != g.quiz.title %} <span class="muted">({{ g.quiz.title }})</span>{% endif %}
+        <a href="{{ url_for('pages.results', code=g.code) }}"><strong>{{ g.name }}</strong></a>{% if g.name != g.quiz.title %} <span class="muted">({{ g.quiz.title }})</span>{% endif %}
         {% if g.status() == "ongoing" %}<span class="gold">(pågår)</span>{% endif %}
         <span class="muted">{{ g.state.used|length }} av {{ g.total_questions() }} spilt</span><br>
         {% for p in g.standings() %}{{ p.place }}. {{ p.name }} <strong>{{ p.score }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}

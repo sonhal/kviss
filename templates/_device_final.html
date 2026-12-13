@@ -7,7 +7,7 @@
   {% include "_final_question.html" %}
   <p class="finale-help">Lever svaret på din egen enhet før tiden går ut.</p>
   {% endif %}
-  <div class="finale-bets" data-final-phase="{{ phase }}" data-live-url="{{ url_for('board_live') }}">
+  <div class="finale-bets" data-final-phase="{{ phase }}" data-live-url="{{ url_for('board.board_live') }}">
     <ul class="finale-teams">
       {% for p in game.final_players() %}
       <li data-final-player="{{ p }}">
@@ -19,7 +19,7 @@
     </ul>
     {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
     <p data-connection role="alert" hidden></p>
-    <form method="post" action="{{ url_for('final_question') if betting else url_for('reveal_final', player=final.order[0]) }}">
+    <form method="post" action="{{ url_for('board.final_question') if betting else url_for('board.reveal_final', player=final.order[0]) }}">
       <button class="dd-go" data-advance {% if not game.final_ready() %}disabled{% endif %}>
         {{ "Vis spørsmålet" if betting else "Vis første svar" }}
       </button>
@@ -39,20 +39,20 @@
   </ol>
   {% set p = game.next_final_player() %}
   {% if p is none %}
-  <form method="post" action="{{ url_for('final_done') }}">
+  <form method="post" action="{{ url_for('board.final_done') }}">
     <button class="dd-go">Se sluttresultat</button>
   </form>
   {% elif final.revealed == p %}
   <p class="finale-help">Svar fra {{ quiz.players[p] }}</p>
-  <p class="clue-text">{{ final.answers.get(p|string, "Ikke levert") }}</p>
-  <form method="post" action="{{ url_for('final_judge') }}" class="finale-judge">
+  <p class="clue-text">{{ final.answers.get(p, "Ikke levert") }}</p>
+  <form method="post" action="{{ url_for('board.final_judge') }}" class="finale-judge">
     <input type="hidden" name="player" value="{{ p }}">
     <span class="player-name">{{ quiz.players[p] }}</span>
     {% if game.final_sent(p) %}<button name="result" value="correct" class="ok" aria-label="Riktig">✓</button>{% endif %}
     <button name="result" value="wrong" class="bad" aria-label="Feil">✗</button>
   </form>
   {% else %}
-  <form method="post" action="{{ url_for('reveal_final', player=p) }}">
+  <form method="post" action="{{ url_for('board.reveal_final', player=p) }}">
     <button class="dd-go">Vis svaret til {{ quiz.players[p] }}</button>
   </form>
   {% endif %}

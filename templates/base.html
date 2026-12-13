@@ -30,7 +30,7 @@
 {% if newer_poll %}{# a newer game has started: this page still shows the old one #}
 <p class="newer-game" role="status" data-newer-poll="{{ newer_poll }}"{% if not newer %} hidden{% endif %}>
   Nytt spill startet: <strong data-newer-name>{{ newer.name if newer }}</strong>
-  <a class="tool" data-newer-link href="{{ url_for('board', code=newer.code) if newer else '#' }}">Åpne →</a>
+  <a class="tool" data-newer-link href="{{ url_for('board.board', code=newer.code) if newer else '#' }}">Åpne →</a>
 </p>
 {% endif %}
 {% block content %}{% endblock %}
