@@ -3,7 +3,7 @@
 `.github/workflows/ci.yml` runs on every pull request and push to `main`:
 
 - **Lint:** `ruff check` (settings in `ruff.toml`), hadolint on the `Dockerfile`, shellcheck on `scripts/`.
-- **Test:** the unit tests on Python 3.11 (Debian 12, the systemd deploy) and 3.13 (the Docker image).
+- **Test:** the unit tests on Python 3.11 (Debian 12, the systemd deploy) and 3.14 (the Docker image).
 - **Browser tests:** `tests/browser`, the quiz builder's JavaScript in headless Chromium with Playwright
   (`requirements-dev.txt`). The unit test jobs skip them.
 - **Docker build:** builds the image and starts it with the same hardening as `compose.yaml` (read-only root

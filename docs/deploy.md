@@ -116,7 +116,7 @@ Mostly things that behave the same but are configured somewhere else:
 - **Stopping.** `docker stop` waits 10 seconds, then kills the app. Every save is a single SQLite transaction, so
   this can't corrupt the database. At worst the tap made during the stop is lost.
 - **Updates** come from rebuilding the image, not from `pip install` in a venv. `docker compose build --pull`
-  also picks up Python and Debian security fixes. The image runs Python 3.13 on Debian 13, where a Debian 12 VPS
+  also picks up Python and Debian security fixes. The image runs Python 3.14 on Debian 13, where a Debian 12 VPS
   runs 3.11. The tests pass on both.
 - **Files the app reads** must be inside the container. `KVISS_CONFIG` and audio files must be under `/data`;
   host paths like `/opt/kviss/media` mean nothing in the container. `quiz.json` and `quiz-example.json` come from

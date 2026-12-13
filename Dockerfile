@@ -1,6 +1,6 @@
 # Kviss as a container. All state lives in /data: the SQLite database (kviss.db plus its
 # -wal/-shm files) and the media/ folder with audio and pictures for the questions. Mount a volume there.
-FROM python:3.13-slim
+FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
