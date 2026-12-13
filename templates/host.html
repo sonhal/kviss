@@ -10,7 +10,7 @@
   <h1>Vertsvisning</h1>
   <nav><span class="live" data-live>● Live</span></nav>
 </header>
-<main class="host" id="host-panel" data-poll="{{ url_for('host_panel') }}">
+<main class="host" id="host-panel" data-poll="{{ url_for('host.host_panel') }}">
   {% include "_host_panel.html" %}
 </main>
 {% endblock %}

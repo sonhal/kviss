@@ -1,0 +1,149 @@
+"""The Flask app: settings, security checks, and one blueprint per part of the app.
+
+| Blueprint | Pages |
+|---|---|
+| pages | the start page, results, stats |
+| players | the players' devices (/spill): the only pages without the host password |
+| board | the TV (/brett): lobby, board, questions, Daily Doubles, Final Jeopardy, a game's media |
+| host | the host's private view (/vert) |
+| admin | scores by hand, undo, reset, ending a game |
+| library | starting a game, uploading quizzes, the quiz builder |
+| media | the media folder: previews, uploads, the media page |
+| api | the JSON API for the quiz library |
+"""
+
+import os
+import secrets
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from flask import Flask, Response, abort, g, request, url_for
+
+from schemas import ConfigError
+
+from ..config import BASE_DIR, app_version, check_join_key, default_db, default_media, default_media_max_mb, env_path
+from ..game import CommandError, Forbidden, Refused, Tile
+from ..games import Kviss
+from ..quizzes import load_quiz
+from ..store import Store
+from . import admin, api, board, host, library, media, pages, players
+from .common import Settings, newer_game
+
+MAX_UPLOAD = 1024 * 1024  # bytes; a big quiz is well under 100 kB
+
+# What players may load without the host password: their pages, and the static files those pages use. A proxy that
+# lets players past its own login must let through these same paths (deploy/kviss-authelia.caddy).
+PLAYER_STATIC = {"style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "manifest.webmanifest"}
+
+# Host pages show a banner when a newer game has started, so nobody keeps scoring last game's board.
+NEWER_GAME_PAGES = {"board.board", "board.question", "board.rules", "host.host", "admin.admin"}
+
+
+def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None, join_key=None):
+    """seed: quiz files to import when the database has no quizzes yet (first start).
+    media_max_mb: the limit for uploaded audio (default: KVISS_MEDIA_MAX_MB, else none).
+    join_key: the secret in the players' links (default: KVISS_JOIN_KEY, else none)."""
+    db_path = db_path or default_db()
+    media_dir = Path(media_dir or default_media())
+    media_max_mb = media_max_mb or default_media_max_mb()
+    password = password if password is not None else os.environ.get("KVISS_PASSWORD", "")
+    if seed is None:
+        seed = [env_path("KVISS_CONFIG", BASE_DIR / "quiz.json"), BASE_DIR / "quiz-example.json"]
+
+    # Named "app" with its files in the checkout: templates/ and static/ next to app.py, and log messages as "app".
+    app = Flask("app", root_path=str(BASE_DIR))
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD  # larger request bodies get 413 before they are read
+    app.url_map.converters["invitation"] = players.invitation_converter(
+        check_join_key(os.environ.get("KVISS_JOIN_KEY", "") if join_key is None else join_key))
+    tz_name = os.environ.get("KVISS_TZ") or "Europe/Oslo"
+    try:
+        tz = ZoneInfo(tz_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        app.logger.warning("Unknown time zone KVISS_TZ=%r, showing dates in UTC", tz_name)
+        tz = UTC
+    store = Store(db_path)
+    if store.is_empty():
+        for path in seed:
+            if Path(path).is_file():
+                try:
+                    store.save_quiz(load_quiz(path, media_dir))
+                except ConfigError as e:
+                    app.logger.warning("Not importing %s: %s", path, e)
+    kviss = Kviss(store, media_dir)
+    app.config["KVISS"] = kviss
+    app.config["KVISS_SETTINGS"] = Settings(password=password,
+                                            media_max=media_max_mb * 1024 * 1024 if media_max_mb else None,
+                                            tz=tz, version=app_version())
+
+    for blueprint in (pages.bp, players.bp, board.bp, host.bp, admin.bp, library.bp, media.bp, api.bp):
+        app.register_blueprint(blueprint)
+
+    @app.before_request
+    def guard():
+        # Players only need the invitation. Keep the board, host answers and all controls private.
+        public = request.endpoint in players.ENDPOINTS or (
+            request.endpoint == "static" and request.view_args["filename"] in PLAYER_STATIC)
+        if password and not public:
+            auth = request.authorization
+            given = (auth.password or "") if auth else ""
+            if not secrets.compare_digest(given.encode(), password.encode()):
+                return Response("Innlogging kreves", 401, {"WWW-Authenticate": 'Basic realm="kviss"'})
+        # Reject cross-site form posts (CSRF): browsers send Origin on POST.
+        if request.method == "POST":
+            origin = request.headers.get("Origin")
+            if origin and urlparse(origin).netloc != request.host:
+                abort(403)
+        return None
+
+    @app.after_request
+    def no_sniffing(resp):
+        # Browsers use the Content-Type as sent, and never guess: a media file is only ever an image or audio.
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if request.endpoint in players.ENDPOINTS:  # the join key is in the address: never send it to another site
+            resp.headers.setdefault("Referrer-Policy", "same-origin")
+        return resp
+
+    # A command no page handles: a refusal is a bad request, anything else a conflict with the game as it is now.
+    @app.errorhandler(CommandError)
+    def command_error(e):
+        if isinstance(e, Forbidden):
+            return Response("Ikke tillatt", 403)
+        return Response(str(e) or "Spillet har gått videre", 400 if isinstance(e, Refused) else 409)
+
+    @app.template_filter("mmss")
+    def mmss(seconds):
+        seconds = int(seconds)
+        return f"{seconds // 60}:{seconds % 60:02d}"
+
+    @app.template_filter("when")
+    def when(stamp):
+        return datetime.fromisoformat(stamp).astimezone(tz).strftime("%d.%m.%Y %H:%M") if stamp else ""
+
+    app.jinja_env.globals["tile"] = Tile  # a board position in templates: game.is_used(tile(c, r))
+
+    # Every page of a game has its code in the URL. This loads the game before the view runs (g.game,
+    # None for an unknown code), and url_for fills in the code from there, so a page links to the
+    # same game's pages without naming it: url_for("board.board") on /vert/ATGH gives /brett/ATGH.
+    @app.url_value_preprocessor
+    def load_game(endpoint, values):
+        if values and "code" in values:
+            g.game = kviss.get(values.pop("code"))
+
+    @app.url_defaults
+    def add_code(endpoint, values):
+        game = g.get("game")
+        if game and "code" not in values and app.url_map.is_endpoint_expecting(endpoint, "code"):
+            values["code"] = game.code
+
+    @app.context_processor
+    def inject():
+        game = g.get("game")
+        ctx = {"game": game, "quiz": game.quiz if game else {"title": "Kviss"},
+               "game_name": game.name if game else "Kviss", "newer": None, "newer_poll": None}
+        if game and request.endpoint in NEWER_GAME_PAGES:
+            ctx["newer"], ctx["newer_poll"] = newer_game(game), url_for("board.newer_game_banner")
+        return ctx
+
+    return app

@@ -1,0 +1,696 @@
+"""The rules of the game: what a game looks like (queries), what a command does to it (`apply`), and what may be
+done next (`allowed_actions`).
+
+Nothing here touches Flask, the database or the clock directly: `apply` takes the game and a command and returns a new
+game, and the time, the random source and the buzzer-turn tokens come in through `Context`. So a rule can be tested
+by giving `apply` a game and a command and looking at the result.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import random
+import secrets
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+from typing import Any
+
+from schemas import MAX_PLAYERS, MIN_WAGER
+
+from .commands import (
+    AdjustScore,
+    Buzz,
+    CloseLobby,
+    Command,
+    FinishFinal,
+    Judge,
+    JudgeFinal,
+    PlaceWager,
+    Register,
+    Reset,
+    RevealFinal,
+    SetFinalWagers,
+    Show,
+    ShowFinalQuestion,
+    StartFinalBets,
+    SubmitFinal,
+    Undo,
+)
+from .model import HOST, Actor, Final, FinalPhase, Live, Player, Quiz, Room, Shown, State, Tile, Wager, actor_player
+
+GUEST: Actor = "guest"
+"""A device that hasn't joined the game: it may only register."""
+
+UNDO_LIMIT = 50
+"""Undo steps kept per game."""
+
+
+# --- errors --------------------------------------------------------------------------
+
+
+class CommandError(Exception):
+    """A command that wasn't applied. The game is unchanged."""
+
+
+class Refused(CommandError):
+    """Not allowed, with a message for whoever sent it (in Norwegian, as the pages show it)."""
+
+
+class Stale(CommandError):
+    """Nothing to do: the game has moved on (a double tap, a late tap, another phase). The page that sent it
+    shows what happened instead, so there is no message."""
+
+
+class Forbidden(CommandError):
+    """This actor may never send this command (a device acting for another player, a player acting as host)."""
+
+
+# --- context ---------------------------------------------------------------------------
+
+
+def _token() -> str:
+    return secrets.token_urlsafe(12)
+
+
+@dataclass
+class Context:
+    """Everything `apply` needs from outside the game: who acts, the time, and where randomness comes from."""
+
+    actor: Actor = HOST
+    now: datetime = field(default_factory=lambda: datetime.now(UTC))
+    rng: random.Random = field(default_factory=secrets.SystemRandom)  # where Reset hides the Daily Doubles
+    token: Callable[[], str] = _token  # a new buzzer turn's token
+
+
+# --- a new game ----------------------------------------------------------------------------
+
+
+def pick_daily_doubles(quiz: Quiz, count: int, rng: random.Random | None = None) -> list[Tile]:
+    """Hide Daily Doubles on `count` random tiles. Like on the TV show, no two share a category unless there are
+    more Daily Doubles than categories.
+
+    By default uses the system's random source, so nobody (not even the host) can work out where they are."""
+    rng = rng or secrets.SystemRandom()
+    tiles = [Tile(c, r) for c, cat in enumerate(quiz["categories"]) for r in range(len(cat["questions"]))]
+    rng.shuffle(tiles)
+    picked: list[Tile] = []
+    categories: set[int] = set()
+    for tile in tiles:  # one per category first ...
+        if len(picked) < count and tile.c not in categories:
+            picked.append(tile)
+            categories.add(tile.c)
+    for tile in tiles:  # ... then fill up if there are more Daily Doubles than categories
+        if len(picked) < count and tile not in picked:
+            picked.append(tile)
+    return sorted(picked)
+
+
+def new_state(quiz: Quiz, n_players: int, daily_doubles: int = 0, final_seconds: int = 0,
+              dynamic: bool = False) -> State:
+    """The state of a game that is about to start. The final is only played if the quiz has a final question.
+    dynamic: players join on their own devices, in a lobby that opens now."""
+    state = State.fresh(n_players, pick_daily_doubles(quiz, daily_doubles),
+                        final_seconds if quiz.get("final") else 0)
+    if dynamic:
+        state.room = Room(open=True)
+    return state
+
+
+def game_over(quiz: Quiz, state: State) -> bool:
+    """Every question is played, and Final Jeopardy (if the game has one) has reached the podium."""
+    total = sum(len(cat["questions"]) for cat in quiz["categories"])
+    return len(state.used) >= total and (state.final is None or state.final.phase == "done")
+
+
+# --- queries -------------------------------------------------------------------------------
+
+
+class Queries:
+    """Read-only questions about a game, shared by the pure `GameData` and the app's `Game` (which the templates
+    use). Needs `quiz`, `state` and `live`."""
+
+    quiz: Quiz
+    state: State
+    live: Live
+
+    @property
+    def players(self) -> list[str]:
+        names: list[str] = self.quiz["players"]
+        return names
+
+    def question(self, tile: Tile) -> dict[str, Any] | None:
+        cats = self.quiz["categories"]
+        if not (0 <= tile.c < len(cats) and 0 <= tile.r < len(cats[tile.c]["questions"])):
+            return None
+        q: dict[str, Any] = cats[tile.c]["questions"][tile.r]
+        return q
+
+    def tiles(self) -> list[Tile]:
+        """Every position on the board, category by category."""
+        return [Tile(c, r) for c, cat in enumerate(self.quiz["categories"]) for r in range(len(cat["questions"]))]
+
+    def is_used(self, tile: Tile) -> bool:
+        return tile in self.state.used
+
+    def wrong_players(self, tile: Tile) -> list[Player]:
+        return self.state.wrong.get(tile, [])
+
+    def winner(self, tile: Tile) -> Player | None:
+        return self.state.used.get(tile)
+
+    def total_questions(self) -> int:
+        return sum(len(cat["questions"]) for cat in self.quiz["categories"])
+
+    def board_done(self) -> bool:
+        return len(self.state.used) >= self.total_questions()
+
+    def is_over(self) -> bool:
+        """The board is empty, and Final Jeopardy (if the game has one) has been played."""
+        return game_over(self.quiz, self.state)
+
+    def can_undo(self) -> bool:
+        return bool(self.state.history)
+
+    def standings(self) -> list[dict[str, Any]]:
+        players: list[dict[str, Any]] = [{"name": n, "score": s} for n, s in zip(self.players, self.state.scores)]
+        players.sort(key=lambda p: p["score"], reverse=True)
+        # Tied scores share a place, and the next place is skipped (1, 1, 3).
+        for i, p in enumerate(players):
+            tied = i > 0 and p["score"] == players[i - 1]["score"]
+            p["place"] = players[i - 1]["place"] if tied else i + 1
+        return players
+
+    # Daily Doubles
+
+    def is_daily_double(self, tile: Tile) -> bool:
+        return tile in self.state.daily_doubles
+
+    def wager(self, tile: Tile) -> Wager | None:
+        """The bet on a Daily Double, or None before the bet."""
+        return self.state.wagers.get(tile)
+
+    def top_value(self) -> int:
+        return max(int(q["value"]) for cat in self.quiz["categories"] for q in cat["questions"])
+
+    def min_wager(self) -> int:
+        """MIN_WAGER, or less on a board whose values are all smaller than that."""
+        return min(MIN_WAGER, self.top_value())
+
+    def max_wager(self, player: Player) -> int:
+        """Your whole score, or the highest value on the board if that is more (as on the TV show)."""
+        return max(self.state.scores[player], self.top_value())
+
+    # Players on their own devices
+
+    @property
+    def room(self) -> Room | None:
+        return self.state.room
+
+    @property
+    def waiting(self) -> bool:
+        """The lobby is open: players are joining, the game hasn't started."""
+        return bool(self.room and self.room.open)
+
+    def available_turn(self, player: Player) -> str | None:
+        """The buzzer turn this player may buzz in, if any."""
+        live = self.live
+        if not live.turn or live.revealed or live.buzzer is not None or live.current is None:
+            return None
+        return None if player in self.wrong_players(live.current.tile) else live.turn
+
+    def buzz_status(self, player: Player, now: datetime | None = None) -> dict[str, Any]:
+        """What a player's device shows: the live turn and the device's own part of the final, nothing else."""
+        live = self.live
+        wrong = self.wrong_players(live.current.tile) if live.turn and live.current else []
+        status: dict[str, Any] = {
+            "waiting": self.waiting, "over": self.is_over(),
+            "turn": self.available_turn(player),
+            "first": self.players[live.buzzer] if live.buzzer is not None else None,
+            "mine": live.buzzer == player, "out": player in wrong,
+        }
+        if self.device_final() and self.final_on():
+            phase = self.final_phase()
+            status["final"] = {
+                "phase": phase, "category": self.quiz["final"]["category"],
+                "eligible": player in self.final_players(), "score": self.state.scores[player],
+                "sent": self.final_sent(player),
+            }
+            if phase == "question":
+                status["final"].update(question=self.quiz["final"]["question"], left=self.final_seconds_left(now))
+        return status
+
+    # Final Jeopardy
+
+    def _final(self) -> Final:
+        if self.state.final is None:
+            raise Stale("no final")
+        return self.state.final
+
+    def final_phase(self) -> FinalPhase | None:
+        """None if the game has no final, else its phase."""
+        return self.state.final.phase if self.state.final else None
+
+    def final_on(self) -> bool:
+        """Final Jeopardy is on the TV right now."""
+        return self.board_done() and self.final_phase() in ("category", "question", "bets", "answer")
+
+    def final_players(self) -> list[Player]:
+        """Who plays the final: everyone above 0 points. Once the question is out, the list is fixed."""
+        final = self._final()
+        if final.phase != "category":
+            return final.order
+        scores = self.state.scores
+        # Lowest score first, so the leader is judged last.
+        return sorted((p for p, s in enumerate(scores) if s > 0), key=lambda p: (scores[p], p))
+
+    def final_wager(self, player: Player) -> int | None:
+        return self._final().wagers.get(player)
+
+    def final_answer(self, player: Player) -> str | None:
+        """A device final's typed answer, or None if none was sent."""
+        answers = self._final().answers
+        return answers.get(player) if answers else None
+
+    def final_result(self, player: Player) -> bool | None:
+        """True (right), False (wrong) or None (not judged yet)."""
+        return self._final().results.get(player)
+
+    def final_all_judged(self) -> bool:
+        return all(self.final_result(p) is not None for p in self._final().order)
+
+    def device_final(self) -> bool:
+        """The final is played on the players' devices. A game that was already collecting paper answers when
+        devices came along stays on paper."""
+        final = self.state.final
+        return bool(self.room and final and (final.phase == "category" or final.answers is not None))
+
+    def final_sent(self, player: Player) -> bool:
+        final = self._final()
+        entries: dict[Player, Any] = final.wagers if final.phase == "category" else (final.answers or {})
+        return player in entries
+
+    def final_seconds_left(self, now: datetime | None = None) -> int:
+        final = self._final()
+        if not final.question_at:
+            return final.seconds
+        elapsed = ((now or datetime.now(UTC)) - datetime.fromisoformat(final.question_at)).total_seconds()
+        return max(0, math.ceil(final.seconds - elapsed))
+
+    def final_ready(self, now: datetime | None = None) -> bool:
+        """Every entry is in, or the countdown is over."""
+        if self.final_phase() == "question" and not self.final_seconds_left(now):
+            return True
+        return all(self.final_sent(p) for p in self.final_players())
+
+    def final_visible(self, player: Player) -> bool:
+        """The answer is visible from reveal onward. Device wagers stay hidden until judged."""
+        return (not self.device_final() or self.final_result(player) is not None
+                or self._final().revealed == player)
+
+    def next_final_player(self) -> Player | None:
+        return next((p for p in self.final_players() if self.final_result(p) is None), None)
+
+
+@dataclass
+class GameData(Queries):
+    """A game as the rules see it: the frozen quiz (with its players), the saved state and the live state."""
+
+    quiz: Quiz
+    state: State
+    live: Live = field(default_factory=Live)
+
+
+# --- apply ------------------------------------------------------------------------------------
+
+
+def apply(game: GameData, command: Command, ctx: Context | None = None) -> GameData:
+    """The game after `command`, sent by `ctx.actor`. The game passed in is not changed.
+
+    Raises Refused (with a message), Stale (nothing to do) or Forbidden (never allowed for this actor)."""
+    ctx = ctx or Context()
+    _check_actor(command, ctx.actor)
+    if game.waiting and not isinstance(command, _LOBBY_COMMANDS):
+        raise Stale("the lobby is open: the game hasn't started")
+    new = GameData(quiz={**game.quiz, "players": list(game.players)}, state=copy.deepcopy(game.state),
+                   live=replace(game.live))
+    _HANDLERS[type(command)](new, command, ctx)
+    return new
+
+
+# Players may only buzz and send their own final entries, and a device that hasn't joined may only register. The
+# host may do the rest, and fill in a final entry for a device.
+_PLAYER_COMMANDS = (Buzz, SubmitFinal)
+_LOBBY_COMMANDS = (Register, CloseLobby)  # the only ones while players are joining
+
+
+def _check_actor(command: Command, actor: Actor) -> None:
+    player = actor_player(actor)
+    if actor == GUEST:
+        if not isinstance(command, Register):
+            raise Forbidden(f"{actor} may not send {command.kind}")
+    elif player is not None:
+        if not isinstance(command, _PLAYER_COMMANDS) or command.player != player:
+            raise Forbidden(f"{actor} may not send {command.kind} for this player")
+    elif isinstance(command, (Register, Buzz)):
+        raise Forbidden(f"{actor} may not send {command.kind}")
+
+
+def _checkpoint(game: GameData, ctx: Context) -> None:
+    """Make the coming change an undo step, recorded as taken by ctx.actor."""
+    game.state.history = (game.state.history + [game.state.snapshot(ctx.actor)])[-UNDO_LIMIT:]
+
+
+def _new_turn(game: GameData, ctx: Context) -> None:
+    """Close the buzzer turn, and open a new one if the TV shows a question the players' devices can buzz on.
+    A late tap must never win a different question, or a retry after a wrong answer."""
+    live = game.live
+    live.buzzer = None
+    live.turn = None
+    if game.room and live.current and not game.waiting:
+        tile = live.current.tile
+        if not live.current.test and not game.is_daily_double(tile) and not game.is_used(tile):
+            live.turn = ctx.token()
+
+
+def _register(game: GameData, cmd: Register, ctx: Context) -> None:
+    if not game.waiting or game.room is None:
+        raise Refused("Påmeldingen er stengt.")
+    if len(game.players) >= MAX_PLAYERS:
+        raise Refused("Spillet er fullt.")
+    if any(p.casefold() == cmd.name.casefold() for p in game.players):
+        raise Refused("Navnet er i bruk. Velg et annet.")
+    game.room.devices[cmd.device] = len(game.players)
+    game.players.append(cmd.name)
+    game.state.scores.append(0)
+
+
+def _close_lobby(game: GameData, cmd: CloseLobby, ctx: Context) -> None:
+    if not game.waiting or not game.players or game.room is None:
+        raise Stale("the lobby isn't open, or nobody has joined")
+    game.room.open = False
+
+
+def _show(game: GameData, cmd: Show, ctx: Context) -> None:
+    live = game.live
+    current = None if cmd.tile is None else Shown(cmd.tile, cmd.test)
+    if current != live.current:
+        live.current = current
+        live.revealed = False
+        _new_turn(game, ctx)
+    if live.turn and cmd.reveal:
+        live.revealed = True
+
+
+def _buzz(game: GameData, cmd: Buzz, ctx: Context) -> None:
+    if not cmd.turn or cmd.turn != game.available_turn(cmd.player):
+        raise Stale("not this player's turn to buzz")
+    game.live.buzzer = cmd.player
+
+
+def _place_wager(game: GameData, cmd: PlaceWager, ctx: Context) -> None:
+    tile, state = cmd.tile, game.state
+    if not game.is_daily_double(tile) or tile in state.used or tile in state.wagers:
+        raise Stale("nothing to bet on")
+    if not 0 <= cmd.player < len(state.scores):
+        raise Refused("Velg hvem som fant Dagens dobbel.")
+    top = game.max_wager(cmd.player)
+    if not game.min_wager() <= cmd.amount <= top:
+        raise Refused(f"{game.players[cmd.player]} kan satse fra {game.min_wager()} til {top}.")
+    _checkpoint(game, ctx)
+    state.wagers[tile] = Wager(cmd.player, cmd.amount)
+
+
+def _judge(game: GameData, cmd: Judge, ctx: Context) -> None:
+    tile, state, live = cmd.tile, game.state, game.live
+    q = game.question(tile)
+    if q is None or tile in state.used:
+        raise Stale("no such question, or it is already played")
+    if cmd.turn and cmd.turn != live.turn:
+        raise Stale("judged a buzzer turn that is over")
+    if game.is_daily_double(tile):
+        _judge_daily_double(game, cmd, ctx)
+        return
+    if game.room and (live.current != Shown(tile) or not cmd.turn
+                      or (cmd.result != "nobody" and cmd.player != live.buzzer)):
+        raise Stale("not the player who buzzed, or not the question on the TV")
+    if cmd.result == "nobody":
+        _checkpoint(game, ctx)
+        state.used[tile] = None
+    else:
+        player = cmd.player
+        if player is None or not 0 <= player < len(state.scores) or player in game.wrong_players(tile):
+            raise Stale("no such player, or already answered wrong")
+        _checkpoint(game, ctx)
+        if cmd.result == "correct":
+            state.scores[player] += q["value"]
+            state.used[tile] = player
+        else:
+            state.scores[player] -= q["value"]
+            state.wrong.setdefault(tile, []).append(player)
+    _new_turn(game, ctx)
+
+
+def _judge_daily_double(game: GameData, cmd: Judge, ctx: Context) -> None:
+    """Only the player who bet answers, once: right wins the bet, wrong loses it."""
+    state = game.state
+    wager = state.wagers.get(cmd.tile)
+    if wager is None or cmd.player != wager.player or cmd.result == "nobody":
+        raise Stale("no bet yet, or not the player who bet")
+    _checkpoint(game, ctx)
+    if cmd.result == "correct":
+        state.scores[wager.player] += wager.amount
+        state.used[cmd.tile] = wager.player
+    else:
+        state.scores[wager.player] -= wager.amount
+        state.wrong[cmd.tile] = [wager.player]
+        state.used[cmd.tile] = None
+
+
+def _adjust_score(game: GameData, cmd: AdjustScore, ctx: Context) -> None:
+    state = game.state
+    if not 0 <= cmd.player < len(state.scores) or cmd.delta == 0:
+        raise Stale("no such player, or no change")
+    _checkpoint(game, ctx)
+    state.scores[cmd.player] += cmd.delta
+    if game.device_final() and game.final_phase() == "category" and state.final is not None:
+        # A wager sent before the change may no longer be allowed: the device sends a new one.
+        score = state.scores[cmd.player]
+        if score <= 0 or (game.final_wager(cmd.player) or 0) > score:
+            state.final.wagers.pop(cmd.player, None)
+
+
+def _undo(game: GameData, cmd: Undo, ctx: Context) -> None:
+    if not game.state.history:
+        raise Stale("nothing to undo")
+    game.state.restore(game.state.history.pop())
+    game.live.current = None
+    _new_turn(game, ctx)
+
+
+def _reset(game: GameData, cmd: Reset, ctx: Context) -> None:
+    """Start the board over. The Daily Doubles move, since the room has seen where some of them were."""
+    old = game.state
+    hidden = pick_daily_doubles(game.quiz, len(old.daily_doubles), ctx.rng)
+    game.state = State.fresh(len(game.players), hidden, old.final.seconds if old.final else 0)
+    game.state.room = old.room
+    game.live.current = None
+    _new_turn(game, ctx)
+
+
+def _final_step(game: GameData, phase: FinalPhase, to: FinalPhase, ctx: Context) -> bool:
+    """Move the final from one phase to the next, as an undo step. False if it isn't in `phase`."""
+    if not game.board_done() or game.final_phase() != phase or game.state.final is None:
+        return False
+    _checkpoint(game, ctx)
+    game.state.final.phase = to
+    return True
+
+
+def _show_final_question(game: GameData, cmd: ShowFinalQuestion, ctx: Context) -> None:
+    """Nobody above 0 points: no final, straight to the podium."""
+    order = game.final_players() if game.state.final else []
+    if game.room and game.final_phase() == "category" and not game.final_ready(ctx.now):
+        raise Stale("waiting for wagers")
+    if not _final_step(game, "category", "question" if order else "done", ctx):
+        raise Stale("the final isn't showing its category")
+    final = game._final()
+    if game.room:
+        final.answers = {}
+    final.order = order
+    final.question_at = ctx.now.isoformat()  # to the microsecond
+
+
+def _submit_final(game: GameData, cmd: SubmitFinal, ctx: Context) -> None:
+    """First submission wins, including when a device and the host send at the same time."""
+    if not game.device_final() or not game.board_done() or game.final_phase() != cmd.phase:
+        raise Refused("Denne delen av finalen er avsluttet.")
+    if cmd.player not in game.final_players():
+        raise Refused("Du er ikke med i finalen.")
+    if game.final_sent(cmd.player):
+        raise Refused("Allerede levert.")
+    final = game._final()
+    if cmd.phase == "category":
+        score = game.state.scores[cmd.player]
+        if not (cmd.value.isascii() and cmd.value.isdigit()):
+            raise Refused("Skriv innsatsen som et helt tall.")
+        if int(cmd.value) > score:
+            raise Refused(f"Du kan satse fra 0 til {score} poeng.")
+        final.wagers[cmd.player] = int(cmd.value)
+    else:
+        if ctx.actor != HOST and not game.final_seconds_left(ctx.now):
+            raise Refused("Tiden er ute.")
+        if final.answers is None:
+            final.answers = {}
+        final.answers[cmd.player] = cmd.value
+    # Undo follows the host's steps: a private submission isn't an undo step of its own.
+
+
+def _start_final_bets(game: GameData, cmd: StartFinalBets, ctx: Context) -> None:
+    """Time is up, the host types in what each team bet (a final on paper)."""
+    if game.device_final() or not _final_step(game, "question", "bets", ctx):
+        raise Stale("not a final on paper in its question phase")
+
+
+def _set_final_wagers(game: GameData, cmd: SetFinalWagers, ctx: Context) -> None:
+    if game.final_phase() != "bets":
+        raise Stale("not taking bets")  # already done (a double tap): the page shows what happened
+    final = game._final()
+    for p in final.order:
+        score, wager = game.state.scores[p], cmd.wagers.get(p)
+        if wager is None or not 0 <= wager <= score:
+            raise Refused(f"{game.players[p]} kan ha satset fra 0 til {score}.")
+    _final_step(game, "bets", "answer", ctx)
+    final = game._final()
+    final.wagers = {p: cmd.wagers[p] for p in final.order}
+
+
+def _reveal_final(game: GameData, cmd: RevealFinal, ctx: Context) -> None:
+    """Show one entry at a time in pre-final score order, starting after submissions close."""
+    if not game.device_final() or not game.board_done() or game.next_final_player() != cmd.player:
+        raise Stale("not this team's turn to be shown")
+    final = game._final()
+    if final.phase == "question" and game.final_ready(ctx.now):
+        _final_step(game, "question", "answer", ctx)
+    elif final.phase == "answer" and final.revealed is None:
+        _checkpoint(game, ctx)
+    else:
+        raise Stale("another answer is showing, or the answers aren't all in")
+    game._final().revealed = cmd.player
+
+
+def _judge_final(game: GameData, cmd: JudgeFinal, ctx: Context) -> None:
+    """A final on paper may be judged in any order. On devices, only the entry on the TV is judged."""
+    player = cmd.player
+    if game.final_phase() != "answer" or player not in game._final().order or game.final_result(player) is not None:
+        raise Stale("not in the final, or already judged")  # a double tap
+    if game.device_final() and (not game.final_visible(player) or (cmd.correct and not game.final_sent(player))):
+        raise Stale("this answer isn't showing")
+    wager = game.final_wager(player)
+    if wager is None:
+        raise Stale("no bet")
+    _checkpoint(game, ctx)
+    final = game._final()
+    if game.device_final():
+        final.revealed = None
+    game.state.scores[player] += wager if cmd.correct else -wager
+    final.results[player] = cmd.correct
+
+
+def _finish_final(game: GameData, cmd: FinishFinal, ctx: Context) -> None:
+    """Every team is judged: on to the podium. Until then the TV shows all the results."""
+    if game.state.final is None or not game.final_all_judged() or not _final_step(game, "answer", "done", ctx):
+        raise Stale("not every team is judged")
+
+
+_HANDLERS: dict[type, Callable[[GameData, Any, Context], None]] = {
+    Register: _register, CloseLobby: _close_lobby, Show: _show, Buzz: _buzz, PlaceWager: _place_wager,
+    Judge: _judge, AdjustScore: _adjust_score, Undo: _undo, Reset: _reset,
+    ShowFinalQuestion: _show_final_question, SubmitFinal: _submit_final, StartFinalBets: _start_final_bets,
+    SetFinalWagers: _set_final_wagers, RevealFinal: _reveal_final, JudgeFinal: _judge_final,
+    FinishFinal: _finish_final,
+}
+
+
+# --- what may be done next ---------------------------------------------------------------------
+
+
+def allowed_actions(game: GameData, actor: Actor = HOST, now: datetime | None = None) -> set[str]:
+    """The kinds of command `actor` may send now: what the screens' buttons are, and what an agent may try.
+
+    A kind is listed when at least one command of that kind would be applied; `apply` still checks the details
+    (which player, how much). A kind that isn't listed is refused, whatever its details."""
+    now = now or datetime.now(UTC)
+    if actor == GUEST:
+        return {"register"} if game.waiting and len(game.players) < MAX_PLAYERS else set()
+    player = actor_player(actor)
+    if player is not None:
+        return set(_player_actions(game, player, now))
+    if game.waiting:
+        return {"close_lobby"} if game.players else set()
+    return set(_host_actions(game, now))
+
+
+def _player_actions(game: GameData, player: Player, now: datetime) -> Iterator[str]:
+    if game.available_turn(player):
+        yield "buzz"
+    if game.device_final() and game.final_on() and _may_submit_final(game, player, now, by_host=False):
+        yield "submit_final"
+
+
+def _may_submit_final(game: GameData, player: Player, now: datetime, by_host: bool) -> bool:
+    phase = game.final_phase()
+    if phase not in ("category", "question") or player not in game.final_players() or game.final_sent(player):
+        return False
+    if phase == "category":
+        return True
+    return by_host or game.final_seconds_left(now) > 0
+
+
+def _host_actions(game: GameData, now: datetime) -> Iterator[str]:
+    state, live = game.state, game.live
+    yield "show"
+    yield "reset"
+    if game.players:
+        yield "adjust_score"
+    if state.history:
+        yield "undo"
+    # A Daily Double's bet and its verdict don't depend on what the TV shows, and neither does a verdict in a game
+    # without the players' devices. With devices, a verdict needs the open buzzer turn of the question on the TV.
+    unused = [t for t in game.tiles() if not game.is_used(t)]
+    doubles = [t for t in unused if game.is_daily_double(t)]
+    if any(game.wager(t) is None for t in doubles):
+        yield "place_wager"
+    if (any(game.wager(t) is not None for t in doubles)
+            or (live.turn if game.room else len(doubles) < len(unused))):
+        yield "judge"
+    final = state.final
+    if final is None or not game.board_done():
+        return
+    device = game.device_final()
+    if final.phase == "category":
+        if not game.room or game.final_ready(now):
+            yield "show_final_question"
+    elif final.phase == "question":
+        if not device:
+            yield "start_final_bets"
+        elif game.final_ready(now) and game.next_final_player() is not None:
+            yield "reveal_final"
+    elif final.phase == "bets":
+        yield "set_final_wagers"
+    elif final.phase == "answer":
+        if device and final.revealed is None and game.next_final_player() is not None:
+            yield "reveal_final"
+        if any(_judgeable(game, p) for p in final.order):
+            yield "judge_final"
+        if game.final_all_judged():
+            yield "finish_final"
+    if device and any(_may_submit_final(game, p, now, by_host=True) for p in game.final_players()):
+        yield "submit_final"
+
+
+def _judgeable(game: GameData, player: Player) -> bool:
+    if game.final_result(player) is not None or game.final_wager(player) is None:
+        return False
+    return not game.device_final() or game.final_visible(player)

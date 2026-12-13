@@ -11,7 +11,7 @@ kviss.example.com {
 	encode gzip
 
 	# Must match what the app lets players reach without the host password: the four /spill routes
-	# (PLAYER_ENDPOINTS in app.py) and the static files in guard() there.
+	# (players.ENDPOINTS in kviss/web/players.py) and the static files in PLAYER_STATIC (kviss/web/__init__.py).
 	@player path /spill/{$KVISS_JOIN_KEY:unset!}* /static/style.css /static/app.js /static/buzz.js /static/icon.svg /static/icon-180.png /static/manifest.webmanifest
 
 	handle @player {

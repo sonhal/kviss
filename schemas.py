@@ -383,7 +383,7 @@ class JudgeForm(_Form):
 
 
 class WagerForm(_Form):
-    """The bet on a Daily Double. The upper limit depends on the game, so Game.wager checks it."""
+    """The bet on a Daily Double. The upper limit depends on the game, so the rules (kviss.game) check it."""
     player: PlayerIndex | None = None
     amount: int
 

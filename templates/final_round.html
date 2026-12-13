@@ -5,7 +5,7 @@
 {% if game.device_final() %}<script defer src="{{ url_for('static', filename='buzz.js') }}"></script>{% endif %}
 {% endblock %}
 {% block content %}
-{# Final Jeopardy, shown on /brett once the board is empty. One page for each phase (see fresh_final in app.py). #}
+{# Final Jeopardy, shown on /brett once the board is empty. One page for each phase (see Final in kviss/game/model.py). #}
 {% set final = game.state.final %}
 {% set phase = final.phase %}
 {% include "_topbar.html" %}
@@ -28,12 +28,12 @@
       {% if p in playing %}maks {{ game.state.scores[p] }}{% else %}ute{% endif %}</li>
     {% endfor %}
   </ul>
-  <form method="post" action="{{ url_for('final_question') }}">
+  <form method="post" action="{{ url_for('board.final_question') }}">
     <button class="dd-go">Vis spørsmålet</button>
   </form>
   {% else %}
   <p class="finale-help">Ingen har over 0 poeng, så finalen spilles ikke.</p>
-  <form method="post" action="{{ url_for('final_question') }}">
+  <form method="post" action="{{ url_for('board.final_question') }}">
     <button class="dd-go">Til resultatet</button>
   </form>
   {% endif %}
@@ -41,15 +41,15 @@
   {% elif phase == "question" %}
   {% include "_final_question.html" %}
   <p class="finale-help">Skriv svaret på lappen og legg den med forsiden ned.</p>
-  <form method="post" action="{{ url_for('final_bets') }}">
+  <form method="post" action="{{ url_for('board.final_bets') }}">
     <button class="dd-go">Skriv inn innsatsene</button>
   </form>
 
   {% elif phase == "bets" %}
   <p class="finale-question">{{ quiz.final.question }}</p>
-  {% if quiz.final.image %}<img class="clue-image clue-image-small" src="{{ url_for('media', name=quiz.final.image) }}"
+  {% if quiz.final.image %}<img class="clue-image clue-image-small" src="{{ url_for('board.media', name=quiz.final.image) }}"
                                 alt="Bilde til spørsmålet">{% endif %}
-  <form method="post" action="{{ url_for('final_answer') }}" class="finale-bets">
+  <form method="post" action="{{ url_for('board.final_answer') }}" class="finale-bets">
     <p class="finale-help">Skriv inn innsatsen fra hver lapp. Svaret vises når alle er skrevet inn.</p>
     <div class="finale-teams">
       {% for p in final.order %}
@@ -77,7 +77,7 @@
       {{ '✓ +' if result else '✗ −' }}{{ wager }}</li>
     {% else %}
     <li class="now">
-      <form method="post" action="{{ url_for('final_judge') }}" class="finale-judge">
+      <form method="post" action="{{ url_for('board.final_judge') }}" class="finale-judge">
         <input type="hidden" name="player" value="{{ p }}">
         <span class="player-name">{{ name }}</span> <span>satset {{ wager }}</span>
         <button name="result" value="correct" class="ok" aria-label="{{ name }} riktig">✓</button>
@@ -88,7 +88,7 @@
     {% endfor %}
   </ol>
   {% if game.final_all_judged() %}
-  <form method="post" action="{{ url_for('final_done') }}">
+  <form method="post" action="{{ url_for('board.final_done') }}">
     <button class="dd-go">Se sluttresultat</button>
   </form>
   {% endif %}

@@ -20,6 +20,7 @@ RUN groupadd --system --gid 1000 kviss \
 
 WORKDIR /app
 COPY app.py audio.py images.py schemas.py stats.py quiz.json quiz-example.json /app/
+COPY kviss /app/kviss
 COPY static /app/static
 COPY templates /app/templates
 

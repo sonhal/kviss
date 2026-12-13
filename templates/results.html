@@ -6,8 +6,8 @@
 <header class="topbar">
   <h1>{{ g.name }}</h1>
   <nav>
-    <a class="tool" href="{{ url_for('board') }}">{% if g.finished_at %}Til brettet{% else %}Fortsett{% endif %}</a>
-    <a class="tool" href="{{ url_for('home') }}">← Hjem</a>
+    <a class="tool" href="{{ url_for('board.board') }}">{% if g.finished_at %}Til brettet{% else %}Fortsett{% endif %}</a>
+    <a class="tool" href="{{ url_for('pages.home') }}">← Hjem</a>
   </nav>
 </header>
 
@@ -39,7 +39,7 @@
       {% for p in final.order if g.final_visible(p) %}
       {% set result = g.final_result(p) %}
       <li>{{ g.quiz.players[p] }}:
-        {% if g.device_final() %}{{ final.answers.get(p|string, "Ikke levert") }} ·{% endif %}
+        {% if g.device_final() %}{{ final.answers.get(p, "Ikke levert") }} ·{% endif %}
         {% if result is not none %}
         {{ '✓ riktig' if result else '✗ feil' }},
         satset <strong>{{ g.final_wager(p) }}</strong>
@@ -70,14 +70,14 @@
             {% for cat in g.quiz.categories %}
             {% set c = loop.index0 %}
             {% if r < cat.questions|length %}
-            {% set w = g.winner(c, r) %}
-            {% set wrong = g.wrong_players(c, r) %}
-            <td class="{% if not g.is_used(c, r) %}unplayed{% elif w is none %}no-winner{% endif %}"
+            {% set w = g.winner(tile(c, r)) %}
+            {% set wrong = g.wrong_players(tile(c, r)) %}
+            <td class="{% if not g.is_used(tile(c, r)) %}unplayed{% elif w is none %}no-winner{% endif %}"
                 title="{{ cat.questions[r].question }} – {{ cat.questions[r].answer }}">
               <span class="gold">{{ cat.questions[r].value }}</span>
-              {% if g.daily_double_shown(c, r) %}{% set bet = g.wager(c, r) %}
+              {% if g.daily_double_shown(tile(c, r)) %}{% set bet = g.wager(tile(c, r)) %}
               <span class="results-dd">Dagens dobbel{% if bet %} · satset {{ bet.amount }}{% endif %}</span>{% endif %}
-              {% if not g.is_used(c, r) %}<span class="muted">–</span>
+              {% if not g.is_used(tile(c, r)) %}<span class="muted">–</span>
               {% elif w is not none %}<span>✓ {{ g.quiz.players[w] }}</span>
               {% else %}<span class="muted">Ingen</span>{% endif %}
               {% if wrong %}<span class="results-wrong">✗ {% for p in wrong %}{{ g.quiz.players[p] }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}

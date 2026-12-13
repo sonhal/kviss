@@ -6,8 +6,8 @@
 <header class="topbar">
   <h1>Mediefiler</h1>
   <nav>
-    <a class="tool" href="{{ url_for('latest_admin') }}">← Admin</a>
-    <a class="tool" href="{{ url_for('home') }}" aria-label="Hjem">⌂</a>
+    <a class="tool" href="{{ url_for('admin.latest_admin') }}">← Admin</a>
+    <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>
   </nav>
 </header>
 
@@ -33,23 +33,23 @@
     <h2>Slette ubrukte filer?</h2>
     <p>Ingen lagret kviss bruker disse {{ clean|length }} filene ({{ size_text(clean|sum(attribute='size')) }}),
       og ingen spill som pågår bruker dem. Tidligere spill som brukte dem, får ikke lyd på de spørsmålene.</p>
-    <form method="post" action="{{ url_for('media_clean') }}">
+    <form method="post" action="{{ url_for('media.media_clean') }}">
       <input type="hidden" name="confirm" value="yes">
       <ul>
         {% for f in clean %}<li><input type="hidden" name="names" value="{{ f.name }}">{{ f.name }}
           <span class="muted">{{ size_text(f.size) }}</span></li>{% endfor %}
       </ul>
       <button class="tool bad">Slett {{ clean|length }} {{ "fil" if clean|length == 1 else "filer" }}</button>
-      <a class="tool" href="{{ url_for('media_list') }}">Avbryt</a>
+      <a class="tool" href="{{ url_for('media.media_list') }}">Avbryt</a>
     </form>
   </section>
   {% endif %}
 
   <section>
     <h2>Last opp</h2>
-    <form method="post" action="{{ url_for('media_upload') }}" enctype="multipart/form-data"
-          class="players-form upload-form" id="media-upload" data-upload-url="{{ url_for('upload_media') }}"
-          data-list-url="{{ url_for('media_list') }}"
+    <form method="post" action="{{ url_for('media.media_upload') }}" enctype="multipart/form-data"
+          class="players-form upload-form" id="media-upload" data-upload-url="{{ url_for('media.upload_media') }}"
+          data-list-url="{{ url_for('media.media_list') }}"
           data-max-mb="{{ audio_max_mb }}" data-image-max-mb="{{ image_max_mb }}">
       <label for="media-files-input">Velg én eller flere filer. Lyd: MP3, M4A/MP4 (AAC), AAC eller WAV, maks
         {{ audio_max_mb }} MB per fil. Bilder: JPEG, PNG, WebP eller GIF, maks {{ image_max_mb }} MB per fil.</label>
@@ -58,7 +58,7 @@
       <button class="start">Last opp</button>
       <ul class="media-progress" aria-live="polite" hidden></ul>
     </form>
-    <p class="muted">Filene kan brukes i et spørsmål i <a class="gold" href="{{ url_for('build_quiz') }}">Lag kviss</a>
+    <p class="muted">Filene kan brukes i et spørsmål i <a class="gold" href="{{ url_for('library.build_quiz') }}">Lag kviss</a>
       (♪ Musikk → En lydfil, eller 🖼 Bilder). Der kan du også laste opp rett fra spørsmålet.</p>
     <p class="muted">Bilder lagres på nytt før de brukes: snudd riktig vei, gjort mindre (maks 1920 piksler) og uten
       informasjon som GPS-posisjon og kameramodell.</p>
@@ -83,15 +83,15 @@
           <span class="muted">{{ size_text(f.size) }} · {{ f.modified|when }}</span>
         </div>
         {% if f.kind == "image" %}
-        <a href="{{ url_for('preview_image', name=f.name) }}" target="_blank" class="media-thumb">
-          <img src="{{ url_for('preview_image', name=f.name) }}" alt="" loading="lazy" decoding="async"></a>
+        <a href="{{ url_for('media.preview_image', name=f.name) }}" target="_blank" class="media-thumb">
+          <img src="{{ url_for('media.preview_image', name=f.name) }}" alt="" loading="lazy" decoding="async"></a>
         {% else %}
-        <audio controls preload="none" src="{{ url_for('preview_audio', name=f.name) }}"></audio>
+        <audio controls preload="none" src="{{ url_for('media.preview_audio', name=f.name) }}"></audio>
         {% endif %}
         <p class="media-use">
           {% if f.in_play %}<span class="media-tag">I spill som pågår</span>{% endif %}
           {% if f.quizzes %}Brukes i
-            {% for q in f.quizzes %}<a class="gold" href="{{ url_for('edit_quiz', slug=q.slug) }}">{{ q.title }}</a>
+            {% for q in f.quizzes %}<a class="gold" href="{{ url_for('library.edit_quiz', slug=q.slug) }}">{{ q.title }}</a>
               {%- if not loop.last %}, {% endif %}{% endfor %}
           {% elif not f.in_play %}<span class="muted">Ikke i bruk</span>{% endif %}
         </p>
@@ -101,7 +101,7 @@
             {% if f.in_play %}
             <p class="muted">Et spill som pågår bruker filen. Den kan få nytt navn når spillet er ferdig eller avsluttet.</p>
             {% else %}
-            <form method="post" action="{{ url_for('media_rename') }}">
+            <form method="post" action="{{ url_for('media.media_rename') }}">
               <input type="hidden" name="name" value="{{ f.name }}">
               <label>Nytt navn <input type="text" name="new_name" value="{{ f.stem }}" maxlength="100"
                      autocomplete="off" required></label>
@@ -110,7 +110,7 @@
             </form>
             {% endif %}
           </details>
-          <form method="post" action="{{ url_for('media_delete') }}"
+          <form method="post" action="{{ url_for('media.media_delete') }}"
                 data-confirm="Slette «{{ f.name }}»? Det kan ikke angres.">
             <input type="hidden" name="name" value="{{ f.name }}">
             <button class="tool bad" {% if not f.unused %}disabled
@@ -122,7 +122,7 @@
     </ul>
     {% set unused = files|selectattr('unused')|list %}
     {% if unused %}
-    <form method="post" action="{{ url_for('media_clean') }}" class="media-clean-start">
+    <form method="post" action="{{ url_for('media.media_clean') }}" class="media-clean-start">
       <button class="tool bad">Slett ubrukte filer ({{ unused|length }}, {{ size_text(unused|sum(attribute='size')) }})</button>
     </form>
     {% endif %}

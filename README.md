@@ -54,7 +54,7 @@ password `dev`.
 
 | | |
 |---|---|
-| Backend | Python, [Flask](https://flask.palletsprojects.com) and gunicorn, all in `app.py` |
+| Backend | Python, [Flask](https://flask.palletsprojects.com) and gunicorn: the game's rules in `kviss/game`, the web app in `kviss/web` (blueprints), `app.py` starts it |
 | Pictures | [Pillow](https://python-pillow.org), which turns uploads upright and strips their metadata |
 | Validation | [Pydantic](https://docs.pydantic.dev) models in `schemas.py` |
 | Storage | SQLite |
@@ -67,6 +67,7 @@ CI runs these on every pull request:
 
 ```bash
 ruff check .
+.venv/bin/python -m mypy        # pip install -r requirements-dev.txt
 .venv/bin/python -m unittest discover -s tests -t .
 ```
 
@@ -89,3 +90,4 @@ since the title decides the next release.
 | [Deploying](docs/deploy.md) | Docker, systemd + Caddy, settings and backups |
 | [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
 | [CI and releases](docs/ci-and-releases.md) | The pipeline and how releases are cut |
+| [Architecture decisions](docs/adr/) | Where the code is headed and why: [0001](docs/adr/0001-architecture-direction.md) a typed game core, a command API and TypeScript clients |
