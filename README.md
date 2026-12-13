@@ -89,3 +89,4 @@ since the title decides the next release.
 | [Deploying](docs/deploy.md) | Docker, systemd + Caddy, settings and backups |
 | [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
 | [CI and releases](docs/ci-and-releases.md) | The pipeline and how releases are cut |
+| [Architecture decisions](docs/adr/) | Where the code is headed and why: [0001](docs/adr/0001-architecture-direction.md) a typed game core, a command API and TypeScript clients |
