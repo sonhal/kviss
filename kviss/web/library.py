@@ -1,7 +1,7 @@
 """The quiz library in the browser: starting a game, uploading quiz files, and the quiz builder.
 
-static/builder.js keeps drafts in the browser's localStorage while they are being written, and posts the finished
-quiz to /lag as JSON. It is checked exactly like an upload.
+The builder (frontend/builder/, bundled into static/build/builder.js) keeps drafts in the browser's localStorage
+while they are being written, and posts the finished quiz to /lag as JSON. It is checked exactly like an upload.
 """
 
 import json

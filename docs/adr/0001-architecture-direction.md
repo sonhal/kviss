@@ -1,6 +1,6 @@
 # ADR 0001: Architecture direction: a typed game core, a command API and TypeScript clients
 
-- **Status:** Accepted. Step 1 is done (see [Step 1 as built](#step-1-as-built)).
+- **Status:** Accepted. Steps 1 and 2 are done (see [Step 1 as built](#step-1-as-built) and [Step 2 as built](#step-2-as-built)).
 - **Date:** 2026-12-13
 - **Scope:** How the code is organised and how screens talk to the server. No behaviour changes are decided here;
   each step below is its own pull request.
@@ -215,6 +215,31 @@ The game's rules are in `kviss/game` (`model.py` the typed state, `commands.py` 
   final entries), or a device that hasn't joined (`guest`, which may only join).
 - **Still to do:** `stats.py` reads the stored JSON itself rather than through `State.from_json`, and `schemas.py`,
   `audio.py`, `images.py` and `stats.py` are still next to `app.py` and untyped.
+
+## Step 2 as built
+
+The quiz builder is TypeScript in `frontend/builder/`: 20 modules where `static/builder.js` was one file of 2,100
+lines, with the same behaviour and the same page (`templates/builder.html`). `tsc` checks it with `strict`,
+`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `noUnusedLocals`, and esbuild bundles it into
+`static/build/builder.js` (not in git). Pinned in `package.json`: TypeScript 7 and esbuild; Dependabot bumps them.
+
+- **Layout.** `main.ts` starts it and routes; `page.ts` holds the page's elements, its URLs and the editor's state
+  (the open draft, the category shown, the undo stack), so the other modules share one place instead of globals.
+  `types.ts` names every shape: the form, a draft, the quiz JSON in and out, the server's replies. `form.ts` and
+  `check.ts` are pure (the form's conversions and the check before saving); `render.ts`, `actions.ts`,
+  `autosave.ts`, `save.ts`, `start.ts`, `audio.ts`, `pictures.ts`, `clip.ts`, `importer.ts` and `board.ts` each
+  own one part of the page, and set up their own listeners from `main.ts`. No module touches the page when it loads.
+- **The server's JSON is typed by hand** in `types.ts` for now. Step 3 replaces those types with ones generated
+  from the Pydantic models.
+- **The build.** CI has a Frontend job (`npm run typecheck`, `npm run build`), and the browser tests build the
+  bundle first. The `Dockerfile` has a `node:24-slim` stage that runs `npm ci` and `npm run check`, and only
+  `static/build/` is copied into the Python image. The stage runs on the build machine's platform, so the arm64
+  image doesn't build JavaScript under emulation.
+- **Only Docker is deployed.** `deploy/kviss.service` is gone, [deploy.md](../deploy.md) is Docker-only, with a
+  section for moving an existing systemd install, and CI tests Python 3.14 only. `ruff.toml` still checks for
+  3.11 syntax: raising it turns `kviss/game`'s `TypeAlias` annotations into `type` statements, a change of its own.
+- **Still to do:** the other pages' JavaScript (`app.js`, `buzz.js`, the host panel) is unchanged, and moves to
+  TypeScript with step 3, when those pages move to the snapshot and command API.
 
 ## Open questions
 

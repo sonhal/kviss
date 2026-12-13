@@ -956,10 +956,10 @@ class KvissTest(unittest.TestCase):
     def test_builder_page(self):
         page = self.client.get("/lag").get_data(as_text=True)
         self.assertIn('id="builder"', page)
-        self.assertIn("/static/builder.js", page)
+        self.assertIn("/static/build/builder.js", page)
         self.assertIn('href="/lag/test"', page)  # stored quizzes can be opened for editing
         self.assertNotIn('id="builder-source"', page)
-        self.assertNotIn("/static/builder.js", self.client.get("/nytt").get_data(as_text=True))
+        self.assertNotIn("/static/build/builder.js", self.client.get("/nytt").get_data(as_text=True))
         for path in ("/", "/nytt", f"/admin/{self.code}", "/last-opp"):
             self.assertIn('href="/lag"', self.client.get(path).get_data(as_text=True), path)
 

@@ -101,11 +101,10 @@ A rejected upload changes nothing and lists every problem at once, for example
 `{"error": "...", "problems": ["category 'Sport', question #3, 'answer' is required", "category 'Sport', question #4, 'value' must be a whole number"]}`
 (`error` is the same list as one string, one problem per line). Uploads over 1 MB get `413`.
 
-You can also import files from a shell on the server. Run it as the `kviss` user so the database keeps the right
-owner:
+You can also import files from a shell on the server, into the running container:
 
 ```bash
-sudo -u kviss /opt/kviss/.venv/bin/python /opt/kviss/app.py import /tmp/fredagskviss.json   # locally: .venv/bin/python app.py import x.json
+docker compose exec -T kviss python app.py import /dev/stdin < fredagskviss.json   # locally: .venv/bin/python app.py import x.json
 ```
 
 ## The quiz format
@@ -223,7 +222,7 @@ date, a player to listen to it or a small picture, and the stored quizzes that u
 Without the builder, for example to add many files at once:
 
 1. Put the file in the `media` folder next to `app.py` (or the folder `KVISS_MEDIA` points at).
-   Locally: `kviss/media/take-on-me.mp3`. On the server: `/opt/kviss/media/take-on-me.mp3`.
+   Locally: `kviss/media/take-on-me.mp3`. On the server: `/data/media/take-on-me.mp3` inside the container.
    Sub-folders are fine. Formats: `.mp3`, `.m4a`, `.aac`, `.wav`.
 2. Add the question, with the file name relative to `media/`:
 
@@ -237,10 +236,12 @@ Without the builder, for example to add many files at once:
 
    ```bash
    scp media/*.mp3 you@your-vps:/tmp/                    # from your own machine
-   sudo mkdir -p /opt/kviss/media                        # on the server
-   sudo mv /tmp/*.mp3 /opt/kviss/media/
-   sudo chown -R kviss:kviss /opt/kviss/media
+   docker compose cp /tmp/take-on-me.mp3 kviss:/data/media/   # on the server, next to compose.yaml
    ```
+
+   With the data in a folder on the host, copy them there and give them to the container's user instead:
+   `sudo cp /tmp/*.mp3 /srv/kviss/media/ && sudo chown 1000:1000 /srv/kviss/media/*.mp3`
+   ([deploy.md](deploy.md#keeping-the-data-in-a-folder-on-the-host)).
 
 4. Upload the quiz, start a game with it, and test the clip from **⚙ Admin → Musikk**.
 
@@ -257,7 +258,7 @@ Without the builder, for example to add many files at once:
 
 The upload checks music questions like the rest of the quiz. A missing audio file, a link instead of an ID, or
 `end` before `start` is rejected with a clear message, e.g.
-`category 'Musikk', question #3: audio file not found: /opt/kviss/media/take-on-me.mp3`. The host view (`/vert`)
+`category 'Musikk', question #3: audio file not found: /data/media/take-on-me.mp3`. The host view (`/vert`)
 shows which clip is playing, but never plays sound itself.
 
 Things to know about YouTube:

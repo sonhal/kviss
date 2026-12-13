@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Lag kviss{% endblock %}
 {% block body_class %}page-admin{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='builder.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='build/builder.js') }}" defer></script>{% endblock %}
 {% block content %}
 <header class="topbar">
   <h1>Lag kviss</h1>
@@ -69,7 +69,7 @@
       </section>
     </div>
 
-    {# --- the editor for one draft; builder.js fills in the categories --- #}
+    {# --- the editor for one draft; the builder (frontend/builder/) fills in the categories --- #}
     <form id="builder-editor" class="players-form builder-form" novalidate hidden>
       <div class="builder-bar">
         <button type="button" class="tool builder-back">← Alle utkast</button>

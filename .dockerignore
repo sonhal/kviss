@@ -21,3 +21,6 @@ mypy.ini
 .mypy_cache
 AGENTS.md
 CLAUDE.md
+node_modules
+# Built inside the image (the frontend stage), never copied from the build machine.
+static/build

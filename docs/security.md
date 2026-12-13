@@ -78,6 +78,7 @@
   progress uses can't be deleted, and a game in progress's files can't be renamed; these checks and the change run
   under the same lock as starting a game. Finished and ended games can be opened again, and play without sound
   for a file that was renamed or deleted since.
-- The systemd unit runs as an unprivileged user with a read-only filesystem except for `/opt/kviss`.
+- The container runs as an unprivileged user (UID 1000). `compose.yaml` makes its root filesystem read-only (only
+  `/data` and an in-memory `/tmp` can be written), drops every Linux capability and sets `no-new-privileges`.
 - The app deliberately runs a **single** gunicorn worker. Each game that has been opened is also held in memory in
   that one process, along with the question the TV shows for the host view, so do not raise `--workers`.
