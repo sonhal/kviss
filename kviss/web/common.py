@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import tzinfo
 
+import segno
 from flask import abort, current_app, g, redirect, request, url_for
 
 from schemas import FormError, parse_form
@@ -59,6 +60,14 @@ def run(game, command, actor=HOST):
         game.execute(command, actor)
     except Stale:
         pass
+
+
+def phone_link(endpoint, **values):
+    """A link to open on a player's phone, and its QR code. Behind a TLS proxy the link is https, as the phones see
+    it."""
+    scheme = "https" if request.headers.get("X-Forwarded-Proto") == "https" else request.scheme
+    link = url_for(endpoint, _external=True, _scheme=scheme, **values)
+    return link, segno.make_qr(link).png_data_uri(scale=6)
 
 
 def newer_game(game):

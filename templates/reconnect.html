@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Ny enhet · {{ game_name }}{% endblock %}
+{% block body_class %}page-admin{% endblock %}
+{% block content %}
+<header class="topbar">
+  <h1>Ny enhet for {{ name }}</h1>
+  <nav><a class="tool" href="{{ url_for('admin.admin') }}">← Admin</a></nav>
+</header>
+<main class="admin lobby">
+  <section>
+    <img class="join-qr" src="{{ qr }}" alt="Skann for å koble til som {{ name }}">
+    <p>Skann QR-koden med den nye enheten, eller send lenken:</p>
+    <a class="join-link" href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a>
+    <p>Lenken virker én gang, i {{ minutes }} minutter, og bare for {{ name }}. Enheten {{ name }} brukte før,
+      kobles fra. Poengene blir som de er.</p>
+    <p class="muted">Lenken vises bare her. Trenger du en ny, lager du den fra adminsiden.</p>
+  </section>
+</main>
+{% endblock %}

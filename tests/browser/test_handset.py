@@ -79,3 +79,27 @@ class HandsetTest(BrowserTest):
         self.client.post(f"/brett/{self.code}/avslutt", data={"confirm": "yes"}, headers=self.auth)
         self.handset.locator("[data-gone]").filter(has_text="ikke lenger tilgjengelig").wait_for()
         self.assertFalse(self.handset.locator(".buzzer").is_visible())
+
+    def test_the_host_moves_a_player_to_a_new_phone(self):
+        self.start_game()
+        # Liv's browser forgets her: on a new phone the invitation is closed.
+        new_phone = self.browser.new_context(base_url=self.base)
+        self.addCleanup(new_phone.close)
+        phone = new_phone.new_page()
+        phone.on("pageerror", lambda e: self.errors.append(str(e)))
+        phone.goto(self.invite)
+        phone.locator("h1").filter(has_text="Påmeldingen er stengt").wait_for()
+        # The host makes a link on the admin page.
+        self.page.goto(f"/admin/{self.code}")
+        self.page.get_by_role("button", name="Ny enhet").click()
+        self.page.locator("h1").filter(has_text="Ny enhet for Liv").wait_for()
+        link = self.page.locator(".join-link").get_attribute("href")
+        phone.goto(link)
+        phone.get_by_role("button", name="Fortsett som Liv").click()
+        phone.wait_for_selector(".buzzer")
+        self.assertEqual(phone.locator("h1").text_content(), "Liv")
+        # The new phone buzzes; the old one is told it is no longer in the game.
+        self.client.get(f"/brett/{self.code}/q/0/0", headers=self.auth)
+        phone.locator(".buzzer:enabled").click()
+        phone.locator(".turn-status").filter(has_text="Det er din tur").wait_for()
+        self.handset.locator("[data-gone]").filter(has_text="ikke lenger koblet til spillet").wait_for()

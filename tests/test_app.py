@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -190,6 +191,87 @@ class KvissTest(unittest.TestCase):
         for url in (f"/vert/{self.code}", f"/brett/{self.code}", self.live, "/api/quizzes"):
             self.assertEqual(a.get(url).status_code, 401)
         self.assertEqual(a.post(self.begin).status_code, 401)
+
+    def reconnect_link(self, player):
+        resp = self.client.post(f"/admin/{self.code}/ny-enhet/{player}")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.headers["Cache-Control"], "no-store")
+        link = re.search(r'class="join-link" href="([^"]+)"', resp.text).group(1)
+        self.assertIn('src="data:image/png;base64,', resp.text)  # its QR code
+        return link.removeprefix("http://localhost")
+
+    def test_a_player_moves_to_a_new_device_with_the_hosts_link(self):
+        self.lobby()
+        old, bo = self.join("Liv"), self.join("Bo")
+        self.client.post(self.begin)
+        self.client.post(f"/brett/{self.code}/adjust", data={"player": 0, "delta": 100})
+        phone = self.app.test_client()  # the cookie is gone: another browser, another phone
+        self.assertEqual(phone.get(self.invite).status_code, 403)
+        link = self.reconnect_link(0)
+        self.assertTrue(link.startswith(self.invite + "/ny-enhet/"), link)
+        # Opening the link (or a chat app's link preview) only asks.
+        for _ in range(2):
+            page = phone.get(link)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("Fortsett som Liv", page.text)
+        self.assertEqual(old.get(self.invite + "/status").status_code, 200)
+        resp = phone.post(link)
+        self.assertEqual(resp.location, self.invite)
+        self.assertIn('<h1>Liv</h1>', phone.get(self.invite).text)
+        self.assertEqual(phone.get(self.invite + "/status").status_code, 200)
+        self.assertEqual(old.get(self.invite + "/status").status_code, 403)  # let go
+        self.assertEqual(bo.get(self.invite + "/status").status_code, 200)
+        self.assertEqual(self.game.state.scores, [100, 0])
+        # Once only.
+        for client in (phone, self.app.test_client()):
+            self.assertEqual(client.post(link).status_code, 410)
+            self.assertIn("brukt eller utløpt", client.get(link).text)
+
+    def test_a_new_reconnect_link_replaces_the_last(self):
+        self.lobby()
+        self.join("Liv")
+        self.client.post(self.begin)
+        first, second = self.reconnect_link(0), self.reconnect_link(0)
+        phone = self.app.test_client()
+        self.assertEqual(phone.post(first).status_code, 410)
+        self.assertEqual(phone.post(second).status_code, 302)
+
+    def test_a_reconnect_link_on_another_players_device(self):
+        self.lobby()
+        liv, bo = self.join("Liv"), self.join("Bo")
+        self.client.post(self.begin)
+        link = self.reconnect_link(0)
+        self.assertIn("Denne enheten spiller nå som Bo", bo.get(link).text)
+        self.assertEqual(liv.get(link).location, self.invite)  # already Liv's device: nothing to do
+        bo.post(link)
+        self.assertIn("<h1>Liv</h1>", bo.get(self.invite).text)
+        self.assertEqual(liv.get(self.invite + "/status").status_code, 403)
+
+    def test_reconnect_links_only_where_they_make_sense(self):
+        self.lobby()
+        self.join("Liv")
+        self.assertIn("Ny enhet", self.client.get(f"/admin/{self.code}").text)
+        self.reconnect_link(0)  # in the lobby too: the name is taken, so joining again is refused
+        self.assertEqual(self.client.post(f"/admin/{self.code}/ny-enhet/1").status_code, 404)
+        self.assertEqual(self.client.get(f"{self.invite}/ny-enhet/not-a-link").status_code, 410)
+        self.client.post(f"/brett/{self.code}/avslutt", data={"confirm": "yes"})
+        self.assertEqual(self.client.post(f"/admin/{self.code}/ny-enhet/0").status_code, 409)
+        self.start("test", ["A", "B"])  # typed-in players: no devices
+        self.assertNotIn("Ny enhet", self.client.get(f"/admin/{self.code}").text)
+        self.assertEqual(self.client.post(f"/admin/{self.code}/ny-enhet/0").status_code, 400)
+
+    def test_reconnect_link_without_the_host_login(self):
+        self.lobby()
+        self.join("Liv")
+        self.client = self.make_client(password="host")
+        self.client.post(self.begin, auth=("", "host"))
+        self.assertEqual(self.client.post(f"/admin/{self.code}/ny-enhet/0").status_code, 401)
+        resp = self.client.post(f"/admin/{self.code}/ny-enhet/0", auth=("", "host"))
+        link = re.search(r'class="join-link" href="http://localhost([^"]+)"', resp.text).group(1)
+        phone = self.app.test_client()
+        self.assertEqual(phone.get(link).status_code, 200)
+        self.assertEqual(phone.post(link, headers={"Origin": "https://other.example"}).status_code, 403)
+        self.assertEqual(phone.post(link).status_code, 302)
 
     def test_competing_buzzes_and_retry(self):
         self.lobby()
