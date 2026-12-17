@@ -100,12 +100,33 @@ class Final:
         return data
 
 
+@dataclass(frozen=True)
+class Invite:
+    """A one-time link from the host that moves a player to a new device, until `expires` (ISO time)."""
+
+    player: Player
+    expires: str
+
+
 @dataclass
 class Room:
     """Players who join on their own devices. open: the lobby takes new players."""
 
     open: bool
     devices: dict[str, Player] = field(default_factory=dict)  # sha256 of the device's cookie -> player
+    invites: dict[str, Invite] = field(default_factory=dict)  # sha256 of a reconnect link's secret -> its invite
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Room:
+        """Games saved before reconnect links existed have no invites."""
+        return cls(open=data["open"], devices=dict(data["devices"]),
+                   invites={k: Invite(i["player"], i["expires"]) for k, i in data.get("invites", {}).items()})
+
+    def to_json(self) -> dict[str, Any]:
+        data: dict[str, Any] = {"open": self.open, "devices": dict(self.devices)}
+        if self.invites:  # only while a link is out, so other games' rooms look as they always have
+            data["invites"] = {k: {"player": i.player, "expires": i.expires} for k, i in self.invites.items()}
+        return data
 
 
 Actor: TypeAlias = str
@@ -197,7 +218,7 @@ class State:
             wagers=_wagers_from_json(data.get("wagers", {})),
             final=Final.from_json(final) if final else None,
             history=[Snapshot.from_json(s) for s in data.get("history", [])],
-            room=Room(open=room["open"], devices=dict(room["devices"])) if room else None,
+            room=Room.from_json(room) if room else None,
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -211,7 +232,7 @@ class State:
             "history": [s.to_json() for s in self.history],
         }
         if self.room is not None:
-            data["room"] = {"open": self.room.open, "devices": dict(self.room.devices)}
+            data["room"] = self.room.to_json()
         return data
 
     def snapshot(self, actor: Actor) -> Snapshot:

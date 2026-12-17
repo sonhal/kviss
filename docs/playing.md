@@ -17,6 +17,13 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
    Use **Vis svar** after everyone has had their chance. It stops new buzzes while still letting you judge
    the current player. **Ingen** closes the question. Daily Doubles still go to the player who picked the tile.
 
+**A player who can't get back in.** A phone keeps its place through reloads, lost connections and a closed
+browser, for a week. A player who opens the link in another browser or app, or on another phone, gets
+*Påmeldingen er stengt* once the game has started. Open **Admin** (⚙), find **Spillernes enheter** and choose
+**Ny enhet** next to the player. The new device scans the QR code (or opens the link) and taps **Fortsett som …**.
+The link works once, for 10 minutes, and only for that player. The player keeps their name and score, and the
+device they had before stops working. The link is shown only on that page: make a new one if you need it again.
+
 Returning to the board cancels the live turn. Reloading a question keeps the turn. After a server restart,
 players keep their places and scores, but the host needs to reopen the question for a fresh buzz.
 

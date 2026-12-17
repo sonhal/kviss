@@ -1,12 +1,16 @@
-"""The admin page: scores by hand, undo, start the board over, end the game, and the game history."""
+"""The admin page: scores by hand, undo, start the board over, end the game, a player's new device, and the game
+history."""
 
-from flask import Blueprint, redirect, render_template, url_for
+import secrets
+
+from flask import Blueprint, abort, make_response, redirect, render_template, url_for
 
 from schemas import AdjustForm, ConfirmForm, UndoForm
 
-from ..game import AdjustScore, Reset, Undo
+from ..game import INVITE_MINUTES, AdjustScore, InviteDevice, Reset, Stale, Undo
 from ..games import Game
-from .common import current_game, form, kviss, run, store
+from .common import current_game, form, kviss, phone_link, run, store
+from .players import secret_hash
 
 bp = Blueprint("admin", __name__)
 
@@ -50,6 +54,25 @@ def reset():
     form(ConfirmForm)
     run(game, Reset())
     return redirect(url_for("board.board"))
+
+
+@bp.post("/admin/<code>/ny-enhet/<int:player>")
+def invite_device(player):
+    """A one-time link that moves a player to a new device. Only this page ever shows the link's secret: the game
+    keeps its hash, so the host makes a new link rather than finding this one again."""
+    game = current_game(allow_lobby=True)
+    if game.status() != "ongoing":
+        abort(409, "Spillet er over.")
+    token = secrets.token_urlsafe(16)
+    try:
+        game.execute(InviteDevice(player=player, invite=secret_hash(token)))
+    except Stale:
+        abort(404)
+    link, qr = phone_link("players.reconnect", token=token)
+    resp = make_response(render_template("reconnect.html", name=game.players[player], link=link, qr=qr,
+                                         minutes=INVITE_MINUTES))
+    resp.headers["Cache-Control"] = "no-store"  # the secret stays out of the browser's cache
+    return resp
 
 
 @bp.post("/brett/<code>/avslutt")

@@ -1,7 +1,6 @@
 """The game on the TV (/brett): the lobby, the board, the questions with their verdicts, Daily Doubles and Final
 Jeopardy. Every form here sends one command (kviss.game) and goes back to the page that shows the result."""
 
-import segno
 from flask import (
     Blueprint,
     Response,
@@ -33,7 +32,7 @@ from ..game import (
     SubmitFinal,
     Tile,
 )
-from .common import current_game, form, kviss, newer_game, run, to_latest
+from .common import current_game, form, kviss, newer_game, phone_link, run, to_latest
 from .host import host_context
 
 bp = Blueprint("board", __name__)
@@ -85,9 +84,7 @@ def newer_game_banner():
 def board():
     game = current_game(allow_lobby=True)
     if game.waiting:
-        scheme = "https" if request.headers.get("X-Forwarded-Proto") == "https" else request.scheme
-        link = url_for("players.join", _external=True, _scheme=scheme)
-        qr = segno.make_qr(link).png_data_uri(scale=6)
+        link, qr = phone_link("players.join")
         return render_template("lobby.html", link=link, qr=qr)
     run(game, Show())
     if game.is_over():
