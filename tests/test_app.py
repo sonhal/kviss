@@ -167,7 +167,9 @@ class KvissTest(unittest.TestCase):
         self.assertTrue(a.get(self.invite + "/status").json["waiting"])
         self.client.post(self.begin)
         self.assertEqual(self.client.post(self.invite, data={"name": "Per"}).status_code, 403)
-        token = a.get_cookie("kviss_player", path="/spill").value
+        cookie = a.get_cookie("kviss_player", path="/spill")
+        self.assertIsNotNone(cookie.expires, "a session cookie is lost when a phone closes its browser")
+        token = cookie.value
         self.client = self.make_client()
         self.client.set_cookie("kviss_player", token, path="/spill")
         self.assertIn("Liv", self.client.get(self.invite).text)

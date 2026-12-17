@@ -19,6 +19,10 @@ bp = Blueprint("players", __name__)
 
 ENDPOINTS = {"players.join", "players.player_status", "players.buzz", "players.player_final"}  # no host login
 
+# How long a device stays in its game. Not a session cookie: phones end the browser session whenever they close or
+# kill the browser in the background, and a player who lost the cookie can't join a game that has started.
+DEVICE_COOKIE_AGE = 7 * 24 * 3600
+
 
 def invitation_converter(join_key):
     """The URL converter for a players' link: <key>-<code>, or <key><code> as typed without the hyphen, in any
@@ -73,7 +77,8 @@ def join():
                 except (FormError, Refused) as e:
                     return render_template("player.html", error=str(e), limit=MAX_NAME), 400
                 response = redirect(url_for("players.join"))
-                response.set_cookie("kviss_player", token, httponly=True, samesite="Lax", path="/spill")
+                response.set_cookie("kviss_player", token, max_age=DEVICE_COOKIE_AGE, httponly=True, samesite="Lax",
+                                    path="/spill")
                 return response
     if player is not None:
         return render_template("player.html", player=game.players[player])
