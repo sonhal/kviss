@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -125,8 +126,34 @@ class KvissTest(unittest.TestCase):
         for c, r in [(0, 0), (1, 0)]:
             self.judge(c, r, "nobody")
         page = self.client.get(f"/brett/{self.code}").get_data(as_text=True)
-        self.assertIn("step slot-1 rank-1", page)
+        self.assertIn("step rank-1", page)
         self.assertNotIn('class="scores"', page)
+        self.assertNotIn("Uavgjort", page)
+
+    def final_places(self, scores):
+        """The final screen for these scores: the places on the podium from left to right, and the page."""
+        self.start("test", [f"Lag {i}" for i in range(len(scores))])
+        for c, r in [(0, 0), (0, 1), (1, 0)]:
+            self.judge(c, r, "nobody")
+        for i, score in enumerate(scores):
+            self.client.post(f"/brett/{self.code}/adjust", data={"player": str(i), "delta": str(score)})
+        page = self.client.get(f"/brett/{self.code}").text
+        return [int(p) for p in re.findall(r'data-place="(\d+)"', page)], page
+
+    def test_final_screen_ties(self):
+        for scores, places, rest, shared in [
+            ([300, 200, 100, 0], [2, 1, 3], 1, False),
+            ([300, 300, 100, 0], [1, 1, 3], 1, True),
+            ([300, 300, 300, 0], [1, 1, 1], 1, True),
+            ([300] * 5, [1] * 5, 0, True),  # everyone is on the podium
+            ([300, 200, 200, 0], [2, 1, 2], 1, False),
+            ([300, 200, 100, 100, 0], [2, 1, 3, 3], 1, False),
+        ]:
+            with self.subTest(scores=scores):
+                found, page = self.final_places(scores)
+                self.assertEqual(found, places)
+                self.assertEqual(page.count("rest-place"), rest)
+                self.assertEqual("Uavgjort" in page, shared)
 
     def test_classic_scoring(self):
         self.judge(0, 1, "wrong", 0)
@@ -543,6 +570,12 @@ class KvissTest(unittest.TestCase):
         self.judge(1, 0, "correct", 1)
         self.end()
         self.assertIn("🏆 A og B", self.client.get("/").get_data(as_text=True))
+        self.start("test", ["A", "B", "C"])
+        for player, (c, r) in enumerate([(0, 0), (1, 0)]):
+            self.judge(c, r, "correct", player)
+        self.client.post(f"/brett/{self.code}/adjust", data={"player": "2", "delta": "100"})
+        self.end()
+        self.assertIn("🏆 A, B og C", self.client.get("/").get_data(as_text=True))
 
     def test_results_page(self):
         self.judge(0, 0, "wrong", 0)

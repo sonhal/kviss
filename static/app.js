@@ -478,32 +478,36 @@
     try { sessionStorage.setItem("kviss-scores", JSON.stringify(current)); } catch (_) {}
   }
 
-  // Podium: the host reveals one place per tap (3rd, 2nd, then the winner).
+  // Podium: the host reveals one place per tap (3rd, 2nd, then the winner). Teams that
+  // share a place rise together, so a tie for 1st celebrates every winner at once.
   // Without this script the CSS plays the same reveal automatically instead.
   const final = document.querySelector(".final");
   if (final) {
     const page = document.body;
     const next = final.querySelector(".next-btn");
     const order = [3, 2, 1]
-      .map((slot) => final.querySelector(`.step.slot-${slot}`))
-      .filter(Boolean);
+      .map((place) => [...final.querySelectorAll(`.step[data-place="${place}"]`)])
+      .filter((steps) => steps.length);
     let shown = 0;
 
     const label = () => {
       if (shown >= order.length) return;
-      const step = order[shown];
-      next.textContent = step.classList.contains("slot-1")
-        ? "Avslør vinneren!"
-        : `Avslør ${step.dataset.place}. plass`;
+      const steps = order[shown];
+      const { place } = steps[0].dataset;
+      // The same text when the win is shared: the button must not give the tie away.
+      if (place === "1") next.textContent = "Avslør vinneren!";
+      else next.textContent = `Avslør ${steps.length > 1 ? "delt " : ""}${place}. plass`;
     };
 
     const DRUMROLL_SECONDS = 2.6;
     let busy = false; // ignore taps while the drumroll plays
 
-    const reveal = (step) => {
-      step.classList.add("go");
-      const score = step.querySelector(".step-score");
-      countTo(score, 0, Number(score.dataset.score), 700);
+    const reveal = (steps) => {
+      steps.forEach((step) => {
+        step.classList.add("go");
+        const score = step.querySelector(".step-score");
+        countTo(score, 0, Number(score.dataset.score), 700);
+      });
       if (navigator.vibrate) navigator.vibrate(30);
       if (shown === order.length) {
         page.classList.add("done");
@@ -515,7 +519,7 @@
 
     const advance = () => {
       if (busy || shown >= order.length) return;
-      const step = order[shown++];
+      const steps = order[shown++];
       const isWinner = shown === order.length;
       if (isWinner && Sound.drumroll(DRUMROLL_SECONDS)) {
         busy = true;
@@ -525,16 +529,16 @@
           busy = false;
           page.classList.remove("drumroll");
           Sound.fanfare();
-          reveal(step);
+          reveal(steps);
         }, DRUMROLL_SECONDS * 1000);
       } else {
         if (isWinner) Sound.fanfare();
-        reveal(step);
+        reveal(steps);
       }
     };
 
     page.classList.add("manual");
-    order.forEach((step) => { step.querySelector(".step-score").textContent = "0"; });
+    order.flat().forEach((step) => { step.querySelector(".step-score").textContent = "0"; });
     next.hidden = false;
     label();
 
