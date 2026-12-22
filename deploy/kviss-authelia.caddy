@@ -24,6 +24,20 @@ kviss.example.com {
 		}
 	}
 
+	# Claude's MCP endpoint (docs/claude.md). kviss checks the access tokens Authelia issues for it, so it skips
+	# forward_auth: Claude's servers can't log in through it. While KVISS_OIDC_ISSUER is unset these paths still
+	# need the app's password, so leaving the block in is safe.
+	@mcp path /mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp
+
+	handle @mcp {
+		reverse_proxy 127.0.0.1:8000 {
+			header_up -Remote-User
+			header_up -Remote-Groups
+			header_up -Remote-Name
+			header_up -Remote-Email
+		}
+	}
+
 	handle {
 		# Authelia's address and endpoint (4.38 and later); adjust to your setup.
 		forward_auth 127.0.0.1:9091 {

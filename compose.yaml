@@ -16,6 +16,8 @@ services:
       TZ: ${KVISS_TZ:-Europe/Oslo}         # timestamps in `docker compose logs` (otherwise UTC)
       KVISS_JOIN_KEY: ${KVISS_JOIN_KEY:-}  # players' links become /spill/<key>-<code>; see docs/deploy.md
       KVISS_MEDIA_MAX_MB: ${KVISS_MEDIA_MAX_MB:-}  # MB of uploads (audio and pictures) may fill /data/media with; empty: no limit
+      KVISS_OIDC_ISSUER: ${KVISS_OIDC_ISSUER:-}  # with KVISS_MCP_URL: Claude can edit quizzes; see docs/claude.md
+      KVISS_MCP_URL: ${KVISS_MCP_URL:-}
     volumes:
       - kviss-data:/data
     # The same hardening as the systemd unit: only /data (and a scratch /tmp) is writable.

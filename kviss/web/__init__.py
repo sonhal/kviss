@@ -10,6 +10,7 @@
 | library | starting a game, uploading quizzes, the quiz builder |
 | media | the media folder: previews, uploads, the media page |
 | api | the JSON API for the quiz library |
+| mcp | the MCP endpoint for Claude (/mcp), only when it is configured (docs/claude.md) |
 """
 
 import os
@@ -23,12 +24,14 @@ from flask import Flask, Response, abort, g, request, url_for
 
 from schemas import ConfigError
 
+from .. import mcp as mcp_server
 from ..config import BASE_DIR, app_version, check_join_key, default_db, default_media, default_media_max_mb, env_path
 from ..game import CommandError, Forbidden, Refused, Tile
 from ..games import Kviss
 from ..quizzes import load_quiz
 from ..store import Store
 from . import admin, api, board, host, library, media, pages, players
+from . import mcp as mcp_blueprint
 from .common import Settings, newer_game
 
 MAX_UPLOAD = 1024 * 1024  # bytes; a big quiz is well under 100 kB
@@ -41,14 +44,18 @@ PLAYER_STATIC = {"style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "
 NEWER_GAME_PAGES = {"board.board", "board.question", "board.rules", "host.host", "admin.admin"}
 
 
-def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None, join_key=None):
+def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None, join_key=None, mcp=None):
     """seed: quiz files to import when the database has no quizzes yet (first start).
     media_max_mb: the limit for uploaded audio (default: KVISS_MEDIA_MAX_MB, else none).
-    join_key: the secret in the players' links (default: KVISS_JOIN_KEY, else none)."""
+    join_key: the secret in the players' links (default: KVISS_JOIN_KEY, else none).
+    mcp: a kviss.mcp.TokenVerifier, to turn on /mcp for Claude (default: from KVISS_OIDC_ISSUER and
+    KVISS_MCP_URL, else off; see docs/claude.md)."""
     db_path = db_path or default_db()
     media_dir = Path(media_dir or default_media())
     media_max_mb = media_max_mb or default_media_max_mb()
     password = password if password is not None else os.environ.get("KVISS_PASSWORD", "")
+    if mcp is None and mcp_server.check_config(os.environ.get("KVISS_OIDC_ISSUER"), os.environ.get("KVISS_MCP_URL")):
+        mcp = mcp_server.TokenVerifier(os.environ["KVISS_OIDC_ISSUER"], os.environ["KVISS_MCP_URL"])
     if seed is None:
         seed = [env_path("KVISS_CONFIG", BASE_DIR / "quiz.json"), BASE_DIR / "quiz-example.json"]
 
@@ -79,11 +86,14 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
 
     for blueprint in (pages.bp, players.bp, board.bp, host.bp, admin.bp, library.bp, media.bp, api.bp):
         app.register_blueprint(blueprint)
+    if mcp is not None:
+        mcp_blueprint.setup(app, kviss, mcp, app.config["KVISS_SETTINGS"].version)
 
     @app.before_request
     def guard():
         # Players only need the invitation. Keep the board, host answers and all controls private.
-        public = request.endpoint in players.ENDPOINTS or (
+        # /mcp checks its own access tokens (kviss/mcp.py) instead of the password.
+        public = request.endpoint in players.ENDPOINTS or request.endpoint in mcp_blueprint.ENDPOINTS or (
             request.endpoint == "static" and request.view_args["filename"] in PLAYER_STATIC)
         if password and not public:
             auth = request.authorization

@@ -98,12 +98,22 @@ class Store:
 
     # --- quizzes -----------------------------------------------------------
 
-    def save_quiz(self, quiz):
-        """Insert, or replace the quiz with the same slug. Returns True if it is new."""
+    def save_quiz(self, quiz, expected_updated_at=None, create_only=False):
+        """Insert, or replace the quiz with the same slug. Returns True if it is new.
+
+        Raises LookupError, saving nothing, if create_only and the slug is taken, or if expected_updated_at is
+        given and the stored quiz's updated_at is no longer that (it was changed or deleted since it was read).
+        """
         data = {k: v for k, v in quiz.items() if k != "slug"}
         stamp = now()
         with self._db() as db:
-            new = db.execute("SELECT 1 FROM quizzes WHERE slug = ?", (quiz["slug"],)).fetchone() is None
+            row = db.execute("SELECT updated_at FROM quizzes WHERE slug = ?", (quiz["slug"],)).fetchone()
+            new = row is None
+            if create_only and not new:
+                raise LookupError(f"there is already a quiz with the slug {quiz['slug']!r}")
+            if expected_updated_at is not None and (new or row["updated_at"] != expected_updated_at):
+                raise LookupError(f"quiz {quiz['slug']!r} was changed or deleted since it was read; "
+                                  "read it again and redo the change")
             db.execute(
                 "INSERT INTO quizzes (slug, title, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?) "
                 "ON CONFLICT (slug) DO UPDATE SET title = excluded.title, data = excluded.data, "
