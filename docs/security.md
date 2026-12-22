@@ -6,8 +6,8 @@
   attacks (CSRF) from other pages open in the same browser.
 - Set `KVISS_PASSWORD` to keep host controls and answers private. The invitation at `/spill/<code>`, its
   status and buzzer endpoints and the static files the player page loads are accessible without that password.
-  Anyone with the link can register while the lobby is open. A random HttpOnly cookie identifies the player
-  for status and buzz requests. Keep the invitation within the group. The code in the link is the game's code:
+  Anyone with the link can register while the lobby is open. A random HttpOnly cookie, kept for 30
+  days, identifies the player for status and buzz requests. Keep the invitation within the group. The code in the link is the game's code:
   four characters from a 32-letter alphabet, about a million possibilities. That is short enough to read off the
   TV, but a script could guess it, so it only protects registration while the lobby is open (usually a few
   minutes, and every name that joins shows on the TV). After the lobby closes, only a registered device's cookie
