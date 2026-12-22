@@ -1,4 +1,0 @@
-{# The final's answer picture, or else its question picture, under the answer on the TV. #}
-{% set picture = quiz.final.answer_image or quiz.final.image %}
-{% if picture %}<img class="clue-image" src="{{ url_for('board.media', name=picture) }}"
-                     alt="{{ 'Bilde til svaret' if quiz.final.answer_image else 'Bilde til spørsmålet' }}">{% endif %}
