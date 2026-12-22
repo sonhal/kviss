@@ -17,5 +17,7 @@ compose.yaml
 scripts
 ruff.toml
 .ruff_cache
+mypy.ini
+.mypy_cache
 AGENTS.md
 CLAUDE.md

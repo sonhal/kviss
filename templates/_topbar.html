@@ -3,13 +3,13 @@
   <nav>
     <button class="tool sound-toggle" type="button" hidden>🔊</button>
     {% if game.can_undo() %}
-    <form method="post" action="{{ url_for('undo') }}"><button class="tool">↶ Angre</button></form>
+    <form method="post" action="{{ url_for('admin.undo') }}"><button class="tool">↶ Angre</button></form>
     {% endif %}
     {% if game.is_over() %}
-    <a class="tool" href="{{ url_for('new_game') }}">Nytt spill</a>
+    <a class="tool" href="{{ url_for('library.new_game') }}">Nytt spill</a>
     {% endif %}
-    <a class="tool" href="{{ url_for('rules') }}">Regler</a>
-    <a class="tool" href="{{ url_for('home') }}" aria-label="Hjem">⌂</a>
-    <a class="tool" href="{{ url_for('admin') }}">⚙</a>
+    <a class="tool" href="{{ url_for('board.rules') }}">Regler</a>
+    <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>
+    <a class="tool" href="{{ url_for('admin.admin') }}">⚙</a>
   </nav>
 </header>

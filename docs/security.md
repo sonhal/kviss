@@ -32,7 +32,7 @@
   kviss hammer the server. A token opens only the quiz tools, never the rest of the app, and the password
   doesn't open `/mcp`. Who may get a token is decided by the authorization server. Saves go through the same
   checks as uploads, and saves and deletes are logged with the token's user. See [claude.md](claude.md).
-- **Downloads for Claude** (`add_media_from_url`, `download.py`) are the one place kviss's server fetches a URL
+- **Downloads for Claude** (`add_media_from_url`, `kviss/download.py`) are the one place kviss's server fetches a URL
   chosen from outside, so they are kept away from the server's own network (SSRF): `https` on port 443 only, no
   credentials in the URL, every address of the host must be public (`ipaddress.is_global`, IPv4-mapped IPv6
   addresses unwrapped first), the connection is pinned to the checked address with TLS verified for the host

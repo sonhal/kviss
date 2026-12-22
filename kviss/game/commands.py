@@ -1,0 +1,179 @@
+"""Every action that changes a game, as data.
+
+A command says *what* should happen; `rules.apply` decides whether it may and what it does. Who sends it (the host,
+a player's device) is not part of the command but the actor `apply` is called with, so a device can't claim to be
+someone else.
+
+`Command` is a discriminated union on `kind`, so a command can be read from JSON (`parse_command`) and its JSON Schema
+exported (`command_schema`): for the API in a later step, and for tool definitions for an AI gamemaster after that.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal, TypeAlias
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+
+from .model import Player, Tile, Verdict
+
+
+class _Command(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+# --- the lobby ------------------------------------------------------------------
+
+
+class Register(_Command):
+    """A device joins the lobby as a new player. device: a hash of the device's secret cookie."""
+
+    kind: Literal["register"] = "register"
+    name: str
+    device: str
+
+
+class CloseLobby(_Command):
+    """Start the game: the lobby closes and the board shows."""
+
+    kind: Literal["close_lobby"] = "close_lobby"
+
+
+# --- the board --------------------------------------------------------------------
+
+
+class Show(_Command):
+    """Put a question on the TV, or the board (tile None). Live only: not saved, not an undo step.
+
+    test: the admin page's music check, which doesn't give away a Daily Double or open the buzzers.
+    reveal: the answer is showing (only remembered while the buzzers are in play)."""
+
+    kind: Literal["show"] = "show"
+    tile: Tile | None = None
+    test: bool = False
+    reveal: bool = False
+
+
+class Buzz(_Command):
+    """A player's device buzzes in the open turn. turn: the token of the turn the player saw."""
+
+    kind: Literal["buzz"] = "buzz"
+    player: Player
+    turn: str
+
+
+class PlaceWager(_Command):
+    """The bet on a Daily Double, by the player who found it."""
+
+    kind: Literal["place_wager"] = "place_wager"
+    tile: Tile
+    player: Player
+    amount: int
+
+
+class Judge(_Command):
+    """The host's verdict on an answer. nobody: nobody answered right, the tile is done (player is ignored).
+    turn: with players' devices, the buzzer turn the host judged, so a verdict can't land on a newer turn."""
+
+    kind: Literal["judge"] = "judge"
+    tile: Tile
+    result: Verdict
+    player: Player | None = None
+    turn: str = ""
+
+
+class AdjustScore(_Command):
+    """Change a score by hand (the admin page)."""
+
+    kind: Literal["adjust_score"] = "adjust_score"
+    player: Player
+    delta: int
+
+
+class Undo(_Command):
+    """Take back the last step."""
+
+    kind: Literal["undo"] = "undo"
+
+
+class Reset(_Command):
+    """Start the board over, with the Daily Doubles in new places."""
+
+    kind: Literal["reset"] = "reset"
+
+
+# --- Final Jeopardy -----------------------------------------------------------------
+
+
+class ShowFinalQuestion(_Command):
+    """category -> question: the countdown starts. With nobody above 0 points, straight to the podium."""
+
+    kind: Literal["show_final_question"] = "show_final_question"
+
+
+class SubmitFinal(_Command):
+    """A wager (phase category) or an answer (phase question) in a final played on devices.
+    From the host it fills in for a device; only a player's own device is held to the countdown."""
+
+    kind: Literal["submit_final"] = "submit_final"
+    player: Player
+    phase: Literal["category", "question"]
+    value: str
+
+
+class StartFinalBets(_Command):
+    """question -> bets (a final on paper): time is up, the host types in the bets."""
+
+    kind: Literal["start_final_bets"] = "start_final_bets"
+
+
+class SetFinalWagers(_Command):
+    """bets -> answer (a final on paper): every bet at once. A team without a bet is left out of wagers."""
+
+    kind: Literal["set_final_wagers"] = "set_final_wagers"
+    wagers: dict[Player, int]
+
+
+class RevealFinal(_Command):
+    """A final on devices: show the next team's answer on the TV, before it is judged."""
+
+    kind: Literal["reveal_final"] = "reveal_final"
+    player: Player
+
+
+class JudgeFinal(_Command):
+    """Whether a team's final answer was right."""
+
+    kind: Literal["judge_final"] = "judge_final"
+    player: Player
+    correct: bool
+
+
+class FinishFinal(_Command):
+    """answer -> done: every team is judged, on to the podium."""
+
+    kind: Literal["finish_final"] = "finish_final"
+
+
+Command: TypeAlias = Annotated[
+    Register | CloseLobby | Show | Buzz | PlaceWager | Judge | AdjustScore | Undo | Reset
+    | ShowFinalQuestion | SubmitFinal | StartFinalBets | SetFinalWagers | RevealFinal | JudgeFinal | FinishFinal,
+    Field(discriminator="kind"),
+]
+
+_adapter: TypeAdapter[Command] = TypeAdapter(Command)
+
+KINDS: tuple[str, ...] = (
+    "register", "close_lobby", "show", "buzz", "place_wager", "judge", "adjust_score", "undo", "reset",
+    "show_final_question", "submit_final", "start_final_bets", "set_final_wagers", "reveal_final", "judge_final",
+    "finish_final",
+)
+
+
+def parse_command(data: Any) -> Command:
+    """A command from JSON-like data. Raises pydantic.ValidationError."""
+    return _adapter.validate_python(data)
+
+
+def command_schema() -> dict[str, Any]:
+    """The JSON Schema of every command."""
+    return _adapter.json_schema()

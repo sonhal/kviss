@@ -27,9 +27,10 @@ from urllib.parse import urlsplit
 
 import jwt
 
-import download
 from audio import MediaError, MediaInUse
 from schemas import MAX_CATEGORIES, MAX_PLAYERS, MAX_QUESTIONS, ConfigError, Quiz
+
+from . import download
 
 # Newest first: an unknown version asked for by a client gets the newest one, which the client may then refuse.
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -99,14 +100,17 @@ class PublishedKeys:
 
     def _jwks_uri(self):
         # RFC 8414 metadata first, then OpenID Connect discovery: Authelia publishes both.
+        problems = []
         for path in ("/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"):
             try:
                 uri = _fetch_json(self.issuer + path, self.timeout).get("jwks_uri")
-            except (OSError, ValueError, AttributeError):
+            except (OSError, ValueError, AttributeError) as e:
+                problems.append(f"{path}: {e}")  # e.g. a TLS error or a timeout: the log should say which
                 continue
             if isinstance(uri, str):
                 return _https_url("jwks_uri", uri)
-        raise KeysUnavailable(f"no jwks_uri in the metadata of {self.issuer}")
+            problems.append(f"{path}: no jwks_uri")
+        raise KeysUnavailable(f"can't find the signing keys of {self.issuer} ({'; '.join(problems)})")
 
     def _refresh(self):
         try:
@@ -315,7 +319,7 @@ class ToolError(Exception):
 
 @dataclass
 class MediaLibrary:
-    """The media folder, through the same functions the media page uses (app.py):
+    """The media folder, through the same functions the media page uses (kviss/web/media.py):
     files() lists them, save(stream, filename) stores one like an upload (audio.save_upload) and returns
     (name, format, reused), delete(name) deletes an unused one or raises LookupError or MediaInUse."""
     folder: Path
@@ -326,8 +330,8 @@ class MediaLibrary:
 
 
 class QuizTools:
-    """The quiz library and the media folder as MCP tools. `store` is app.Store; `check`, `export` and
-    `summarize` are app.py's validate_quiz, downloadable and summary, so the tools follow exactly the same rules
+    """The quiz library and the media folder as MCP tools. `store` is kviss.store.Store; `check`, `export` and
+    `summarize` are kviss.quizzes.validate_quiz and kviss.web.api's downloadable and summary, so the tools follow the same rules
     as the API and the pages."""
 
     WRITES = frozenset({"save_quiz", "delete_quiz", "add_media_from_url", "delete_media"})

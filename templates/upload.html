@@ -5,8 +5,8 @@
 <header class="topbar">
   <h1>Last opp kviss</h1>
   <nav>
-    <a class="tool" href="{{ url_for('new_game') }}">← Nytt spill</a>
-    <a class="tool" href="{{ url_for('home') }}" aria-label="Hjem">⌂</a>
+    <a class="tool" href="{{ url_for('library.new_game') }}">← Nytt spill</a>
+    <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>
   </nav>
 </header>
 
@@ -23,7 +23,7 @@
       </li>
       {% else %}
       <li>
-        <a class="quiz-pick" href="{{ url_for('new_game_players', slug=r.quiz.slug) }}">
+        <a class="quiz-pick" href="{{ url_for('library.new_game_players', slug=r.quiz.slug) }}">
           <strong>✓ {{ r.quiz.title }}</strong>
           <span class="muted">{{ r.file }} · {{ "lagt til" if r.created else "erstattet kvissen med samme navn" }} ·
             {{ r.quiz.categories|length }} {{ "kategori" if r.quiz.categories|length == 1 else "kategorier" }} · {{ r.quiz.questions }} spørsmål</span>
@@ -47,7 +47,7 @@
     <p class="muted">En kviss med samme tittel (eller <code>slug</code>) som en som finnes fra før, erstatter den.
       Slik retter du en skrivefeil. Spill som er startet, beholder sin egen kopi og endres ikke.</p>
     <p class="muted">Vil du heller skrive spørsmålene rett i nettleseren? Bruk
-      <a class="gold" href="{{ url_for('build_quiz') }}">Lag kviss</a>.</p>
+      <a class="gold" href="{{ url_for('library.build_quiz') }}">Lag kviss</a>.</p>
   </section>
 
   <section class="upload-guide">

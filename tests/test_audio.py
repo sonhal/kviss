@@ -200,7 +200,7 @@ class UploadRouteTest(AppTestCase):
         self.assertEqual(self.files(), [])
 
     def test_size_limit(self):
-        with mock.patch("app.MAX_AUDIO_UPLOAD", 2000):
+        with mock.patch("kviss.web.media.MAX_AUDIO_UPLOAD", 2000):
             self.assertEqual(self.post(mp3(frames=4), "liten.mp3").status_code, 201)  # 1668 bytes
             resp = self.post(mp3(frames=5), "stor.mp3")  # 2085 bytes: past the limit, inside the form's slack
             self.assertEqual(resp.status_code, 413)
@@ -393,7 +393,7 @@ class QuotaTest(AppTestCase):
         self.assertIn("av 1,0 MB brukt", self.client.get("/mediefiler").get_data(as_text=True))
 
     def test_setting(self):
-        from app import default_media_max_mb
+        from kviss.config import default_media_max_mb
         for value, expected in (("", None), ("500", 500), (" 20 ", 20)):
             with mock.patch.dict("os.environ", {"KVISS_MEDIA_MAX_MB": value}):
                 self.assertEqual(default_media_max_mb(), expected)

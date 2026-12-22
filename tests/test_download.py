@@ -4,8 +4,8 @@ import socket
 import unittest
 from unittest import mock
 
-import download
-from download import DownloadError, check_url, open_url, public_addresses
+from kviss import download
+from kviss.download import DownloadError, check_url, open_url, public_addresses
 
 
 def answers(*ips):

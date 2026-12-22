@@ -60,7 +60,7 @@
 {% block content %}
 <header class="topbar">
   <h1>Statistikk</h1>
-  <nav><a class="tool" href="{{ url_for('home') }}">← Hjem</a></nav>
+  <nav><a class="tool" href="{{ url_for('pages.home') }}">← Hjem</a></nav>
 </header>
 
 <main class="admin stats">
@@ -70,7 +70,7 @@
   </section>
   {% else %}
 
-  <form class="stats-filter" method="get" action="{{ url_for('stats_page') }}" data-stats-filter>
+  <form class="stats-filter" method="get" action="{{ url_for('pages.stats_page') }}" data-stats-filter>
     <fieldset>
       <legend>Velg spillere <span class="muted">· ingen valgt = alle</span></legend>
       <div class="stats-chips">
@@ -83,7 +83,7 @@
       </div>
       <div class="stats-filter-actions">
         <button type="submit" class="tool">Vis</button>
-        {% if s.filtered %}<a class="tool" href="{{ url_for('stats_page') }}">Nullstill</a>{% endif %}
+        {% if s.filtered %}<a class="tool" href="{{ url_for('pages.stats_page') }}">Nullstill</a>{% endif %}
       </div>
     </fieldset>
   </form>

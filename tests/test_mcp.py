@@ -15,10 +15,10 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from PIL import Image
 
-import download
-import mcp_server
 from app import create_app
-from mcp_server import AuthError, ConfigurationError, KeysUnavailable, PublishedKeys, TokenVerifier
+from kviss import download
+from kviss import mcp as mcp_server
+from kviss.mcp import AuthError, ConfigurationError, KeysUnavailable, PublishedKeys, TokenVerifier
 
 ISSUER = "https://auth.example.com"
 URL = "https://kviss.example.com/mcp"
@@ -314,7 +314,7 @@ class ToolTest(McpTest):
         self.ok("save_quiz", quiz=QUIZ)
         read = self.ok("get_quiz", slug="test")["updated_at"]
         changed = {**QUIZ, "title": "Changed"}
-        with mock.patch("app.now", return_value="2099-01-01T00:00:00+00:00"):
+        with mock.patch("kviss.store.now", return_value="2099-01-01T00:00:00+00:00"):
             self.ok("save_quiz", quiz=changed)  # someone else, e.g. in the builder
         self.assertIn("changed or deleted since", self.error("save_quiz", quiz=QUIZ, expected_updated_at=read))
         self.assertEqual(self.ok("get_quiz", slug="test")["quiz"]["title"], "Changed")
@@ -347,7 +347,7 @@ class ToolTest(McpTest):
             d = io.BytesIO(body)
             d.filename, d.url = filename, url
             return d
-        return mock.patch("download.open_url", side_effect=open_url)
+        return mock.patch("kviss.download.open_url", side_effect=open_url)
 
     def test_add_a_picture_from_a_url_use_it_and_delete_it(self):
         png = io.BytesIO()
@@ -417,7 +417,7 @@ class PublishedKeysTest(unittest.TestCase):
                 return JWKS
             raise OSError("not found")
 
-        patcher = mock.patch("mcp_server._fetch_json", side_effect=fetch)
+        patcher = mock.patch("kviss.mcp._fetch_json", side_effect=fetch)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.keys = PublishedKeys(ISSUER)
@@ -442,7 +442,8 @@ class PublishedKeysTest(unittest.TestCase):
 
     def test_no_usable_jwks_uri(self):
         self.metadata = {"issuer": ISSUER}
-        with self.assertRaises(KeysUnavailable):
+        with self.assertRaisesRegex(KeysUnavailable, "oauth-authorization-server: no jwks_uri.*openid-configuration: "
+                                                     "not found"):  # the log says why, e.g. a TLS error
             self.keys.get("main")
         self.metadata = {"issuer": ISSUER, "jwks_uri": "http://auth.example.com/jwks.json"}
         with self.assertRaises(KeysUnavailable):

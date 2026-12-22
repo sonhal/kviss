@@ -50,6 +50,19 @@ jobs:
       - name: shellcheck
         run: shellcheck scripts/*.sh
 
+      # Settings in mypy.ini: the game's rules (kviss/game) strictly, the rest where it has type hints. Pinned in
+      # requirements-dev.txt, like ruff above, so a new release can't turn main red on its own.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: mypy
+        run: |
+          pip install -r requirements.txt "$(grep '^mypy==' requirements-dev.txt)"
+          python -m mypy
+
   test:
     name: Test (Python ${{ matrix.python }})
     runs-on: ubuntu-latest

@@ -2,3 +2,5 @@
 #   playwright install chromium
 -r requirements.txt
 playwright==1.66.0
+# Type checking (CI's Lint job, settings in mypy.ini): python -m mypy
+mypy==2.4.1

@@ -1,10 +1,17 @@
 # Working on kviss
 
-- **Run the checks CI runs before pushing:** `ruff check .` and
-  `python -m unittest discover -s tests -t .`. Builder JavaScript changes also
+- **Run the checks CI runs before pushing:** `ruff check .`, `python -m mypy`
+  (from `requirements-dev.txt`) and `python -m unittest discover -s tests -t .`. Builder JavaScript changes also
   need the browser tests (`pip install -r requirements-dev.txt`, then
   `python -m unittest discover -s tests/browser -t .`). A `Dockerfile` change should
   also build and start (`docker compose up -d --build`).
+- **Game rules live in `kviss/game`, and only there.** Every change to a game
+  is a command (`kviss/game/commands.py`) applied by `apply()` in
+  `kviss/game/rules.py`, which `Game.execute` runs and saves. Routes, templates
+  and JavaScript show the game and send commands; they don't decide what is
+  allowed. A new action is a new command plus its handler, its line in
+  `allowed_actions`, and tests in `tests/test_game.py`. See
+  `docs/adr/0001-architecture-direction.md`.
 - **Commit subjects and PR titles are Conventional Commits.** PRs are
   squash-merged, so the PR title becomes the commit subject on `main`, and
   that subject alone decides whether CI cuts a release
