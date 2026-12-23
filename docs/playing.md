@@ -171,7 +171,9 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   Chrome 126+ and Safari 18.2+; other browsers just navigate normally.
 - **Vis svar** reveals the answer in place, without a page reload.
 - Scores count up or down to their new value and flash green or red on the board.
-- The phone screen is kept awake while the page is open (Wake Lock API, which needs HTTPS).
+- The phone screen is kept awake while the page is open (Wake Lock API, which needs HTTPS). iPhones only allow
+  it after a tap, so the host view shows **Hold skjermen på** until the screen is kept on. If the button stays
+  after a tap, the phone refuses; low power mode can cause that.
 - Judge buttons ignore double taps and vibrate briefly on Android.
 - *Reduce motion* in the phone's accessibility settings turns the animations off.
 

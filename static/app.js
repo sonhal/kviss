@@ -5,15 +5,37 @@
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // --- Keep the phone awake while it is mirrored to the TV -----------------
-  // The Wake Lock API needs HTTPS, and the lock is dropped whenever the page
-  // is hidden, so request it again each time the page becomes visible.
-  async function keepAwake() {
-    if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
-    try { await navigator.wakeLock.request("screen"); } catch (_) { /* denied or unsupported: ignore */ }
+  // --- Keep the phone awake while the page is open --------------------------
+  // The Wake Lock API needs HTTPS, and the lock is dropped whenever the page is hidden, so request it
+  // again each time the page becomes visible. Safari on iPhone refuses a request that doesn't come from a
+  // tap, so every tap asks too while there is no lock. Nothing else needs a tap on the host view, so it
+  // shows a button as long as the screen may turn off.
+  if ("wakeLock" in navigator) {
+    const button = document.querySelector("[data-keep-awake]");
+    let lock = null;
+    let asking = false;
+    const keepAwake = async () => {
+      if (lock || asking || document.visibilityState !== "visible") return;
+      asking = true;
+      try {
+        const got = await navigator.wakeLock.request("screen");
+        if (!got.released) {
+          lock = got;
+          got.addEventListener("release", () => {
+            lock = null;
+            if (button) button.hidden = false;
+            // The system can also take it while the page is showing (low battery): try again in a while.
+            setTimeout(keepAwake, 5000);
+          });
+        }
+      } catch (_) { /* refused: the next tap asks again */ }
+      asking = false;
+      if (button) button.hidden = !!lock;
+    };
+    keepAwake();
+    document.addEventListener("visibilitychange", keepAwake);
+    ["touchend", "click", "keydown"].forEach((type) => document.addEventListener(type, keepAwake));
   }
-  keepAwake();
-  document.addEventListener("visibilitychange", keepAwake);
 
   // --- Board tile zooms into the question (cross-document view transition) --
   // CSS gives the question page's clue the transition name "clue"; giving the

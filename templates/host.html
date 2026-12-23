@@ -8,7 +8,11 @@
 {% endif %}
 <header class="topbar">
   <h1>Vertsvisning</h1>
-  <nav><span class="live" data-live>● Live</span></nav>
+  <nav>
+    {# app.js shows it while the browser refuses to keep the screen on without a tap #}
+    <button class="tool" type="button" data-keep-awake hidden>Hold skjermen på</button>
+    <span class="live" data-live>● Live</span>
+  </nav>
 </header>
 <main class="host" id="host-panel" data-poll="{{ url_for('host.host_panel') }}">
   {% include "_host_panel.html" %}
