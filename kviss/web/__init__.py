@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from flask import Flask, Response, abort, g, request, url_for
 
 from schemas import ConfigError
+from stats import join_names
 
 from .. import mcp as mcp_server
 from ..config import BASE_DIR, app_version, check_join_key, default_db, default_media, default_media_max_mb, env_path
@@ -131,6 +132,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     def when(stamp):
         return datetime.fromisoformat(stamp).astimezone(tz).strftime("%d.%m.%Y %H:%M") if stamp else ""
 
+    app.add_template_filter(join_names, "names")  # A, B og C
     app.jinja_env.globals["tile"] = Tile  # a board position in templates: game.is_used(tile(c, r))
 
     # Every page of a game has its code in the URL. This loads the game before the view runs (g.game,

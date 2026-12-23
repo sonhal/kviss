@@ -148,7 +148,11 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
 - **Undo** reverts the last scoring action (up to 50 steps), for when you mis-tap.
 - When every question has been played, the board switches to a **Kahoot-style podium**. **You control the
   reveal:** tap the screen (or the pulsing **Avslør …** button) to raise 3rd place, tap again for 2nd, and once
-  more for the winner and confetti. Places 4+ appear under the podium at the end. Tied teams share a place.
+  more for the winner and confetti. Places 4+ appear under the podium at the end.
+  **Tied teams** share a place and rise together on one tap, however many they are. On a tie for 1st the victory is
+  shared: every winner gets the gold step and the celebration, and the heading turns into
+  **Uavgjort – delt seier!** The button doesn't give that away beforehand. The next place is skipped, so after two
+  winners comes 3rd place.
   Reload the page to replay the reveal, and use **Angre** if the last question was judged wrong.
   (Without JavaScript, the podium plays the same reveal automatically.)
 
