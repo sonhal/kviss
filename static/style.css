@@ -49,7 +49,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.topbar nav { display: flex; gap: 0.5rem; }
+.topbar nav { display: flex; align-items: center; gap: 0.5rem; }
 .topbar form { margin: 0; }
 .tool {
   display: inline-block;
