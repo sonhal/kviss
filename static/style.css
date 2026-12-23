@@ -414,6 +414,57 @@ a.cell:active { transform: scale(0.96); }
 }
 .finale-judge .ok { background: var(--ok); }
 .finale-judge .bad { background: var(--bad); }
+/* The answers: question and correct answer in small, one team at a time in the spotlight. It has to fit a
+   laptop screen without scrolling. */
+.finale-answers { gap: 2vmin; padding-block: 1vmin; overflow-y: auto; justify-content: safe center; }
+.finale-answers > * { flex-shrink: 0; }
+/* If a very long answer doesn't fit after all, the host still sees the way on. */
+.finale-answers > form { position: sticky; bottom: 0; }
+.finale-facts { display: flex; align-items: center; justify-content: center; gap: 3vmin; max-width: 100%; }
+.finale-facts .clue-image { max-width: 35vw; max-height: 20vh; }
+.finale-facts .finale-question { font-size: clamp(12px, 2.6vmin, 24px); }
+.finale-facts .clue-answer { margin-top: 0.2em; font-size: clamp(16px, 4vmin, 40px); }
+.finale-spotlight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2vmin;
+  width: min(100%, 130vmin);
+  padding: 2.5vmin 4vmin;
+  border: 3px solid var(--gold);
+  border-radius: 12px;
+  background: var(--tile);
+  box-shadow: 0 0 5vmin rgba(255, 204, 0, 0.25);
+}
+.finale-spotlight.ok { border-color: var(--text); background: var(--ok); }
+.finale-spotlight.bad { border-color: var(--text); background: var(--bad); }
+.finale-spotlight p { margin: 0; }
+.finale-name { font-size: clamp(16px, 4.5vmin, 44px); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.finale-answer {
+  font-size: clamp(26px, 10vmin, 110px);
+  font-weight: 900;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  text-shadow: 0.04em 0.04em 0 rgba(0, 0, 0, 0.6);
+}
+.finale-answer.long { font-size: clamp(20px, 6.5vmin, 70px); }
+.finale-answer.longest { font-size: clamp(16px, 4vmin, 42px); }
+.finale-answer.missing { opacity: 0.7; font-style: italic; }
+.finale-spotlight .finale-judge { gap: 1em; font-size: clamp(18px, 5vmin, 48px); }
+.finale-spotlight .finale-judge button { min-width: 3em; min-height: 1.6em; }
+.finale-payout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 1.2em;
+  font-size: clamp(20px, 6vmin, 64px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.finale-payout small { font-size: 0.6em; text-transform: uppercase; }
+.finale-wager { display: inline-block; }
+.finale-total strong { font-size: 1.4em; }
 .countdown { display: flex; flex-direction: column; align-items: center; gap: 1vmin; width: min(100%, 70vmin); }
 .countdown-number {
   color: var(--gold);

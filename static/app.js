@@ -447,10 +447,9 @@
   }
 
   // --- Animated numbers -----------------------------------------------------
-  function countTo(el, from, to, delayMs = 0) {
+  function countTo(el, from, to, delayMs = 0, duration = 900) {
     if (reduceMotion || from === to) { el.textContent = to; return; }
     el.textContent = from;
-    const duration = 900;
     setTimeout(() => {
       const start = performance.now();
       const tick = (now) => {
@@ -469,11 +468,18 @@
     let previous = null;
     try { previous = JSON.parse(sessionStorage.getItem("kviss-scores")); } catch (_) {}
     const current = [...scoreEls].map((el) => Number(el.dataset.score));
+    // Final Jeopardy: the team judged last also has its score in the spotlight, next to its bet.
+    // Both count together, and slower, since this is what everyone is waiting for.
+    const spotlight = document.querySelector("[data-final-score]");
+    const duration = spotlight ? 2000 : 900;
     scoreEls.forEach((el, i) => {
       if (!previous || previous.length !== current.length || previous[i] === current[i]) return;
       const card = el.closest(".score");
       card.classList.add(current[i] > previous[i] ? "flash-up" : "flash-down");
-      countTo(el, previous[i], current[i], 250);
+      countTo(el, previous[i], current[i], 250, duration);
+      if (spotlight && Number(spotlight.dataset.finalScore) === i) {
+        countTo(spotlight, previous[i], current[i], 250, duration);
+      }
     });
     try { sessionStorage.setItem("kviss-scores", JSON.stringify(current)); } catch (_) {}
   }

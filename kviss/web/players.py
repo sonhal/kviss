@@ -17,6 +17,10 @@ from .common import kviss
 
 bp = Blueprint("players", __name__)
 
+# How long a phone remembers its player. Without a lifetime the browser forgets the cookie when it closes, which phones
+# do on their own to free memory, and the player can't get back in once the lobby has closed.
+COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # seconds
+
 ENDPOINTS = {"players.join", "players.player_status", "players.buzz", "players.player_final"}  # no host login
 
 
@@ -73,7 +77,8 @@ def join():
                 except (FormError, Refused) as e:
                     return render_template("player.html", error=str(e), limit=MAX_NAME), 400
                 response = redirect(url_for("players.join"))
-                response.set_cookie("kviss_player", token, httponly=True, samesite="Lax", path="/spill")
+                response.set_cookie("kviss_player", token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="Lax",
+                                    path="/spill")
                 return response
     if player is not None:
         return render_template("player.html", player=game.players[player])

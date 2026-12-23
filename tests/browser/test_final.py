@@ -1,67 +1,61 @@
-"""The podium in a real browser: the host's reveal, tap by tap (static/app.js), and the tie for 1st."""
+"""The final's answers on the TV in a real browser: they fit a laptop screen, and the bet comes out with the score."""
 
+from kviss.game.model import Room, Tile
 from tests.browser.support import BrowserTest
+
+QUIZ = {
+    "title": "Finalekviss",
+    "categories": [{"name": "Sport", "questions": [{"value": 500, "question": "Q", "answer": "A"}]}],
+    "final": {"category": "Norsk historie", "answer": "1905",
+              "question": "Dette året ble unionen med Sverige oppløst, etter at Stortinget erklærte at kongen ikke "
+                          "lenger fungerte som konge i Norge."},
+}
 
 
 class FinalTest(BrowserTest):
-    def open_podium(self, scores):
-        """The final screen of a finished game with these scores."""
-        names = [f"Lag {i}" for i in range(1, len(scores) + 1)]
-        self.client.post("/nytt/kilde", data={"players": "\n".join(names)}, headers=self.auth)
-        code = self.app.config["KVISS"].latest().code
-        for c, r in [(0, 0), (0, 1), (1, 0), (1, 1), (1, 2)]:
-            self.client.post(f"/brett/{code}/q/{c}/{r}/judge", headers=self.auth, data={"result": "nobody"})
-        for i, score in enumerate(scores):
-            self.client.post(f"/brett/{code}/adjust", headers=self.auth, data={"player": str(i), "delta": str(score)})
-        self.page.goto(f"/brett/{code}")
-        self.page.wait_for_selector(".next-btn:not([hidden])")
+    def setUp(self):
+        super().setUp()
+        self.api_save(QUIZ)
+        self.client.post("/nytt/finalekviss", headers=self.auth,
+                         data={"players": "Ada\nBo", "final": "yes", "final_seconds": "30"})
+        self.game = self.app.config["KVISS"].latest()
+        # The board is played and both answers are in; Bo's is on the TV.
+        state = self.game.state
+        state.scores, state.used, state.room = [1200, 800], {Tile(0, 0): None}, Room(open=False, devices={})
+        state.final.phase, state.final.order, state.final.revealed = "answer", [1, 0], 1
+        state.final.wagers = {0: 700, 1: 333}
+        state.final.answers = {0: "1905", 1: "1814, da grunnloven ble skrevet på Eidsvoll"}
+        self.page.set_viewport_size({"width": 1280, "height": 620})  # a laptop, less the browser's own bars
+        self.page.goto(f"/brett/{self.game.code}")
 
-    def shown(self):
-        return self.page.locator(".step.go .step-name").all_text_contents()
+    def assert_on_screen(self, *selectors):
+        main = self.page.locator("main").bounding_box()
+        for selector in selectors:
+            box = self.page.locator(selector).bounding_box()
+            self.assertGreaterEqual(box["y"], main["y"], selector)
+            self.assertLessEqual(box["y"] + box["height"], main["y"] + main["height"], selector)
 
-    def reveal_winners(self):
-        self.page.click(".next-btn")
-        self.page.wait_for_selector(".page-final.done")  # after the drumroll
-
-    def button(self):
-        return self.page.text_content(".next-btn")
-
-    def test_one_winner(self):
-        self.open_podium([100, 300, 200])
-        self.assertEqual(self.button(), "Avslør 3. plass")
-        self.page.click(".next-btn")
-        self.assertEqual(self.button(), "Avslør 2. plass")
-        self.page.click(".next-btn")
-        self.assertEqual(self.button(), "Avslør vinneren!")
-        self.assertEqual(self.shown(), ["Lag 3", "Lag 1"])
-        self.reveal_winners()
-        self.assertEqual(self.shown(), ["Lag 3", "Lag 2", "Lag 1"])
-        self.assertEqual(self.page.locator(".tie-title").count(), 0)
-
-    def test_tied_winners_are_celebrated_together(self):
-        for winners, reduced in ((2, "no-preference"), (5, "no-preference"), (3, "reduce")):
-            with self.subTest(winners=winners, reduced_motion=reduced):
-                self.page.emulate_media(reduced_motion=reduced)
-                self.open_podium([300] * winners + [100])
-                if winners == 2:
-                    self.assertEqual(self.button(), "Avslør 3. plass")
-                    self.page.click(".next-btn")
-                # Nothing gives the tie away before the winners are revealed.
-                self.assertEqual(self.button(), "Avslør vinneren!")
-                self.assertFalse(self.page.is_visible(".tie-title"))
-                self.assertTrue(self.page.is_visible(".final-title"))
-                self.reveal_winners()
-                self.assertEqual(self.page.locator(".step.rank-1.go").count(), winners)
-                self.page.wait_for_selector(".tie-title", state="visible")
-                self.page.wait_for_selector(".final-title", state="hidden")
-                self.assertFalse(self.page.is_visible(".next-btn"))
-                animations = self.page.locator(".rank-1 .step-name").evaluate_all(
-                    "els => els.map((el) => getComputedStyle(el).animationName)")
-                self.assertEqual(animations, ["winner" if reduced == "no-preference" else "none"] * winners)
-
-    def test_a_lower_tie_takes_one_tap(self):
-        self.open_podium([300, 200, 200])
-        self.assertEqual(self.button(), "Avslør delt 2. plass")
-        self.page.click(".next-btn")
-        self.assertEqual(self.shown(), ["Lag 2", "Lag 3"])
-        self.assertEqual(self.button(), "Avslør vinneren!")
+    def test_answers_fit_a_laptop_and_the_bet_comes_with_the_score(self):
+        self.page.wait_for_timeout(600)  # the pop-in
+        self.assert_on_screen(".finale-answer", ".finale-judge .ok", ".finale-judge .bad")
+        self.assertNotIn("333", self.page.content())
+        # Every value the score shows after the verdict, from the first script on the page.
+        self.page.add_init_script("""
+            window.seen = [];
+            addEventListener("DOMContentLoaded", () => {
+              const score = document.querySelector("[data-final-score]");
+              if (score) new MutationObserver(() => window.seen.push(Number(score.textContent)))
+                .observe(score, { childList: true });
+            });""")
+        self.page.click(".finale-judge .bad")
+        self.page.wait_for_selector(".finale-spotlight.bad")
+        self.assertIn("−333", self.page.inner_text(".finale-wager"))
+        self.page.wait_for_function("window.seen.at(-1) === 467")
+        seen = self.page.evaluate("window.seen")
+        self.assertTrue(any(467 < score < 800 for score in seen), seen)
+        self.assertEqual(seen, sorted(seen, reverse=True))
+        self.assertEqual(self.page.inner_text(".score-value >> nth=1"), "467")
+        self.assert_on_screen(".finale-answer", ".finale-payout", ".dd-go")
+        self.page.reload()  # nothing changed, so nothing counts again
+        self.assertEqual(self.page.inner_text("[data-final-score]"), "467")
+        self.assertEqual(self.page.evaluate("window.seen"), [])
