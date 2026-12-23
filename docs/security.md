@@ -11,7 +11,13 @@
   four characters from a 32-letter alphabet, about a million possibilities. That is short enough to read off the
   TV, but a script could guess it, so it only protects registration while the lobby is open (usually a few
   minutes, and every name that joins shows on the TV). After the lobby closes, only a registered device's cookie
-  can buzz or answer. The invitation stops working when the game is ended early. Without a password anyone can open
+  can buzz or answer. The cookie only holds a random secret; the game keeps its SHA-256 hash.
+  **Ny enhet** on the admin page (host password) makes a one-time link that moves a player to a new device: a
+  random 128-bit secret in the path, of which the game keeps only the hash, that works once, for 10 minutes, for
+  that one player, and replaces the player's earlier link. Opening it only shows a button, so a chat app's link
+  preview can't use it up; the button gives the device a new cookie and the player's old device is let go. The
+  link is in the proxy's access log if it keeps one, but is useless once used or out of time. The invitation
+  stops working when the game is ended early. Without a password anyone can open
   the host pages too.
 - **Join key** (`KVISS_JOIN_KEY`, for a site behind a login proxy such as Authelia). The players' links become
   `/spill/<key>-<code>` (also accepted without the hyphen and in any letter case), and a link without the right key

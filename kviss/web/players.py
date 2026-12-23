@@ -1,17 +1,19 @@
-"""The players' own devices: joining by invitation, buzzing, and the final's wagers and answers.
+"""The players' own devices: joining by invitation, buzzing, the final's wagers and answers, and moving to a new
+device with the host's link.
 
 These are the only pages reachable without the host password (see `guard` in kviss.web).
 """
 
 import hashlib
 import secrets
+from datetime import UTC, datetime
 
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.routing import BaseConverter, ValidationError
 
 from schemas import MAX_NAME, FinalEntryForm, FormError, JoinForm, parse_form
 
-from ..game import GUEST, Buzz, Refused, Register, Stale, SubmitFinal, player_actor
+from ..game import GUEST, Buzz, ConnectDevice, Refused, Register, Stale, SubmitFinal, player_actor
 from ..store import CODE_LENGTH
 from .common import kviss
 
@@ -21,7 +23,8 @@ bp = Blueprint("players", __name__)
 # do on their own to free memory, and the player can't get back in once the lobby has closed.
 COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # seconds
 
-ENDPOINTS = {"players.join", "players.player_status", "players.buzz", "players.player_final"}  # no host login
+# No host login. A proxy in front lets the same paths through (deploy/kviss-authelia.caddy).
+ENDPOINTS = {"players.join", "players.player_status", "players.buzz", "players.player_final", "players.reconnect"}
 
 
 def invitation_converter(join_key):
@@ -54,12 +57,19 @@ def invited_game():
     return game
 
 
-def device_id(token):
+def secret_hash(token):
+    """What the game keeps of a device's cookie or a reconnect link's secret: never the secret itself."""
     return hashlib.sha256(token.encode()).hexdigest()
 
 
 def device_player(game):
-    return game.room.devices.get(device_id(request.cookies.get("kviss_player", "")))
+    return game.room.devices.get(secret_hash(request.cookies.get("kviss_player", "")))
+
+
+def with_device_cookie(response, token):
+    response.set_cookie("kviss_player", token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="Lax",
+                        path="/spill")
+    return response
 
 
 @bp.route("/spill/<invitation:code>", methods=["GET", "POST"])
@@ -73,18 +83,41 @@ def join():
                 try:
                     entry = parse_form(JoinForm, submitted)
                     token = secrets.token_urlsafe(32)
-                    game.execute(Register(name=entry.name, device=device_id(token)), GUEST)
+                    game.execute(Register(name=entry.name, device=secret_hash(token)), GUEST)
                 except (FormError, Refused) as e:
                     return render_template("player.html", error=str(e), limit=MAX_NAME), 400
-                response = redirect(url_for("players.join"))
-                response.set_cookie("kviss_player", token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="Lax",
-                                    path="/spill")
-                return response
+                return with_device_cookie(redirect(url_for("players.join")), token)
     if player is not None:
         return render_template("player.html", player=game.players[player])
     if not game.waiting:
         return render_template("player.html", closed=True), 403
     return render_template("player.html", limit=MAX_NAME)
+
+
+@bp.route("/spill/<invitation:code>/ny-enhet/<token>", methods=["GET", "POST"])
+def reconnect(token):
+    """The host's one-time link for a player's new device. Opening it only asks: a link preview in a chat app opens
+    links too, and must not use up the link or become the player's device. The button sends the POST."""
+    invite = secret_hash(token)
+    with kviss().lock:
+        game = invited_game()
+        with game.lock:
+            player = game.invited_player(invite, datetime.now(UTC))
+            if player is None:
+                return render_template("player.html", expired=True), 410
+            current = device_player(game)
+            if current == player:  # already this player's device: nothing to move
+                return redirect(url_for("players.join"))
+            if request.method == "GET":
+                return render_template("player.html", reconnect=game.players[player],
+                                       other=None if current is None else game.players[current])
+            # A new secret: whatever this browser had before (another player's cookie) is no longer worth anything.
+            new = secrets.token_urlsafe(32)
+            try:
+                game.execute(ConnectDevice(invite=invite, device=secret_hash(new)), GUEST)
+            except Refused:  # used or out of time since the check above, at the same moment
+                return render_template("player.html", expired=True), 410
+    return with_device_cookie(redirect(url_for("players.join")), new)
 
 
 @bp.get("/spill/<invitation:code>/status")

@@ -38,6 +38,20 @@
     {% endfor %}
   </section>
 
+  {% if game.room and quiz.players and game.status() == "ongoing" %}
+  <section>
+    <h2>Spillernes enheter</h2>
+    <p>Har en spiller mistet forbindelsen og kommer ikke inn igjen, eller byttet telefon eller nettleser? Lag en
+      engangslenke som kobler spilleren til en ny enhet.</p>
+    {% for name in quiz.players %}
+    <form method="post" action="{{ url_for('admin.invite_device', player=loop.index0) }}" class="adjust">
+      <span class="player-name">{{ name }}</span>
+      <button>Ny enhet</button>
+    </form>
+    {% endfor %}
+  </section>
+  {% endif %}
+
   <section>
     <h2>Vertsvisning</h2>
     <p>Åpne <a class="gold" href="{{ url_for('host.host') }}">{{ request.host }}{{ url_for('host.host') }}</a> på en annen enhet

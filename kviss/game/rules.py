@@ -14,7 +14,7 @@ import random
 import secrets
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from schemas import MAX_PLAYERS, MIN_WAGER
@@ -24,7 +24,9 @@ from .commands import (
     Buzz,
     CloseLobby,
     Command,
+    ConnectDevice,
     FinishFinal,
+    InviteDevice,
     Judge,
     JudgeFinal,
     PlaceWager,
@@ -38,10 +40,28 @@ from .commands import (
     SubmitFinal,
     Undo,
 )
-from .model import HOST, Actor, Final, FinalPhase, Live, Player, Quiz, Room, Shown, State, Tile, Wager, actor_player
+from .model import (
+    HOST,
+    Actor,
+    Final,
+    FinalPhase,
+    Invite,
+    Live,
+    Player,
+    Quiz,
+    Room,
+    Shown,
+    State,
+    Tile,
+    Wager,
+    actor_player,
+)
 
 GUEST: Actor = "guest"
-"""A device that hasn't joined the game: it may only register."""
+"""A device that hasn't joined the game: it may only register, or take over a player with the host's link."""
+
+INVITE_MINUTES = 10
+"""How long a reconnect link works."""
 
 UNDO_LIMIT = 50
 """Undo steps kept per game."""
@@ -213,6 +233,17 @@ class Queries:
         """The lobby is open: players are joining, the game hasn't started."""
         return bool(self.room and self.room.open)
 
+    def invites(self, now: datetime) -> dict[str, Invite]:
+        """The reconnect links that still work."""
+        if self.room is None:
+            return {}
+        return {k: i for k, i in self.room.invites.items() if datetime.fromisoformat(i.expires) > now}
+
+    def invited_player(self, invite: str, now: datetime) -> Player | None:
+        """The player a reconnect link moves to a new device, or None if it is used, replaced or out of time."""
+        found = self.invites(now).get(invite)
+        return None if found is None else found.player
+
     def available_turn(self, player: Player) -> str | None:
         """The buzzer turn this player may buzz in, if any."""
         live = self.live
@@ -343,21 +374,22 @@ def apply(game: GameData, command: Command, ctx: Context | None = None) -> GameD
     return new
 
 
-# Players may only buzz and send their own final entries, and a device that hasn't joined may only register. The
-# host may do the rest, and fill in a final entry for a device.
+# Players may only buzz and send their own final entries, and a device that hasn't joined may only register or
+# take over a player with the host's link. The host may do the rest, and fill in a final entry for a device.
 _PLAYER_COMMANDS = (Buzz, SubmitFinal)
-_LOBBY_COMMANDS = (Register, CloseLobby)  # the only ones while players are joining
+_GUEST_COMMANDS = (Register, ConnectDevice)
+_LOBBY_COMMANDS = (Register, InviteDevice, ConnectDevice, CloseLobby)  # the only ones while players are joining
 
 
 def _check_actor(command: Command, actor: Actor) -> None:
     player = actor_player(actor)
     if actor == GUEST:
-        if not isinstance(command, Register):
+        if not isinstance(command, _GUEST_COMMANDS):
             raise Forbidden(f"{actor} may not send {command.kind}")
     elif player is not None:
         if not isinstance(command, _PLAYER_COMMANDS) or command.player != player:
             raise Forbidden(f"{actor} may not send {command.kind} for this player")
-    elif isinstance(command, (Register, Buzz)):
+    elif isinstance(command, (Register, ConnectDevice, Buzz)):
         raise Forbidden(f"{actor} may not send {command.kind}")
 
 
@@ -388,6 +420,28 @@ def _register(game: GameData, cmd: Register, ctx: Context) -> None:
     game.room.devices[cmd.device] = len(game.players)
     game.players.append(cmd.name)
     game.state.scores.append(0)
+
+
+def _invite_device(game: GameData, cmd: InviteDevice, ctx: Context) -> None:
+    room = game.room
+    if room is None:
+        raise Refused("Spillerne bruker ikke egne enheter i dette spillet.")
+    if not 0 <= cmd.player < len(game.players):
+        raise Stale("no such player")
+    # One link per player: a new one replaces the last, and links out of time are dropped.
+    room.invites = {k: i for k, i in game.invites(ctx.now).items() if i.player != cmd.player}
+    room.invites[cmd.invite] = Invite(cmd.player, (ctx.now + timedelta(minutes=INVITE_MINUTES)).isoformat())
+
+
+def _connect_device(game: GameData, cmd: ConnectDevice, ctx: Context) -> None:
+    room = game.room
+    player = game.invited_player(cmd.invite, ctx.now)
+    if room is None or player is None:
+        raise Refused("Lenken er brukt eller utløpt. Be verten om en ny.")
+    room.invites = {k: i for k, i in game.invites(ctx.now).items() if k != cmd.invite}  # once only
+    # The old device is let go: whoever has it (a lost phone, a borrowed one) can't buzz for the player any more.
+    room.devices = {d: p for d, p in room.devices.items() if p != player}
+    room.devices[cmd.device] = player
 
 
 def _close_lobby(game: GameData, cmd: CloseLobby, ctx: Context) -> None:
@@ -609,7 +663,7 @@ def _finish_final(game: GameData, cmd: FinishFinal, ctx: Context) -> None:
 
 
 _HANDLERS: dict[type, Callable[[GameData, Any, Context], None]] = {
-    Register: _register, CloseLobby: _close_lobby, Show: _show, Buzz: _buzz, PlaceWager: _place_wager,
+    Register: _register, InviteDevice: _invite_device, ConnectDevice: _connect_device, CloseLobby: _close_lobby, Show: _show, Buzz: _buzz, PlaceWager: _place_wager,
     Judge: _judge, AdjustScore: _adjust_score, Undo: _undo, Reset: _reset,
     ShowFinalQuestion: _show_final_question, SubmitFinal: _submit_final, StartFinalBets: _start_final_bets,
     SetFinalWagers: _set_final_wagers, RevealFinal: _reveal_final, JudgeFinal: _judge_final,
@@ -627,13 +681,15 @@ def allowed_actions(game: GameData, actor: Actor = HOST, now: datetime | None = 
     (which player, how much). A kind that isn't listed is refused, whatever its details."""
     now = now or datetime.now(UTC)
     if actor == GUEST:
-        return {"register"} if game.waiting and len(game.players) < MAX_PLAYERS else set()
+        guest = {"connect_device"} if game.invites(now) else set()
+        return (guest | {"register"}) if game.waiting and len(game.players) < MAX_PLAYERS else guest
     player = actor_player(actor)
     if player is not None:
         return set(_player_actions(game, player, now))
+    host = {"invite_device"} if game.room and game.players else set()
     if game.waiting:
-        return {"close_lobby"} if game.players else set()
-    return set(_host_actions(game, now))
+        return (host | {"close_lobby"}) if game.players else host
+    return host | set(_host_actions(game, now))
 
 
 def _player_actions(game: GameData, player: Player, now: datetime) -> Iterator[str]:

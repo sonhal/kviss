@@ -10,7 +10,8 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
 2. Each player or team scans the QR code or opens the invitation link on a phone or computer, enters a unique
    name and taps **Bli med**. Keep the tab open. If it closes, open the link again in the same browser to
    get back in: a cookie remembers the player for 30 days, also after the browser itself has been closed. Another
-   browser, a private window that was closed or cleared site data can't get back in.
+   browser, a private window that was closed or cleared site data can't get back in on its own: see
+   [A player who can't get back in](#a-player-who-cant-get-back-in) below.
    JavaScript is needed for live updates. The host sees the names as people join.
 3. With 1–30 players registered, choose **Start spillet** to close registration and show the board.
    On a regular question, **Svar** lights up on eligible devices. The first valid tap the server receives
@@ -21,6 +22,14 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
 
 Returning to the board cancels the live turn. Reloading a question keeps the turn. After a server restart,
 players keep their places and scores, but the host needs to reopen the question for a fresh buzz.
+
+### A player who can't get back in
+
+A player who opens the link in another browser or app, on another phone, or after clearing site data gets
+*Påmeldingen er stengt* once the game has started. Open **Admin** (⚙), find **Spillernes enheter** and choose
+**Ny enhet** next to the player. The new device scans the QR code (or opens the link) and taps **Fortsett som …**.
+The link works once, for 10 minutes, and only for that player. The player keeps their name and score, and the
+device they had before stops working. The link is shown only on that page: make a new one if you need it again.
 
 ### Final Jeopardy on player devices
 
