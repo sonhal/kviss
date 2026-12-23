@@ -58,13 +58,13 @@
     </section>
 
     <section>
-      <label for="playlist"><h2>Bakgrunnsmusikk</h2></label>
-      <p class="muted">Lim inn lenken til en offentlig eller ulistet spilleliste på YouTube, eller la feltet stå tomt.
-        Musikken dempes under spørsmålene, og settes på pause under musikkspørsmål og finalen.</p>
-      <input id="playlist" name="playlist" type="text" maxlength="500" value="{{ playlist }}" autocomplete="off"
-        placeholder="https://www.youtube.com/playlist?list=…">
+      <label for="music"><h2>Bakgrunnsmusikk</h2></label>
+      <p class="muted">Lim inn lenken til en video eller spilleliste på YouTube, for eksempel en lang julemiks, eller
+        la feltet stå tomt. Musikken dempes under spørsmålene, og settes på pause under musikkspørsmål og finalen.</p>
+      <input id="music" name="music" type="text" maxlength="500" value="{{ music }}" autocomplete="off"
+        placeholder="https://www.youtube.com/watch?v=…">
       <label class="check"><input type="checkbox" name="shuffle" value="yes"{% if shuffle %} checked{% endif %}>
-        Tilfeldig rekkefølge</label>
+        <span>Tilfeldig rekkefølge <span class="muted">– for spillelister</span></span></label>
     </section>
 
     {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}

@@ -24,7 +24,7 @@ the question. The screens are in Norwegian; the code and docs are in English.
 - 📱 **Phone buzzers** (optional): players join by QR code, and the first to buzz answers.
 - 🎲 **Daily Doubles and a Final**, with wagers and a countdown.
 - 🎵 **Music questions** from YouTube (sound only) or uploaded audio files.
-- 🎶 **Background music** from a YouTube playlist, paused by itself during music questions.
+- 🎶 **Background music** from a YouTube playlist or a long video, paused by itself during music questions.
 - 🖼️ **Picture questions**, with a picture for the question and another for the answer.
 - ✏️ **A quiz builder** in the browser, plus JSON upload and a REST API.
 - 🤖 **Claude as a quiz writer** (optional): connect kviss to Claude, signed in through your own Authelia,

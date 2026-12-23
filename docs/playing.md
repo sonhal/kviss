@@ -147,12 +147,12 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube
   video is never shown, only heard: the player is invisible because its title is often the answer.
   See [Music questions](quizzes.md#music-questions).
-- **Background music** (optional): paste the link to a public or unlisted YouTube playlist under **Bakgrunnsmusikk**
-  on **Nytt spill**. It is shuffled unless you untick **Tilfeldig rekkefølge**, and the next game suggests the same
-  list. The game then opens at `/brett/<code>/musikk`, with the music playing from the lobby on. It turns itself down
+- **Background music** (optional): paste the link to a YouTube playlist, or to one long video such as a two-hour mix,
+  under **Bakgrunnsmusikk** on **Nytt spill**. It must be public or unlisted. A playlist is shuffled unless you untick
+  **Tilfeldig rekkefølge**; a video starts over when it ends. The next game suggests the same music. The game then opens at `/brett/<code>/musikk`, with the music playing from the lobby on. It turns itself down
   during a question, pauses for music questions and the final, and carries on when you are back on the board. The top bar has
-  **❚❚ Musikk** / **▶ Musikk**, **⏭** and a volume slider (not on a narrow screen). If the browser blocks the sound at first, tap **▶ Musikk**. A board opened
-  without the music has a **🎵 Start musikk** button. Videos that can't be played outside YouTube are skipped, and
+  **❚❚ Musikk** / **▶ Musikk**, **⏭** (for a playlist) and a volume slider (not on a narrow screen). If the browser blocks the sound at first, tap **▶ Musikk**. A board opened
+  without the music has a **🎵 Start musikk** button. Videos in a playlist that can't be played outside YouTube are skipped, and
   leaving the game (**⌂**) stops the music. It is made for a laptop: an iPhone may not let the music resume by itself,
   or its volume be changed. The [notes about YouTube](quizzes.md#add-a-youtube-song) apply here too: ads, and the
   invisible player its API terms don't allow.

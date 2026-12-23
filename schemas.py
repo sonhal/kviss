@@ -297,20 +297,36 @@ class _Form(BaseModel):
 Checkbox = Annotated[bool, BeforeValidator(lambda v: v == "yes")]  # value="yes" when ticked, absent if not
 
 
-def _playlist(value):
-    """The ID of a YouTube playlist, from its link (or a link to a video in it) or the ID itself. "" for none."""
+def _music(value):
+    """The background music a YouTube link (or a bare ID) names: {"playlist": ID}, {"video": ID}, or None if empty.
+
+    A link to a video in a playlist means the playlist, but not when only the video can be played for everyone: in
+    a private list (WL, LL), or in a mix YouTube made up for whoever copied the link (RD…; RDCLAK… are real lists)."""
     text = value.strip() if isinstance(value, str) else ""
-    if not text or PLAYLIST_ID.fullmatch(text):
-        return text
+    if not text:
+        return None
+    if YOUTUBE_ID.fullmatch(text):
+        return {"video": text}
+    if PLAYLIST_ID.fullmatch(text):
+        return {"playlist": text}
+    playlist = video = ""
     try:
         url = urlparse(text if "://" in text else f"https://{text}")
-        found = parse_qs(url.query).get("list", [""])[0] if url.hostname in YOUTUBE_HOSTS else ""
+        if url.hostname in YOUTUBE_HOSTS:
+            query = parse_qs(url.query)
+            playlist, video = query.get("list", [""])[0], query.get("v", [""])[0]
+            if not video:  # youtu.be/ID, youtube.com/live/ID
+                video = url.path.removeprefix("/live").removeprefix("/")
     except ValueError:
-        found = ""
-    if not PLAYLIST_ID.fullmatch(found):
-        raise _fail("Bakgrunnsmusikken må være lenken til en offentlig eller ulistet spilleliste på YouTube "
-                    "(med list= i lenken).")
-    return found
+        pass
+    video = video if YOUTUBE_ID.fullmatch(video) else ""
+    personal_mix = playlist.startswith("RD") and not playlist.startswith("RDCLAK")
+    if PLAYLIST_ID.fullmatch(playlist) and not (personal_mix and video):
+        return {"playlist": playlist}
+    if video:
+        return {"video": video}
+    raise _fail("Bakgrunnsmusikken må være lenken til en video eller en spilleliste på YouTube. "
+                "Den kan være offentlig eller ulistet, men ikke privat.")
 
 
 class NewGameForm(_Form):
@@ -351,8 +367,8 @@ class NewGameForm(_Form):
             raise _fail(f"Tiden til finalen må være fra {MIN_FINAL_SECONDS} til {MAX_FINAL_SECONDS} sekunder.")
         return value
 
-    # Background music: a YouTube playlist's ID, "" = none.
-    playlist: Annotated[str, BeforeValidator(_playlist)] = ""
+    # Background music: {"playlist": YouTube ID} or {"video": YouTube ID}, None = none.
+    music: Annotated[dict[str, str] | None, BeforeValidator(_music)] = None
     shuffle: Checkbox = False
 
     @field_validator("name")

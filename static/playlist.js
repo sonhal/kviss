@@ -1,10 +1,10 @@
-// Background music from a YouTube playlist (with_music.html). The game runs in a frame and the player stays out
-// here, so the music plays on while the frame goes from page to page. app.js in the frame calls kvissMusic.show()
-// for each page, and what the page is decides how loud the music is.
+// Background music from YouTube (with_music.html): a playlist, or one long video that starts over when it ends. The
+// game runs in a frame and the player stays out here, so the music plays on while the frame goes from page to page.
+// app.js in the frame calls kvissMusic.show() for each page, and what the page is decides how loud the music is.
 (() => {
   "use strict";
 
-  const { code, board, playlist, shuffle } = document.body.dataset;
+  const { code, board, playlist, video, shuffle } = document.body.dataset;
   const QUIET = 0.35; // the volume during a question, as a share of the volume on the board
   const FADE_MS = 400;
   const MAX_FAILURES = 10; // this many videos in a row that can't be played: give up
@@ -78,6 +78,7 @@
   }
 
   function started() {
+    if (video) return update();
     const songs = yt.getPlaylist() || [];
     yt.setLoop(true);
     if (shuffle === "yes") {
@@ -98,8 +99,9 @@
       host: "https://www.youtube-nocookie.com",
       width: 200,
       height: 200,
+      ...(video ? { videoId: video } : {}),
       playerVars: {
-        listType: "playlist", list: playlist, controls: 0, disablekb: 1, fs: 0, rel: 0,
+        ...(video ? {} : { listType: "playlist", list: playlist }), controls: 0, disablekb: 1, fs: 0, rel: 0,
         playsinline: 1, iv_load_policy: 3, origin: location.origin,
       },
       events: {
@@ -112,11 +114,14 @@
             problem = "";
             // It was slow to start, and a music question has opened meanwhile.
             if (!audible() && !fading) yt.pauseVideo();
+          } else if (video && e.data === YT.PlayerState.ENDED && audible()) {
+            play(() => { yt.seekTo(0, true); yt.playVideo(); });
           }
           paint();
         },
         onAutoplayBlocked: () => { wanted = false; update(); },
         onError: () => {
+          if (video) return giveUp("Videoen kan ikke spilles her");
           failures += 1;
           const songs = (yt && yt.getPlaylist()) || [];
           if (!songs.length) giveUp("Fant ikke spillelisten");
@@ -136,6 +141,7 @@
     const on = audible() && (playing() || checkStart !== null);
     controls.toggle.textContent = problem ? `🎵 ${problem}` : on ? "❚❚ Musikk" : "▶ Musikk";
     if (problem) controls.toggle.setAttribute("aria-live", "polite");
+    controls.next.hidden = Boolean(video); // one video: nothing to skip to
     controls.next.disabled = !yt || Boolean(problem);
   }
 
