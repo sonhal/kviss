@@ -34,8 +34,8 @@
       <input type="hidden" name="player" value="{{ p }}">
       <span class="player-name">{{ name }}</span>
       <strong{% if game.state.scores[p] < 0 %} class="negative"{% endif %}>{{ game.state.scores[p] }}</strong>
-      <button class="tool" name="delta" value="-100" aria-label="Trekk 100 poeng fra {{ name }}">−100</button>
-      <button class="tool" name="delta" value="100" aria-label="Gi 100 poeng til {{ name }}">+100</button>
+      <button class="tool" name="delta" value="-100" aria-label="−100 poeng til {{ name }}">−100</button>
+      <button class="tool" name="delta" value="100" aria-label="+100 poeng til {{ name }}">+100</button>
     </form>
     {% endfor %}
   </section>
@@ -48,7 +48,7 @@
     {% for name in quiz.players %}
     <form method="post" action="{{ url_for('admin.invite_device', player=loop.index0) }}" class="adjust">
       <span class="player-name">{{ name }}</span>
-      <button>Ny enhet</button>
+      <button class="tool" aria-label="Ny enhet for {{ name }}">Ny enhet</button>
     </form>
     {% endfor %}
   </section>

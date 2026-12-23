@@ -1142,7 +1142,7 @@ a.cell:active { transform: scale(0.96); }
 .tag { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; background: var(--gold); color: #000; font-size: 14px; font-weight: 600; }
 .workspace .adjust { margin: 0; padding: 0.4rem 0; border-top: 1px solid var(--line); }
 .workspace .adjust .player-name { min-width: 0; overflow-wrap: anywhere; }
-.workspace .adjust strong { font-size: 1.2em; font-variant-numeric: tabular-nums; }
+.workspace .adjust strong { min-width: 2.4em; font-size: 1.2em; font-variant-numeric: tabular-nums; }
 .workspace .adjust strong.negative { color: #ff6b6b; }
 .danger { margin-top: 1rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
 .danger > :last-child { margin-bottom: 0; }

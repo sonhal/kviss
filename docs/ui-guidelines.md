@@ -106,6 +106,7 @@ A menu or list that opens on top of the page closes on Escape and on a tap outsi
 
 - Everything works with the keyboard, and the focus ring is always visible.
 - After an action redraws part of the page, the focus goes to what was changed, not to the top.
+- An `aria-label` starts with the words on the button: "Ny enhet for Liv" on **Ny enhet**.
 - Every field has a `<label>`; a group of radio buttons has a `<legend>`.
 - News that appears without a page load (saved, uploading, failed) is in an `aria-live` area.
 - Animations are short on these pages and off under `prefers-reduced-motion`.
