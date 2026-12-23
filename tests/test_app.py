@@ -564,7 +564,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn("Ola", self.client.get(f"/brett/{self.code}").get_data(as_text=True))
         admin = self.client.get(f"/admin/{self.code}").get_data(as_text=True)
         self.assertIn("1. A <strong>100</strong> · 2. B <strong>0</strong>", admin)
-        self.assertIn("(pågår)", admin)
+        self.assertIn(">Pågår</span>", admin)
         with sqlite3.connect(self.db) as db:  # the first game was played to the end, so it isn't ended early
             ended = db.execute("SELECT ended_at IS NOT NULL, finished_at IS NOT NULL FROM games ORDER BY id")
             self.assertEqual(ended.fetchall(), [(0, 1), (0, 0)])
@@ -617,7 +617,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn(", ferdig ", page)
         self.assertNotIn("pågår", page)
         self.assertIn(f'href="/brett/{self.code}">Til brettet</a>', page)  # still on the TV
-        self.assertNotIn("(pågår)", self.client.get(f"/admin/{self.code}").get_data(as_text=True))
+        self.assertNotIn(">Pågår</span>", self.client.get(f"/admin/{self.code}").get_data(as_text=True))
         self.assertNotIn("Avslutt spillet som pågår", self.client.get("/nytt/test").get_data(as_text=True))
         # Undo takes the last answer back, so the game is on again; finishing it again sets a new time.
         self.client.post(f"/brett/{self.code}/undo")
@@ -1699,7 +1699,7 @@ class BackgroundMusicTest(KvissTest):
                 self.assertEqual(self.game.music, {"playlist": self.LIST, "shuffle": True})
         page = self.client.get(f"/brett/{self.code}/musikk").get_data(as_text=True)
         self.assertIn(f'data-playlist="{self.LIST}" data-shuffle="yes"', page)
-        self.assertIn("♪ Start musikk", self.client.get(f"/brett/{self.code}").get_data(as_text=True))
+        self.assertIn("🎵 Start musikk", self.client.get(f"/brett/{self.code}").get_data(as_text=True))
 
     def test_anything_else_is_refused_and_kept_in_the_form(self):
         for given in ("dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com/playlist?list=WL",

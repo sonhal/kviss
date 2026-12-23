@@ -70,7 +70,7 @@
 - Every response has `X-Content-Type-Options: nosniff`, so a browser uses the type the server sends (taken from the
   extension, which an upload sets from the file's contents) and never guesses another one from the bytes. SVG is
   never accepted as a picture: an SVG opened on its own is a page on kviss's origin that can run scripts.
-- **Audio uploads** (`POST /lag/lyd`, the builder's **⤒ Last opp lydfil**) need the password and pass the same-origin
+- **Audio uploads** (`POST /lag/lyd`, the builder's **📁 Last opp lydfil**) need the password and pass the same-origin
   check. It is the only route that accepts bodies over 1 MB, up to 25 MB, and it checks the size again while it
   copies the file. The file's type is decided from its contents (`audio.py`: MP3 and ADTS frame headers, the RIFF/WAVE
   header, the MP4 box tree with an AAC sound track), never from its name or the browser's `Content-Type`, so the
@@ -80,7 +80,7 @@
   refused upload leaves nothing behind. There is no quota unless `KVISS_MEDIA_MAX_MB` is set: without it, anyone
   with the password can fill the disk 25 MB at a time. Werkzeug buffers uploads over 500 kB in a temporary file (in
   `/tmp`, which is memory in the Docker setup).
-- **Picture uploads** (`POST /lag/bilde`, the builder's **⤒ Last opp bilde**, and pictures on **Mediefiler**) follow
+- **Picture uploads** (`POST /lag/bilde`, the builder's **📁 Last opp bilde**, and pictures on **Mediefiler**) follow
   the same rules, up to 20 MB, and are then **decoded and written anew** with Pillow (`images.py`) instead of being
   stored as they came:
   - Only Pillow's JPEG, PNG, WebP and GIF decoders are tried (`Image.open(formats=…)`). Pillow can read dozens of

@@ -161,7 +161,7 @@ class PlaylistTest(BrowserTest):
         self.frame.get_by_text("⌂ Hjem").click()
         self.page.wait_for_url(self.base + "/")
         self.page.goto(f"/brett/{self.code}")
-        self.page.click("text=♪ Start musikk")
+        self.page.click("text=🎵 Start musikk")
         self.frame.locator(".board").wait_for()
         self.wait_playing(50)
 

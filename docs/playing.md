@@ -151,8 +151,8 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   on **Nytt spill**. It is shuffled unless you untick **Tilfeldig rekkefølge**, and the next game suggests the same
   list. The game then opens at `/brett/<code>/musikk`, with the music playing from the lobby on. It turns itself down
   during a question, pauses for music questions and the final, and carries on when you are back on the board. The top bar has
-  **❚❚ Musikk** / **▶ Musikk**, **⏭** and a volume slider. If the browser blocks the sound at first, tap **▶ Musikk**. A board opened
-  without the music has a **♪ Start musikk** button. Videos that can't be played outside YouTube are skipped, and
+  **❚❚ Musikk** / **▶ Musikk**, **⏭** and a volume slider (not on a narrow screen). If the browser blocks the sound at first, tap **▶ Musikk**. A board opened
+  without the music has a **🎵 Start musikk** button. Videos that can't be played outside YouTube are skipped, and
   leaving the game (**⌂**) stops the music. It is made for a laptop: an iPhone may not let the music resume by itself,
   or its volume be changed. The [notes about YouTube](quizzes.md#add-a-youtube-song) apply here too: ads, and the
   invisible player its API terms don't allow.
@@ -180,7 +180,9 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   Chrome 126+ and Safari 18.2+; other browsers just navigate normally.
 - **Vis svar** reveals the answer in place, without a page reload.
 - Scores count up or down to their new value and flash green or red on the board.
-- The phone screen is kept awake while the page is open (Wake Lock API, which needs HTTPS).
+- The phone screen is kept awake while the page is open (Wake Lock API, which needs HTTPS). iPhones only allow
+  it after a tap, so the host view shows **Hold skjermen på** until the screen is kept on. If the button stays
+  after a tap, the phone refuses; low power mode can cause that.
 - Judge buttons ignore double taps and vibrate briefly on Android.
 - *Reduce motion* in the phone's accessibility settings turns the animations off.
 

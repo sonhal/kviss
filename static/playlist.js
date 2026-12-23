@@ -134,8 +134,8 @@
   function paint() {
     if (!controls) return;
     const on = audible() && (playing() || checkStart !== null);
-    controls.toggle.textContent = problem ? `♪ ${problem}` : on ? "❚❚ Musikk" : "▶ Musikk";
-    controls.toggle.setAttribute("aria-pressed", String(on));
+    controls.toggle.textContent = problem ? `🎵 ${problem}` : on ? "❚❚ Musikk" : "▶ Musikk";
+    if (problem) controls.toggle.setAttribute("aria-live", "polite");
     controls.next.disabled = !yt || Boolean(problem);
   }
 

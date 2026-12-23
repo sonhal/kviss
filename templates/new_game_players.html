@@ -7,57 +7,68 @@
   <nav><a class="tool" href="{{ url_for('library.new_game') }}">← Velg kviss</a></nav>
 </header>
 
-<main class="admin">
-  <section>
-    <p class="muted">{{ chosen.categories|map(attribute='name')|join(' · ') }} ({{ chosen.questions }} spørsmål)</p>
-    <form method="post" class="players-form">
+<main class="admin workspace">
+  <p class="muted">{{ chosen.categories|map(attribute='name')|join(' · ') }} ({{ chosen.questions }} spørsmål)</p>
+  <form method="post" class="players-form">
+    <section>
       <label for="name"><h2>Navn på spillet</h2></label>
       <p class="muted">Vises på TV-en og i historikken. Står det tomt, brukes navnet på kvissen.</p>
       <input id="name" name="name" type="text" maxlength="80" value="{{ name }}" autocomplete="off">
+    </section>
+
+    <section>
       <h2>Deltakere</h2>
-      <label><input type="checkbox" name="dynamic" value="yes"{% if dynamic %} checked{% endif %}>
-        Dynamiske deltakere med svarknapp</label>
-      <p class="muted">La deltakerne melde seg på med mobil eller PC. Den som trykker først, får svare.</p>
+      <label class="check"><input type="checkbox" name="dynamic" value="yes"{% if dynamic %} checked{% endif %}>
+        <span>📱 Dynamiske deltakere med svarknapp <span class="muted">– de melder seg på med mobil eller PC, og den
+          som trykker først, får svare</span></span></label>
       <div id="manual-players">
         <label for="players">Ett lag eller én person per linje.</label>
         <textarea id="players" name="players" rows="4">{{ players }}</textarea>
       </div>
+    </section>
+
+    <section>
       <h2>Dagens dobbel</h2>
       <p class="muted">Skjult bak tilfeldige ruter. Ingen vet hvor, heller ikke du. Den som finner en, satser
         poeng og svarer alene.</p>
       <div class="dd-options">
-        <label><input type="checkbox" name="daily_double" value="yes"{% if daily_double %} checked{% endif %}>
+        <label class="check"><input type="checkbox" name="daily_double" value="yes"{% if daily_double %} checked{% endif %}>
           Med Dagens dobbel</label>
         <label>Antall <input type="number" name="daily_doubles" min="1" max="{{ [10, chosen.questions]|min }}"
           step="1" value="{{ daily_doubles|default(1) }}" inputmode="numeric"></label>
       </div>
+    </section>
+
+    <section>
       <h2>Finale</h2>
       {% if chosen.final %}
       <p class="muted">Når brettet er tomt: kategorien «{{ chosen.final.category }}». Alle med over 0 poeng
         leverer innsats og svar på sin egen enhet med dynamiske deltakere, ellers på en lapp.</p>
       {% else %}
-      <p class="muted">Denne kvissen har ikke et finalespørsmål. Legg til <code>final</code> i kvissen for å bruke det
-        (se <a class="gold" href="{{ url_for('library.upload_quiz') }}">Last opp kviss</a>).</p>
+      <p class="muted">Denne kvissen har ikke et finalespørsmål.
+        <a class="gold" href="{{ url_for('library.edit_quiz', slug=chosen.slug) }}">Legg til ett i Lag kviss</a> for å bruke det.</p>
       {% endif %}
       <div class="dd-options{% if not chosen.final %} disabled{% endif %}">
-        <label><input type="checkbox" name="final" value="yes"
+        <label class="check"><input type="checkbox" name="final" value="yes"
           {%- if with_final and chosen.final %} checked{% endif %}{% if not chosen.final %} disabled{% endif %}>
           Med finale</label>
         <label>Tid til å svare <input type="number" name="final_seconds" min="5" max="600" step="1"
           value="{{ final_seconds }}" inputmode="numeric"{% if not chosen.final %} disabled{% endif %}> sekunder</label>
       </div>
+    </section>
+
+    <section>
       <label for="playlist"><h2>Bakgrunnsmusikk</h2></label>
-      <p class="muted">Lenken til en offentlig eller ulistet spilleliste på YouTube. Spilles på denne maskinen: lavere
-        under spørsmålene, og på pause under musikkspørsmål og finalen. Tomt felt gir ingen musikk.</p>
+      <p class="muted">Lim inn lenken til en offentlig eller ulistet spilleliste på YouTube, eller la feltet stå tomt.
+        Musikken dempes under spørsmålene, og settes på pause under musikkspørsmål og finalen.</p>
       <input id="playlist" name="playlist" type="text" maxlength="500" value="{{ playlist }}" autocomplete="off"
         placeholder="https://www.youtube.com/playlist?list=…">
-      <div class="dd-options">
-        <label><input type="checkbox" name="shuffle" value="yes"{% if shuffle %} checked{% endif %}>
-          Tilfeldig rekkefølge</label>
-      </div>
-      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-      <button class="start">Start spillet</button>
-    </form>
-  </section>
+      <label class="check"><input type="checkbox" name="shuffle" value="yes"{% if shuffle %} checked{% endif %}>
+        Tilfeldig rekkefølge</label>
+    </section>
+
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <button class="start">Start spillet</button>
+  </form>
 </main>
 {% endblock %}
