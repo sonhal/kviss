@@ -13,12 +13,12 @@ already exists replaces it.** That is how you fix a typo. To keep both, give the
 
 Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category of five questions (100–500);
 the list under it opens a stored quiz for editing. The form covers everything in [the quiz format](#the-quiz-format):
-title, players (under **Innstillinger**), categories and questions, pictures under **🖼 Bilder** per question,
+title, players (under **Innstillinger**), categories and questions, pictures under **🖼️ Bilder** per question,
 music under **♪ Musikk** per question (a YouTube link, or an audio file on the server), and the final question
-(shown when **Med finale** is ticked, with its own **🖼 Bilder**). A pasted
+(shown when **Med finale** is ticked, with its own **🖼️ Bilder**). A pasted
 YouTube link is turned into the video ID, and `start`/`end` can be typed as seconds (`75`) or minutes (`1:15`).
 
-- **One category at a time.** The list of categories (a menu on a phone) shows each one's name, how many of its
+- **One category at a time.** The list of categories (a row to swipe through on a phone) shows each one's name, how many of its
   questions are filled in (`4/5`), ♪ when it has music and 🖼 when it has pictures; pick one to edit it. Its questions are rows with the
   points, the start of the question and what is missing ("mangler svar"). Tap a row to open the question; one is
   open at a time. The page remembers the category (`#utkast/<id>/k/2`), so a reload comes back to it.
@@ -26,7 +26,7 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
   copies a category, **⧉ Lag en kopi** copies a question to just under it. Delete is at the far end, away from the
   rest. The limits (12 categories, 20 questions in each) turn the buttons off. **Angre** in the bar at the bottom
   (or Ctrl/⌘+Z outside a text field) undoes these, up to 20 steps back, while the draft is open.
-- **⇲ Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
+- **📥 Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
   quizzes by title (drafts in other browsers aren't there), pick one, and either **Legg til hele kategorien** or
   tick questions, choose where they go (a category of the draft, or a new one) and **Legg til**. A ticked question
   keeps its points unless you change them first, and copies its music: the YouTube video or the audio file's name,
@@ -53,7 +53,7 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
 - **⧉ Kopi** next to a stored quiz makes a new draft from it instead, titled "… (kopi)" and with no slug, so saving
   it adds a new quiz and leaves the original as it is. **Søk** above the list filters the stored quizzes by title
   and category names.
-- **⊞ Se brettet** shows the draft as the TV board will look (16:9), with a note about empty squares, many
+- **📺 Se brettet** shows the draft as the TV board will look (16:9), with a note about empty squares, many
   categories or long words in category names. Squares with something missing have a red edge; tap one to go to that
   question.
 - **A new quiz never replaces another one by accident.** If its title gives a slug that is already taken, the page
@@ -62,14 +62,15 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
   (or at the end of the song), with the time shown while it plays. **■ Stopp** stops it, and only one clip plays at a
   time. A YouTube clip plays in the same invisible player as in the game, so a video whose owner blocks playing it
   outside YouTube says so here, before game night.
-- **Lydfil** (under **♪ Musikk → En lydfil**) lists the audio files already on the server. Type part of a name to
+- **Lydfil** (under **♪ Musikk → Lydfil**) lists the audio files already on the server. Type part of a name to
   filter it (case and accents don't matter, and `ø` matches `o`), then pick one with ↓ ↑ and Enter or a tap. Each
   file shows its size and the stored quizzes that already use it. A name can still be typed by hand, and the server
   checks that the file exists when the quiz is saved.
-- **⤒ Last opp lydfil** uploads a song from the phone or computer to the server's media folder and fills in its file
+- **📁 Last opp lydfil** uploads a song from the phone or computer to the server's media folder and fills in its file
   name. See [Upload an audio file](#upload-an-audio-file-in-the-builder).
-- **🖼 Bilder** has a picture for the question and one for the answer. **⤒ Last opp bilde** uploads one (a photo
-  straight from the phone is fine), or type part of a name to pick a picture already on the server. A preview shows
+- **🖼️ Bilder** has a picture for the question and one for the answer. **📁 Last opp bilde** uploads one (a photo
+  straight from the phone is fine), or tap the field to pick a picture already on the server from a list with
+  thumbnails, filtered as you type like the audio files. A preview shows
   what the TV will show, and **Fjern** takes it off the question. See [Picture questions](#picture-questions).
 - **⋯ Mer → Last ned som fil** downloads the draft as quiz JSON, for a backup or for **Last opp kviss** on another server.
 - The builder needs JavaScript; without it, the page points to **Last opp kviss**.
@@ -156,8 +157,8 @@ One clip is one question, and the host judges it like any other. The song comes 
 
 ### Upload an audio file in the builder
 
-The easiest way to use your own songs. In **Lag kviss**, open **♪ Musikk** on a question, choose **En lydfil** and
-tap **⤒ Last opp lydfil**. Pick the song; the page shows the progress, and the stored file name is filled in.
+The easiest way to use your own songs. In **Lag kviss**, open a question, and under **♪ Musikk** choose **Lydfil** and
+tap **📁 Last opp lydfil**. Pick the song; the page shows the progress, and the stored file name is filled in.
 Tap **▶ Test** to hear it, and set **Start** and **Slutt**.
 
 - **Formats:** MP3, MPEG-4 audio (`.m4a`, or an `.mp4` with an AAC sound track), raw AAC (`.aac`) and WAV, up to
@@ -295,7 +296,7 @@ picture takes the question's picture's place on the TV. Either can be left out, 
 
 ### Upload a picture in the builder
 
-In **Lag kviss**, open **🖼 Bilder** on a question (or under the final) and tap **⤒ Last opp bilde**. The server
+In **Lag kviss**, open **🖼️ Bilder** on a question (or under the final) and tap **📁 Last opp bilde**. The server
 doesn't store the file as it came. It **decodes the picture and saves it again** (`images.py`, with
 [Pillow](https://python-pillow.org)):
 

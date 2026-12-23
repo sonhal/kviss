@@ -73,7 +73,7 @@ docker run -d --name kviss --restart unless-stopped \
 
 In `compose.yaml`, change `- kviss-data:/data` to `- /srv/kviss:/data`. To reuse the database from a systemd
 install, stop that service, copy `kviss.db` into the folder (with `kviss.db-wal`/`-shm` if they exist), and `chown`
-it as above. Audio files are easiest to add from the quiz builder (**⤒ Last opp lydfil**). To copy them in by hand,
+it as above. Audio files are easiest to add from the quiz builder (**📁 Last opp lydfil**). To copy them in by hand,
 use `sudo cp song.mp3 /srv/kviss/media/ && sudo chown 1000:1000 /srv/kviss/media/song.mp3`, or for a named volume
 `docker cp song.mp3 kviss:/data/media/`.
 

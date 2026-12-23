@@ -185,13 +185,14 @@
   const getPath = (obj, path) => path.split(".").reduce((o, key) => o?.[key], obj);
 
   // --- views -------------------------------------------------------------------
-  // The editor shows one category at a time (the list beside it, or a select on a phone, picks
-  // which), with each question as a short row; one question at a time is open for editing.
+  // The editor shows one category at a time (the list beside it, or the row of chips above it on a
+  // phone, picks which), with each question as a short row; one question at a time is open for editing.
 
   let current = null; // the draft open in the editor
   let resumedId = null; // a draft of the quiz on /lag/<slug> that was there before the page opened
   let activeCat = 0; // the category shown
   let openQ = null; // the question open in it, or null
+  let navCat = null; // the category the row of chips was last scrolled to
   let problems = []; // [{ message, location }] from the last save, until their fields are edited
 
   function show(name) {
@@ -217,6 +218,14 @@
     }
     el.append(...children.filter((c) => c != null && c !== false));
     return el;
+  }
+
+  // A choice between a few things, all of them visible: radio buttons drawn as one row of buttons.
+  // options: [{ value, text, disabled }]; attrs go on each radio button.
+  function choice(name, options, value, attrs = {}) {
+    return options.map((o) => h("label", { class: "choice" },
+      h("input", { type: "radio", name, value: o.value, checked: String(o.value) === String(value), disabled: o.disabled, ...attrs }),
+      h("span", { text: o.text })));
   }
 
   function showStart() {
@@ -259,8 +268,9 @@
     problems = [];
     activeCat = Math.min(ci, Math.max(0, draft.quiz.categories.length - 1));
     openQ = null;
+    navCat = null;
+    show("editor"); // first, so the row of categories can be measured and scrolled
     fillEditor();
-    show("editor");
   }
 
   function fillEditor() {
@@ -323,7 +333,7 @@
       if (!name) continue;
       if (!IMAGE_TYPES.some((ext) => name.toLowerCase().endsWith(ext))) {
         add("Bildet må være JPEG, PNG, WebP eller GIF. Last det opp, så ordnes det.", ...at, key);
-      } else if (imageFiles && !imageFiles.some((f) => f.name === name)) {
+      } else if (media.image.files && !media.image.files.some((f) => f.name === name)) {
         add(`Finner ikke bildet «${name}» på serveren. Velg et fra listen, eller last det opp.`, ...at, key);
       }
     }
@@ -365,7 +375,7 @@
           if (!name) add("Velg en lydfil.", ...at, "audio");
           else if (!AUDIO_TYPES.some((ext) => name.toLowerCase().endsWith(ext))) {
             add("Lydfilen må være MP3, M4A, AAC eller WAV.", ...at, "audio");
-          } else if (audioFiles && !audioFiles.some((f) => f.name === name)) {
+          } else if (media.audio.files && !media.audio.files.some((f) => f.name === name)) {
             add(`Finner ikke «${name}» på serveren. Velg en fil fra listen, eller last den opp.`, ...at, "audio");
           }
         }
@@ -428,7 +438,7 @@
     $(".builder-categories", editor).replaceChildren(cat ? categoryEl(cat, activeCat)
       : h("div", { class: "builder-empty" },
         h("p", { class: "muted", text: "Ingen kategorier ennå. Lag en ny, eller hent en fra en annen kviss." }),
-        h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "⇲ Hent fra annen kviss" }))));
+        h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "📥 Hent fra annen kviss" }))));
     markProblems();
     renderProgress();
   }
@@ -442,17 +452,24 @@
         cat.questions.some(hasPicture) ? "🖼" : null].filter(Boolean).join(" · ");
     };
     const flagged = new Set(problems.filter((p) => p.location[0] === "categories").map((p) => p.location[1]));
-    $(".builder-cat-list", editor).replaceChildren(...cats.map((cat, ci) => h("li", {},
+    const list = $(".builder-cat-list", editor);
+    const scrolled = list.scrollLeft;
+    list.replaceChildren(...cats.map((cat, ci) => h("li", {},
       h("button", { type: "button", class: `builder-cat-pick${flagged.has(ci) ? " has-problem" : ""}`, "data-action": "cat-show",
         "data-index": ci, "aria-current": ci === activeCat ? "true" : null },
         h("span", { class: "builder-cat-pick-name", text: label(cat, ci) }),
         h("span", { class: "muted", text: summary(cat) }),
         flagged.has(ci) ? h("span", { class: "visually-hidden", text: " (har feil)" }) : null))));
-    const select = $(".builder-cat-select", editor);
-    select.replaceChildren(...cats.map((cat, ci) => h("option", { value: ci,
-      text: `${ci + 1}. ${label(cat, ci)} (${summary(cat)})${flagged.has(ci) ? " – har feil" : ""}` })));
-    select.value = String(activeCat);
-    select.disabled = !cats.length;
+    // On a phone the list is a row that scrolls sideways: stay where it was, or go to the category just picked.
+    list.scrollLeft = scrolled;
+    if (navCat !== `${current.id}/${activeCat}/${cats.length}`) {
+      navCat = `${current.id}/${activeCat}/${cats.length}`;
+      const chip = list.children[activeCat];
+      if (chip && list.scrollWidth > list.clientWidth) {
+        list.scrollLeft += chip.getBoundingClientRect().left - list.getBoundingClientRect().left
+          - (list.clientWidth - chip.offsetWidth) / 2;
+      }
+    }
     $('[data-action="cat-add"]', editor).disabled = cats.length >= MAX_CATEGORIES;
   }
 
@@ -523,36 +540,35 @@
       h("span", { text: label }),
       h(tag, { type: tag === "input" ? "text" : null, autocomplete: tag === "input" ? "off" : null,
         "data-path": `${path}.${key}`, value: q[key], ...attrs }));
-    const music = h("details", { class: "builder-music", open: Boolean(q.source) },
-      h("summary", { text: "♪ Musikk" }),
-      h("label", { class: "builder-field" }, h("span", { text: "Spill av" }),
-        h("select", { "data-path": `${path}.source` },
-          h("option", { value: "", text: "Ingen musikk" }),
-          h("option", { value: "youtube", text: "Et klipp fra YouTube" }),
-          h("option", { value: "audio", text: "En lydfil" }))),
+    const music = h("fieldset", { class: "builder-music" },
+      h("legend", { text: "♪ Musikk" }),
+      h("div", { class: "choices" }, ...choice(`b-${path.replaceAll(".", "-")}-source`, [
+        { value: "", text: "Ingen" }, { value: "youtube", text: "YouTube" }, { value: "audio", text: "Lydfil" },
+      ], q.source, { "data-path": `${path}.source` })),
       field("YouTube-lenke eller video-ID", "youtube", { placeholder: "https://www.youtube.com/watch?v=…" }),
-      audioPicker(path, q.audio),
+      h("div", { class: "builder-field builder-field-audio" },
+        h("label", { for: pickerId(path, "audio") }, h("span", { text: "Lydfil" })),
+        filePicker("audio", path, "audio", q.audio, "Søk, f.eks. take on me")),
       h("div", { class: "builder-row builder-upload" },
-        h("button", { type: "button", class: "tool", "data-action": "upload", text: "⤒ Last opp lydfil" }),
+        h("button", { type: "button", class: "tool", "data-action": "upload", text: "📁 Last opp lydfil" }),
         h("input", { type: "file", class: "builder-upload-input", hidden: true,
           accept: "audio/*,.mp3,.m4a,.mp4,.aac,.wav" })),
       h("p", { class: "muted builder-upload-status", "aria-live": "polite", hidden: true }),
       h("p", { class: "muted builder-audio-help",
-        text: "Velg en fil som allerede ligger på serveren (skriv for å søke), eller last opp en ny: "
-          + `MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${MAX_AUDIO_MB} MB.` }),
+        text: `Velg en fil på serveren, eller last opp en ny: MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${MAX_AUDIO_MB} MB.` }),
       h("div", { class: "builder-row builder-clip" },
         field("Start", "start", { placeholder: "0:00" }),
         field("Slutt", "end", { placeholder: "slutten" }),
         h("button", { type: "button", class: "tool builder-test", "data-action": "test", text: "▶ Test" })),
       h("p", { class: "muted builder-preview", "aria-live": "polite", hidden: true }));
-    music.querySelector("select").value = q.source;
     showMusicFields(music, q.source);
     return h("div", { class: "builder-q-body", id },
-      field("Poeng", "value", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "builder-value" }),
-      field("Spørsmål (hintet som vises)", "question", { rows: 2, maxlength: 1000 }, "textarea"),
-      field("Svar", "answer", { maxlength: 1000 }),
-      h("details", { class: "builder-pictures", open: hasPicture(q) },
-        h("summary", { text: "🖼 Bilder" }), ...pictureFields(path, q)),
+      h("div", { class: "builder-q-main" },
+        field("Poeng", "value", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "builder-value" }),
+        field("Spørsmål (hintet som vises)", "question", { rows: 2, maxlength: 1000 }, "textarea"),
+        field("Svar", "answer", { maxlength: 1000 })),
+      h("details", { class: "builder-pictures disclosure", open: hasPicture(q) },
+        h("summary", { text: "🖼️ Bilder" }), ...pictureFields(path, q)),
       music,
       h("div", { class: "builder-row builder-q-actions" },
         h("button", { type: "button", class: "tool", "data-action": "q-dup", "data-index": qi,
@@ -581,8 +597,6 @@
     music.querySelector(".builder-upload").hidden = sourceKind !== "audio";
     if (sourceKind !== "audio") music.querySelector(".builder-upload-status").hidden = true;
     music.querySelector(".builder-clip").hidden = !sourceKind;
-    music.querySelector("summary").textContent = sourceKind === "youtube" ? "♪ Musikk · YouTube"
-      : sourceKind === "audio" ? "♪ Musikk · lydfil" : "♪ Musikk";
   }
 
   // --- autosave ------------------------------------------------------------------
@@ -650,10 +664,6 @@
 
   editor.addEventListener("change", (e) => {
     const el = e.target;
-    if (el.matches(".builder-cat-select")) {
-      showCategory(Number(el.value));
-      return;
-    }
     // Show the ID as soon as a whole link has been pasted, so the host sees what is saved.
     if (!el.dataset.path?.endsWith(".youtube")) return;
     const id = youtubeId(el.value);
@@ -691,7 +701,7 @@
     renderCategories();
     changed();
     announce(`Angret: ${step.label}`);
-    focusFirst(".builder-cat-select:not([hidden])", `[data-action="cat-show"][data-index="${activeCat}"]`);
+    focusFirst(`[data-action="cat-show"][data-index="${activeCat}"]`);
   }
 
   function announce(message) {
@@ -706,7 +716,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (views.editor.hidden || importDialog.open || boardDialog.open || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
-    if (e.target.closest("input, textarea, select, [contenteditable]")) return; // the field's own undo
+    if (e.target.closest("input, textarea, [contenteditable]")) return; // the field's own undo
     if (!undoStack.length) return;
     e.preventDefault();
     undo();
@@ -775,7 +785,7 @@
       current.quiz.categories.splice(i, 1);
       activeCat = Math.min(i, current.quiz.categories.length - 1);
       openQ = null;
-      return { focus: [`[data-action="cat-show"][data-index="${activeCat}"]`, ".builder-cat-select", '[data-action="cat-add"]'],
+      return { focus: [`[data-action="cat-show"][data-index="${activeCat}"]`, '[data-action="cat-add"]'],
         said: `Slettet kategorien «${name}».` };
     },
     "q-open": (i) => {
@@ -906,6 +916,16 @@
     location.hash = draftHref(draft.id);
   });
 
+  // ⋯ Mer closes like a menu: a tap outside it, Escape, or moving on with Tab.
+  const more = $(".builder-more", editor);
+  document.addEventListener("click", (e) => { if (!more.contains(e.target)) more.open = false; });
+  more.addEventListener("focusout", (e) => { if (e.relatedTarget && !more.contains(e.relatedTarget)) more.open = false; });
+  more.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !more.open) return;
+    more.open = false;
+    more.querySelector("summary").focus();
+  });
+
   $(".builder-back", editor).addEventListener("click", () => {
     flushDraft();
     if (location.pathname === root.dataset.homeUrl) location.hash = "";
@@ -927,7 +947,7 @@
       download: `${name}.json` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    $(".builder-more", editor).open = false;
+    more.open = false;
   });
 
   // --- testing a clip ---------------------------------------------------------------
@@ -1024,45 +1044,60 @@
     };
   }
 
-  // --- choosing an audio file that is on the server ------------------------------------
-  // The audio field is a combobox (WAI-ARIA 1.2 pattern, list autocomplete): typing filters the files in the
-  // media folder (GET /lag/lyd), ↓/↑ and Enter or a tap picks one. The text in the field is still the value, so
-  // a name can be typed by hand, and the page still works if the list can't be fetched.
+  // --- choosing a file that is on the server ----------------------------------------------
+  // The audio and picture fields are comboboxes (WAI-ARIA 1.2 pattern, list autocomplete): typing filters the files
+  // in the media folder (GET /lag/lyd and /lag/bilde), ↓/↑ and Enter or a tap picks one. The text in the field is
+  // still the value, so a name can be typed by hand, and the page still works if the list can't be fetched.
 
   const MAX_OPTIONS = 50;
-  let audioFiles = null; // [{ name, size, modified, quizzes }] once fetched
-  let audioFetch = null; // the request on its way
-  let audioFetched = 0; // when, for refreshing it at most once a minute
-  let audioFailed = false;
+  // files: [{ name, size, modified, quizzes }] once fetched; request: the one on its way; fetched: when, for
+  // refreshing the list at most once a minute.
+  const media = {
+    audio: { url: root.dataset.audioListUrl, files: null, request: null, fetched: 0, failed: false,
+      label: "Lydfiler på serveren", loading: "Henter lydfiler …", none: "Ingen lydfiler på serveren ennå. Last opp en.",
+      error: "Fant ikke lydfilene. Du kan fortsatt skrive filnavnet." },
+    image: { url: root.dataset.imageListUrl, files: null, request: null, fetched: 0, failed: false,
+      label: "Bilder på serveren", loading: "Henter bilder …", none: "Ingen bilder på serveren ennå. Last opp et.",
+      error: "Fant ikke bildene. Du kan fortsatt skrive filnavnet." },
+  };
+  let typing = false; // whether the open list follows what is being typed
+  const pickerId = (path, key) => `b-${path.replaceAll(".", "-")}-${key}`;
 
-  function audioPicker(path, value) {
-    const id = `b-${path.replaceAll(".", "-")}-audio`;
-    return h("div", { class: "builder-field builder-field-audio builder-combo" },
-      h("label", { for: id }, h("span", { text: "Lydfil" })),
+  function filePicker(kind, path, key, value, placeholder, attrs = {}) {
+    const id = pickerId(path, key);
+    return h("div", { class: "builder-combo" },
       h("input", { id, type: "text", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
-        "aria-controls": `${id}-list`, autocomplete: "off", spellcheck: "false", "data-path": `${path}.audio`,
-        placeholder: "Søk, f.eks. take on me", value }),
-      h("ul", { id: `${id}-list`, class: "builder-combo-list", role: "listbox", "aria-label": "Lydfiler på serveren",
+        "aria-controls": `${id}-list`, autocomplete: "off", spellcheck: "false", "data-path": `${path}.${key}`,
+        "data-kind": kind, placeholder, value, ...attrs }),
+      h("ul", { id: `${id}-list`, class: "builder-combo-list", role: "listbox", "aria-label": media[kind].label,
         hidden: true }));
   }
 
-  function fetchAudioFiles() {
-    if (audioFetch || (audioFiles && Date.now() - audioFetched < 60_000)) return audioFetch;
-    audioFetch = fetch(root.dataset.audioListUrl, { credentials: "same-origin" })
+  function fetchFiles(kind) {
+    const list = media[kind];
+    if (list.request || (list.files && Date.now() - list.fetched < 60_000)) return;
+    list.request = fetch(list.url, { credentials: "same-origin" })
       .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
       .then((files) => {
-        audioFiles = files;
-        audioFailed = false;
-        audioFetched = Date.now();
-      }, () => { audioFailed = !audioFiles; })
+        list.files = files;
+        list.failed = false;
+        list.fetched = Date.now();
+      }, () => { list.failed = !list.files; })
       .finally(() => {
-        audioFetch = null;
+        list.request = null;
         const input = document.activeElement;
-        if (input?.getAttribute("role") === "combobox" && input.getAttribute("aria-expanded") === "true") {
+        if (isCombo(input) && input.dataset.kind === kind && input.getAttribute("aria-expanded") === "true") {
           renderOptions(input);
         }
       });
-    return audioFetch;
+  }
+
+  // A file just uploaded is in the list at once.
+  function addFile(kind, name, size) {
+    const { files } = media[kind];
+    if (!files || files.some((f) => f.name === name)) return;
+    files.push({ name, size, modified: new Date().toISOString(), quizzes: [] });
+    files.sort((a, b) => a.name.localeCompare(b.name, "nb"));
   }
 
   // Lower case without accents, and æ ø å as ae o a, so "ost" finds "Øst". Also where each character
@@ -1081,10 +1116,10 @@
     return { text: out, from, chars: [...value] };
   }
 
-  function matches(query) {
+  function matches(files, query) {
     const q = folded(query.trim()).text;
     const found = [];
-    for (const file of audioFiles || []) {
+    for (const file of files) {
       const name = folded(file.name);
       const at = q ? name.text.indexOf(q) : 0;
       if (at < 0) continue;
@@ -1101,23 +1136,26 @@
     const list = document.getElementById(input.getAttribute("aria-controls"));
     const note = (text) => h("li", { class: "builder-combo-note", role: "presentation", text });
     input.removeAttribute("aria-activedescendant");
-    if (!audioFiles) {
-      list.replaceChildren(note(audioFailed ? "Fant ikke lydfilene. Du kan fortsatt skrive filnavnet."
-        : "Henter lydfiler …"));
+    const kind = media[input.dataset.kind];
+    if (!kind.files) {
+      list.replaceChildren(note(kind.failed ? kind.error : kind.loading));
       return;
     }
-    const found = matches(input.value);
+    // A file chosen before doesn't filter: opening the list again shows what else there is.
+    const chosen = !typing && kind.files.some((f) => f.name === input.value.trim());
+    const found = matches(kind.files, chosen ? "" : input.value);
     const shown = found.slice(0, MAX_OPTIONS);
     list.replaceChildren(...shown.map(({ file, start, end, chars }, i) => {
       const name = h("span", { class: "builder-combo-name" }, chars.slice(0, start).join(""),
         end > start ? h("mark", { text: chars.slice(start, end).join("") }) : null, chars.slice(end).join(""));
-      const meta = [megabytes(file.size), file.quizzes.length ? `brukes i ${file.quizzes.map((t) => `«${t}»`).join(", ")}` : null];
+      const meta = [file.size ? megabytes(file.size) : null, file.quizzes.length ? `brukes i ${file.quizzes.map((t) => `«${t}»`).join(", ")}` : null];
       return h("li", { id: `${list.id}-${i}`, role: "option", class: "builder-combo-option", "aria-selected": "false",
-        "data-name": file.name }, name, h("span", { class: "muted", text: meta.filter(Boolean).join(" · ") }));
+        "data-name": file.name },
+        kind === media.image ? h("img", { class: "builder-combo-thumb", src: pictureUrl(file.name), alt: "", loading: "lazy" }) : null,
+        h("span", { class: "builder-combo-text" }, name, h("span", { class: "muted", text: meta.filter(Boolean).join(" · ") })));
     }));
     if (!found.length) {
-      list.append(note(audioFiles.length ? "Ingen treff. Du kan skrive filnavnet selv, eller laste opp filen."
-        : "Ingen lydfiler på serveren ennå. Last opp en."));
+      list.append(note(kind.files.length ? "Ingen treff. Du kan skrive filnavnet selv, eller laste opp filen." : kind.none));
     } else if (found.length > shown.length) {
       list.append(note(`Viser ${shown.length} av ${found.length}. Skriv mer for å finne resten.`));
     }
@@ -1125,7 +1163,7 @@
 
   function openOptions(input) {
     const list = document.getElementById(input.getAttribute("aria-controls"));
-    fetchAudioFiles();
+    fetchFiles(input.dataset.kind);
     renderOptions(input);
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
@@ -1166,12 +1204,12 @@
 
   const isCombo = (el) => el?.getAttribute?.("role") === "combobox";
 
-  editor.addEventListener("focusin", (e) => { if (isCombo(e.target)) openOptions(e.target); });
+  editor.addEventListener("focusin", (e) => { if (isCombo(e.target)) { typing = false; openOptions(e.target); } });
   editor.addEventListener("focusout", (e) => {
     if (isCombo(e.target) && !e.target.parentElement.contains(e.relatedTarget)) closeOptions(e.target);
   });
   // Only typing filters: chooseFile's own input event (isTrusted false) leaves the list closed.
-  editor.addEventListener("input", (e) => { if (isCombo(e.target) && e.isTrusted) openOptions(e.target); });
+  editor.addEventListener("input", (e) => { if (isCombo(e.target) && e.isTrusted) { typing = true; openOptions(e.target); } });
   editor.addEventListener("keydown", (e) => {
     const input = e.target;
     if (!isCombo(input)) return;
@@ -1199,7 +1237,7 @@
   });
 
   // --- uploading an audio file -----------------------------------------------------------
-  // ⤒ Last opp lydfil sends the file to POST /lag/lyd, which checks what it really is, stores it in the media
+  // 📁 Last opp lydfil sends the file to POST /lag/lyd, which checks what it really is, stores it in the media
   // folder and answers with the file name; that name is put in the question's audio field. XHR rather than
   // fetch, for the progress: a song is several MB, and phones upload slowly.
 
@@ -1243,10 +1281,7 @@
       }
       q.source = "audio";
       q.audio = reply.file;
-      if (audioFiles && !audioFiles.some((f) => f.name === reply.file)) {
-        audioFiles.push({ name: reply.file, size: file.size, modified: new Date().toISOString(), quizzes: [] });
-        audioFiles.sort((a, b) => a.name.localeCompare(b.name, "nb"));
-      }
+      addFile("audio", reply.file, file.size);
       draft.rev = (draft.rev || 0) + 1;
       if (draft === current) {
         const field = question.isConnected && question.querySelector(".builder-field-audio input");
@@ -1273,48 +1308,22 @@
 
   // --- pictures ------------------------------------------------------------------------------
   // A question (and the final) can show a picture with the question and another with the answer. Each field is the
-  // file's name in the media folder, typed or picked from the pictures already there (a <datalist> filled from
-  // GET /lag/bilde), or set by ⤒ Last opp bilde, which sends the file to POST /lag/bilde. The server turns it the
+  // file's name in the media folder, typed or picked from the pictures already there (see
+  // filePicker), or set by 📁 Last opp bilde, which sends the file to POST /lag/bilde. The server turns it the
   // right way up, scales it down and stores it without the camera's metadata (images.py).
 
   const hasPicture = (q) => Boolean(q.image?.trim() || q.answer_image?.trim());
   const pictureUrl = (name) => root.dataset.imageUrl + name.split("/").map(encodeURIComponent).join("/");
-  let imageFiles = null; // [{ name, size, modified, quizzes }] once fetched
-  let imageFetch = null;
-  let imageFetched = 0;
-
-  const imageList = h("datalist", { id: "b-image-files" });
-  editor.append(imageList);
-
-  function fetchImageFiles() {
-    if (imageFetch || (imageFiles && Date.now() - imageFetched < 60_000)) return imageFetch;
-    imageFetch = fetch(root.dataset.imageListUrl, { credentials: "same-origin" })
-      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`HTTP ${resp.status}`))))
-      .then((files) => {
-        imageFiles = files;
-        imageFetched = Date.now();
-        renderImageList();
-      }, () => {})
-      .finally(() => { imageFetch = null; });
-    return imageFetch;
-  }
-
-  function renderImageList() {
-    imageList.replaceChildren(...(imageFiles || []).map((f) => h("option", { value: f.name })));
-  }
-
   // place: what the fields are for, in the hint ("finale" says they're never shown on the phones).
   function pictureFields(path, part, place = "") {
     const field = (key, label) => {
-      const id = `b-${path.replaceAll(".", "-")}-${key}`;
+      const id = pickerId(path, key);
       const box = h("div", { class: "builder-picture" },
         h("label", { class: "builder-field", for: id }, h("span", { text: label })),
-        h("input", { id, type: "text", list: "b-image-files", autocomplete: "off", spellcheck: "false",
-          class: "builder-picture-name", "data-path": `${path}.${key}`, value: part[key] || "",
-          placeholder: "Last opp, eller skriv for å søke" }),
+        filePicker("image", path, key, part[key] || "", "Søk, eller last opp", { class: "builder-picture-name" }),
         h("img", { class: "builder-picture-preview", alt: "", hidden: true }),
         h("div", { class: "builder-row" },
-          h("button", { type: "button", class: "tool", "data-action": "picture-upload", text: "⤒ Last opp bilde" }),
+          h("button", { type: "button", class: "tool", "data-action": "picture-upload", text: "📁 Last opp bilde" }),
           h("button", { type: "button", class: "tool", "data-action": "picture-clear", text: "Fjern" }),
           h("input", { type: "file", class: "builder-picture-input", hidden: true,
             accept: "image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" })),
@@ -1323,8 +1332,9 @@
       return box;
     };
     return [
-      field("image", "Bilde med spørsmålet"),
-      field("answer_image", "Bilde med svaret"),
+      h("div", { class: "builder-picture-pair" },
+        field("image", "Bilde med spørsmålet"),
+        field("answer_image", "Bilde med svaret")),
       h("p", { class: "muted", text: `JPEG, PNG, WebP eller GIF, maks ${MAX_IMAGE_MB} MB. Bildet med svaret erstatter `
         + "bildet med spørsmålet når svaret vises. Bilder lagres snudd riktig vei, mindre og uten GPS-posisjon og "
         + "annen informasjon fra kameraet."
@@ -1354,15 +1364,14 @@
     showPicture(box);
   }
 
-  editor.addEventListener("focusin", (e) => { if (e.target.matches?.(".builder-picture-name")) fetchImageFiles(); });
   // A name picked from the list, or typed and left: show it.
   editor.addEventListener("change", (e) => {
     if (e.target.matches(".builder-picture-name")) showPicture(e.target.closest(".builder-picture"));
   });
   editor.addEventListener("input", (e) => {
     const box = e.target.closest?.(".builder-picture");
-    // Picking from the <datalist> fires input with the whole name: show it at once.
-    if (box && e.target.matches(".builder-picture-name") && imageFiles?.some((f) => f.name === e.target.value.trim())) {
+    // Picked from the list, or typed in full: show it at once.
+    if (box && e.target.matches(".builder-picture-name") && media.image.files?.some((f) => f.name === e.target.value.trim())) {
       showPicture(box);
     }
   });
@@ -1414,11 +1423,7 @@
       if (xhr.status !== 200 && xhr.status !== 201) {
         return done(reply?.error || `Opplastingen feilet (HTTP ${xhr.status}).`);
       }
-      if (imageFiles && !imageFiles.some((f) => f.name === reply.file)) {
-        imageFiles.push({ name: reply.file, size: 0, modified: new Date().toISOString(), quizzes: [] });
-        imageFiles.sort((a, b) => a.name.localeCompare(b.name, "nb"));
-        renderImageList();
-      }
+      addFile("image", reply.file, 0); // the server scales it down: its size is not known here
       if (draft === current && box.isConnected) {
         setPicture(box, reply.file);
       } else {
@@ -1559,8 +1564,8 @@
         importEl(".builder-import-foot").hidden = false;
         importEl(".builder-import-title").textContent = quiz.title;
         importEl(".builder-import-filter").value = "";
+        renderTargets(); // before renderImport, which checks what fits there
         renderImport();
-        renderTargets();
         importEl('[data-import="back"]').focus();
       }, () => {
         importEl(".builder-import-note").textContent = "Fikk ikke hentet kvissen. Prøv igjen.";
@@ -1616,20 +1621,21 @@
   }
 
   function renderTargets() {
-    const select = importEl(".builder-import-target");
-    const before = select.value;
-    select.replaceChildren(
-      ...current.quiz.categories.map((cat, ci) => h("option", { value: ci,
+    const cats = current.quiz.categories;
+    importEl(".builder-import-target").replaceChildren(...choice("builder-import-target", [
+      ...cats.map((cat, ci) => ({ value: ci,
         text: `${cat.name.trim() || `Kategori ${ci + 1}`} (${cat.questions.length}/${MAX_QUESTIONS})` })),
-      h("option", { value: "new", disabled: current.quiz.categories.length >= MAX_CATEGORIES, text: "En ny kategori" }));
-    select.value = before && select.querySelector(`option[value="${before}"]:not([disabled])`) ? before
-      : current.quiz.categories.length ? String(activeCat) : "new";
+      { value: "new", text: "＋ Ny kategori", disabled: cats.length >= MAX_CATEGORIES },
+    ], cats.length ? activeCat : "new"));
+    importEl(".builder-import-target :checked")?.parentElement.scrollIntoView({ block: "nearest", inline: "center" });
   }
+
+  const importTarget = () => importEl(".builder-import-target :checked").value;
 
   // Whether the ticked questions fit where they are going; the button says why not.
   function renderImportLimit() {
     const button = importEl('[data-import="add-selected"]');
-    const target = importEl(".builder-import-target").value;
+    const target = importTarget();
     const n = picked.size;
     const room = target === "new" ? MAX_QUESTIONS : MAX_QUESTIONS - (current.quiz.categories[Number(target)]?.questions.length ?? 0);
     const badPoints = [...picked.values()].some((v) => !positive(v));
@@ -1672,12 +1678,12 @@
     openQ = null;
     noteImport(cat.name);
     finishImport(`La til kategorien «${cat.name || "uten navn"}» fra «${importFrom.title}».`,
-      [`[data-action="cat-show"][data-index="${activeCat}"]`, ".builder-cat-select"]);
+      [`[data-action="cat-show"][data-index="${activeCat}"]`]);
     markFresh(0, cat.questions.length);
   }
 
   function addSelected() {
-    const target = importEl(".builder-import-target").value;
+    const target = importTarget();
     const keys = [...picked.keys()].sort((a, b) => {
       const [ac, aq] = a.split(".").map(Number);
       const [bc, bq] = b.split(".").map(Number);
@@ -1739,7 +1745,7 @@
 
   importDialog.addEventListener("change", (e) => {
     const el = e.target;
-    if (el.matches(".builder-import-target")) renderImportLimit();
+    if (el.name === "builder-import-target") renderImportLimit();
     else if (el.dataset.key) {
       const [ci, qi] = el.dataset.key.split(".").map(Number);
       if (el.checked) picked.set(el.dataset.key, importFrom.form.categories[ci].questions[qi].value);
@@ -1916,7 +1922,7 @@
     if (!el) return;
     el.closest("details")?.setAttribute("open", "");
     el.scrollIntoView({ block: "center" });
-    (el.matches("input, textarea, select") ? el : el.querySelector("input, textarea, select, button"))
+    (el.matches("input, textarea") ? el : el.querySelector("input, textarea, button"))
       ?.focus({ preventScroll: true });
   }
 

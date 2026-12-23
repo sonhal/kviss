@@ -563,7 +563,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn("Ola", self.client.get(f"/brett/{self.code}").get_data(as_text=True))
         admin = self.client.get(f"/admin/{self.code}").get_data(as_text=True)
         self.assertIn("1. A <strong>100</strong> · 2. B <strong>0</strong>", admin)
-        self.assertIn("(pågår)", admin)
+        self.assertIn(">Pågår</span>", admin)
         with sqlite3.connect(self.db) as db:  # the first game was played to the end, so it isn't ended early
             ended = db.execute("SELECT ended_at IS NOT NULL, finished_at IS NOT NULL FROM games ORDER BY id")
             self.assertEqual(ended.fetchall(), [(0, 1), (0, 0)])
@@ -616,7 +616,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn(", ferdig ", page)
         self.assertNotIn("pågår", page)
         self.assertIn(f'href="/brett/{self.code}">Til brettet</a>', page)  # still on the TV
-        self.assertNotIn("(pågår)", self.client.get(f"/admin/{self.code}").get_data(as_text=True))
+        self.assertNotIn(">Pågår</span>", self.client.get(f"/admin/{self.code}").get_data(as_text=True))
         self.assertNotIn("Avslutt spillet som pågår", self.client.get("/nytt/test").get_data(as_text=True))
         # Undo takes the last answer back, so the game is on again; finishing it again sets a new time.
         self.client.post(f"/brett/{self.code}/undo")
