@@ -8,7 +8,9 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
    The lobby replaces the manual list for this game. Use a server address everyone can reach, such as a
    shared Wi-Fi address or your public HTTPS domain. A QR code for localhost only works on the host device.
 2. Each player or team scans the QR code or opens the invitation link on a phone or computer, enters a unique
-   name and taps **Bli med**. Keep the tab open. The same browser can reopen the link using its cookie.
+   name and taps **Bli med**. Keep the tab open. If it closes, open the link again in the same browser to
+   get back in: a cookie remembers the player for 30 days, also after the browser itself has been closed. Another
+   browser, a private window that was closed or cleared site data can't get back in.
    JavaScript is needed for live updates. The host sees the names as people join.
 3. With 1–30 players registered, choose **Start spillet** to close registration and show the board.
    On a regular question, **Svar** lights up on eligible devices. The first valid tap the server receives
