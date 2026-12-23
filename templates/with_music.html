@@ -13,7 +13,8 @@
   <script src="{{ url_for('static', filename='playlist.js') }}" defer></script>
 </head>
 <body class="with-music" data-code="{{ game.code }}" data-board="{{ url_for('board.board') }}"
-      data-playlist="{{ game.music.playlist }}" data-shuffle="{{ 'yes' if game.music.shuffle else 'no' }}">
+      data-playlist="{{ game.music.playlist }}" data-video="{{ game.music.video }}"
+      data-shuffle="{{ 'yes' if game.music.shuffle else 'no' }}">
 <noscript><p><a class="gold" href="{{ url_for('board.board') }}">Åpne brettet uten musikk</a></p></noscript>
 </body>
 </html>

@@ -1685,7 +1685,7 @@ class KvissTest(unittest.TestCase):
 
 
 class BackgroundMusicTest(KvissTest):
-    """The YouTube playlist chosen on Nytt spill. What it does while playing is in tests/browser/test_playlist.py."""
+    """The YouTube playlist or video chosen on Nytt spill. What it does while playing is in tests/browser/test_playlist.py."""
 
     LIST = "PLabcdefghijklmnop-_12345"
 
@@ -1694,19 +1694,32 @@ class BackgroundMusicTest(KvissTest):
                       f"https://www.youtube.com/watch?v=dQw4w9WgXcQ&list={self.LIST}&index=2",
                       f"https://music.youtube.com/playlist?list={self.LIST}&si=x", f"youtu.be/dQw4w9WgXcQ?list={self.LIST}"):
             with self.subTest(given):
-                resp = self.start("test", ["A", "B"], playlist=given, shuffle="yes")
+                resp = self.start("test", ["A", "B"], music=given, shuffle="yes")
                 self.assertEqual(resp.headers["Location"], f"/brett/{self.code}/musikk")
                 self.assertEqual(self.game.music, {"playlist": self.LIST, "shuffle": True})
         page = self.client.get(f"/brett/{self.code}/musikk").get_data(as_text=True)
-        self.assertIn(f'data-playlist="{self.LIST}" data-shuffle="yes"', page)
+        self.assertIn(f'data-playlist="{self.LIST}" data-video=""', page)
         self.assertIn("🎵 Start musikk", self.client.get(f"/brett/{self.code}").get_data(as_text=True))
 
+    def test_a_single_video_works_too(self):
+        video = "dQw4w9WgXcQ"
+        for given in (video, f"https://www.youtube.com/watch?v={video}&t=95s", f"https://youtu.be/{video}?si=x",
+                      f"https://www.youtube.com/live/{video}", f"https://www.youtube.com/watch?v={video}&list=WL",
+                      f"https://www.youtube.com/watch?v={video}&list=RD{video}&start_radio=1"):
+            with self.subTest(given):
+                self.start("test", ["A", "B"], music=given, shuffle="yes")
+                self.assertEqual(self.game.music, {"video": video, "shuffle": True})
+        page = self.client.get(f"/brett/{self.code}/musikk").get_data(as_text=True)
+        self.assertIn(f'data-playlist="" data-video="{video}"', page)
+        self.assertIn(f'value="{video}"', self.client.get("/nytt/test").get_data(as_text=True))
+
     def test_anything_else_is_refused_and_kept_in_the_form(self):
-        for given in ("dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com/playlist?list=WL",
+        for given in ("https://www.youtube.com/watch?v=kort", "https://youtube.com/playlist?list=WL",
+                      "https://www.youtube.com/@kanal", "https://example.com/watch?v=dQw4w9WgXcQ",
                       f"https://example.com/playlist?list={self.LIST}", "https://[", "to ord",
                       'https://youtube.com/playlist?list="><script>alert(1)</script>'):
             with self.subTest(given):
-                resp = self.start("test", ["A", "B"], playlist=given)
+                resp = self.start("test", ["A", "B"], music=given)
                 self.assertEqual(resp.status_code, 400)
                 self.assertIn("Bakgrunnsmusikken må være", resp.get_data(as_text=True))
                 self.assertNotIn("<script>alert", resp.get_data(as_text=True))
@@ -1721,13 +1734,13 @@ class BackgroundMusicTest(KvissTest):
     def test_shuffle_is_the_default_and_the_next_game_suggests_the_same_music(self):
         page = self.client.get("/nytt/test").get_data(as_text=True)
         self.assertIn('name="shuffle" value="yes" checked', page)
-        self.start("test", ["A", "B"], playlist=self.LIST)
+        self.start("test", ["A", "B"], music=self.LIST)
         page = self.client.get("/nytt/test").get_data(as_text=True)
         self.assertIn(f'value="{self.LIST}"', page)
         self.assertNotIn('name="shuffle" value="yes" checked', page)
 
     def test_the_music_survives_a_restart_and_needs_the_password(self):
-        self.start("test", ["A", "B"], playlist=self.LIST)
+        self.start("test", ["A", "B"], music=self.LIST)
         code = self.code
         client = self.make_client(password="hemmelig")
         self.assertEqual(self.app.config["KVISS"].get(code).music, {"playlist": self.LIST, "shuffle": False})

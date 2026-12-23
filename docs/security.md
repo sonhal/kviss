@@ -57,7 +57,7 @@
   edits is embedded with Jinja's `tojson`, which escapes `<`, `>` and `&` so a question can't end the script tag.
 - Builder drafts are stored unencrypted in the browser's `localStorage`, outside the password. Anyone who can use
   that browser profile can read them, so on a shared computer, save or delete drafts when you're done.
-- Background music: only a playlist's ID (`A-Z a-z 0-9 _ -`) is kept from the link the host pastes, so it can't point
+- Background music: only the ID of a playlist or video (`A-Z a-z 0-9 _ -`) is kept from the link the host pastes, so it can't point
   the player at anything else. `/brett/<code>/musikk` shows the game in a frame on the same origin. If your proxy sends
   `X-Frame-Options: DENY` or a CSP with `frame-ancestors 'none'`, that page falls back to the board without music; use `SAMEORIGIN` or `'self'`.
 - A `youtube` value must be exactly an 11-character ID (`A-Z a-z 0-9 _ -`), so the quiz file can't point the

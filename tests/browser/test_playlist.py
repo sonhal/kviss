@@ -34,7 +34,7 @@ FAKE_API = """
     setLoop(on) { this.loop = on; }
     setVolume(v) { this.volume = v; }
     unMute() {}
-    seekTo() {}
+    seekTo(t) { this.sought = t; }
     getPlaylist() { return this.songs; }
     getPlayerState() { return this.state; }
     getCurrentTime() { return 0; }
@@ -62,12 +62,12 @@ class PlaylistTest(BrowserTest):
                            lambda route: route.fulfill(content_type="text/javascript", body=FAKE_API))
         self.frame = self.page.frame_locator("iframe[name=game]")
 
-    def start(self, **setup):
-        """Start a game with a playlist from the form, as the host does. setup: the stand-in's window.fake… values."""
+    def start(self, link=f"https://www.youtube.com/playlist?list={LIST}", **setup):
+        """Start a game with music from the form, as the host does. setup: the stand-in's window.fake… values."""
         for name, value in setup.items():
             self.context.add_init_script(f"window.{name} = {self.dumps(value)}")
         self.page.goto("/nytt/musikk")
-        self.page.fill("#playlist", f"https://www.youtube.com/playlist?list={LIST}")
+        self.page.fill("#music", link)
         self.page.click("button.start")
         self.page.wait_for_url("**/musikk*")
         self.code = self.app.config["KVISS"].latest().code
@@ -171,7 +171,24 @@ class PlaylistTest(BrowserTest):
             route.fulfill(response=resp, headers={**resp.headers, "x-frame-options": "DENY"})
         self.context.route(re.compile(r"/brett/\w{4}$"), deny)
         self.page.goto("/nytt/musikk")
-        self.page.fill("#playlist", LIST)
+        self.page.fill("#music", LIST)
         self.page.click("button.start")
         self.page.locator(".board").wait_for()
         self.assertRegex(self.page.url, r"/brett/\w{4}$")
+
+    def test_a_single_video_plays_on_and_starts_over_at_its_end(self):
+        self.start("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        self.wait_playing(50)
+        self.assertEqual(self.page.evaluate("[yt.videoId, yt.vars.list, yt.shuffled]"), ["dQw4w9WgXcQ", None, False])
+        self.assertTrue(self.frame.get_by_label("Neste sang").is_hidden())
+        self.frame.locator("a.cell", has_text="300").click()
+        self.wait_paused()
+        self.assertIsNone(self.page.evaluate("yt.sought"))  # it resumes where it was
+        self.frame.get_by_text("← Brett").click()
+        self.wait_playing(50)
+        self.page.evaluate("yt.set(0)")
+        self.page.wait_for_function("yt.sought === 0 && yt.state === 1")
+
+    def test_a_video_that_cannot_be_played_says_so(self):
+        self.start("https://youtu.be/dQw4w9WgXcQ", fakeBroken=[0])
+        self.frame.get_by_text("Videoen kan ikke spilles her").wait_for()

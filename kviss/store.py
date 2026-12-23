@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS games (
     ended_at   TEXT,                    -- when it was ended early (Avslutt, or a new game); NULL otherwise
     finished_at TEXT,                   -- when the winner was announced; NULL while unfinished (undo clears it)
     code       TEXT                     -- the game's address: /brett/<code>, /spill/<code>, ... (see new_code)
-    music      TEXT                     -- JSON {"playlist": YouTube ID, "shuffle": bool}; NULL = no background music
+    music      TEXT                     -- JSON {"playlist" or "video": YouTube ID, "shuffle": bool}; NULL = none
 );
 CREATE INDEX IF NOT EXISTS games_by_quiz ON games (quiz_id);
 PRAGMA user_version = 5;
@@ -182,7 +182,7 @@ class Store:
     def start_game(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False, music=None):
         """Start a new game, with `daily_doubles` Daily Doubles hidden on the board, and Final Jeopardy
         with a countdown of `final_seconds` (0 = none) if the quiz has a final question. `music` is the
-        background music, {"playlist": YouTube ID, "shuffle": bool}, or None.
+        background music, {"playlist" or "video": YouTube ID, "shuffle": bool}, or None.
 
         Other games in progress carry on: they can still be played, and end when they are finished or
         with Avslutt. Only those where nothing was scored are dropped, so a game started by mistake

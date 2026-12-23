@@ -29,7 +29,8 @@ class Game(Queries):
         self.data = GameData(quiz, State.from_json(json.loads(row["state"])))
         self.name = row["name"] or quiz["title"]  # games from before names existed: the quiz title
         self.started_at, self.ended_at, self.finished_at = row["started_at"], row["ended_at"], row["finished_at"]
-        # Background music, {"playlist": YouTube ID, "shuffle": bool}, or None. Only the host's browser plays it.
+        # Background music, {"playlist" or "video": YouTube ID, "shuffle": bool}, or None.
+        # Only the host's browser plays it.
         self.music = json.loads(row["music"]) if row["music"] else None
         self.media_files = quiz_media(quiz)  # the only files /media/ serves
         self.lock = threading.RLock()
