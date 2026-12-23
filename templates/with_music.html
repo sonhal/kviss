@@ -1,0 +1,19 @@
+<!doctype html>
+{# The game in a frame, and the background music's invisible player outside it (see board.with_music). Not based on
+   base.html: the frame's pages run app.js, this one only runs the music. #}
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060c6e">
+  <title>{{ game_name }}</title>
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% include "_transitions.html" %}
+  <script src="{{ url_for('static', filename='playlist.js') }}" defer></script>
+</head>
+<body class="with-music" data-code="{{ game.code }}" data-board="{{ url_for('board.board') }}"
+      data-playlist="{{ game.music.playlist }}" data-shuffle="{{ 'yes' if game.music.shuffle else 'no' }}">
+<noscript><p><a class="gold" href="{{ url_for('board.board') }}">Åpne brettet uten musikk</a></p></noscript>
+</body>
+</html>

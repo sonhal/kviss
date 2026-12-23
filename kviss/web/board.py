@@ -96,6 +96,16 @@ def board():
     return render_template("board.html", rows=rows)
 
 
+@bp.get("/brett/<code>/musikk")
+def with_music():
+    """The board in a frame, with the background music's player outside it (static/playlist.js): moving between the
+    board and the questions loads new pages in the frame, and the music plays on."""
+    game = current_game(allow_lobby=True)
+    if not game.music:
+        return redirect(url_for("board.board"))
+    return render_template("with_music.html")
+
+
 @bp.get("/brett/<code>/regler")
 def rules():
     game = current_game()

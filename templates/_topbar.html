@@ -1,6 +1,8 @@
 <header class="topbar">
   <h1>{{ game_name }}</h1>
   <nav>
+    {# Replaced by the music controls when the page is in with_music.html. #}
+    {% if game.music %}<a class="tool playlist-start" href="{{ url_for('board.with_music') }}">🎵 Start musikk</a>{% endif %}
     <button class="tool sound-toggle" type="button" hidden>🔊</button>
     {% if game.can_undo() %}
     <form method="post" action="{{ url_for('admin.undo') }}"><button class="tool">↶ Angre</button></form>
