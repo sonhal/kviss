@@ -6,11 +6,11 @@
   <h1>Last opp kviss</h1>
   <nav>
     <a class="tool" href="{{ url_for('library.new_game') }}">← Nytt spill</a>
-    <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>
+    <a class="tool" href="{{ url_for('pages.home') }}">⌂ Hjem</a>
   </nav>
 </header>
 
-<main class="admin">
+<main class="admin workspace">
   {% if results %}
   <section aria-live="polite">
     <h2>Resultat</h2>
@@ -84,23 +84,29 @@
       <li>Feltnavnene skrives nøyaktig som over: en skrivefeil som <code>"anwser"</code> blir avvist.</li>
     </ul>
 
-    <h3>Musikkspørsmål</h3>
+    <details class="disclosure">
+      <summary>🎵 Musikkspørsmål</summary>
     <p>Et spørsmål kan spille et klipp fra YouTube. Legg til <code>"youtube"</code> med video-ID-en (de 11 tegnene etter
       <code>v=</code> i lenken, ikke hele lenken), og eventuelt <code>"start"</code> og <code>"end"</code> i sekunder:</p>
 <pre><code>{ "value": 300, "question": "Hva heter låta?", "answer": "Take On Me",
   "youtube": "djV11Xbc914", "start": 50, "end": 65 }</code></pre>
-    <p class="muted">Lydfiler (<code>"audio"</code>) må legges på serveren av den som drifter kviss før kvissen
-      lastes opp. Test klippene under ⚙ Admin → Musikk før spillet.</p>
+    <p class="muted">Lydfiler (<code>"audio"</code>) må ligge på serveren først. Last dem opp under
+      <a class="gold" href="{{ url_for('media.media_list') }}">Mediefiler</a>, eller i Lag kviss. Test klippene under ⚙ Admin → Musikk før spillet.</p>
+    </details>
 
-    <h3>Bilder</h3>
+    <details class="disclosure">
+      <summary>🖼️ Bilder</summary>
     <p>Et spørsmål kan vise et bilde sammen med spørsmålet (<code>"image"</code>) og et annet når svaret vises
       (<code>"answer_image"</code>). Det samme gjelder finalen, men der vises bildene bare på TV-en, ikke på
       deltakernes telefoner:</p>
 <pre><code>{ "value": 200, "question": "Denne fuglen kalles ofte «flygende rotter».",
   "answer": "Måke", "image": "maake.jpg" }</code></pre>
-    <p class="muted">Bildene må ligge på serveren først. Last dem opp under ⚙ Admin → Mediefiler, eller i Lag kviss.</p>
+    <p class="muted">Bildene må ligge på serveren først. Last dem opp under
+      <a class="gold" href="{{ url_for('media.media_list') }}">Mediefiler</a>, eller i Lag kviss.</p>
+    </details>
 
-    <h3 id="finale">Finale</h3>
+    <details class="disclosure" id="finale">
+      <summary>🏁 Finale</summary>
     <p>En kviss kan ha ett finalespørsmål (som Final Jeopardy) med egen kategori. Legg det til etter
       <code>categories</code>:</p>
 <pre><code>"final": {
@@ -111,8 +117,10 @@
     <p>Kryss av for <strong>Med finale</strong> på Nytt spill for å bruke det. Når brettet er tomt, vises kategorien.
       Alle med over 0 poeng skriver innsats (0 til hele poengsummen) og svar på en lapp. Riktig svar gir innsatsen,
       feil svar trekker den fra. Lag finalen litt vanskeligere enn resten.</p>
+    </details>
 
-    <h3>La en KI lage spørsmålene</h3>
+    <details class="disclosure">
+      <summary>🤖 La en KI lage spørsmålene</summary>
     <p>Lim inn dette i ChatGPT, Claude eller lignende, bytt ut emnene og lagre svaret som en <code>.json</code>-fil:</p>
     <blockquote class="upload-prompt">Lag en Jeopardy-kviss som JSON med nøyaktig denne strukturen:
       <code>{"title": str, "categories": [{"name": str, "questions": [{"value": int, "question": str, "answer": str}]}], "final": {"category": str, "question": str, "answer": str}}</code>.
@@ -122,6 +130,8 @@
       (bokmål). Svar bare med JSON, uten kommentarer.</blockquote>
     <p class="muted">Sjekk fakta før spillkvelden. En KI finner ofte på YouTube-ID-er som ikke finnes, så legg til
       musikkspørsmål selv.</p>
-  </section>
+    </details>
+
+    </section>
 </main>
 {% endblock %}

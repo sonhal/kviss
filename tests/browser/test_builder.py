@@ -86,14 +86,14 @@ class AudioPickerTest(BrowserTest):
         self.put_draft(QUIZ, origin="kilde")  # an edit of the stored quiz, so saving replaces it
         self.open_question(1)  # Sport, 200: plays 80s/take on me.mp3
         question = self.page.locator(".builder-question.open")
-        field = question.locator('[role="combobox"]')
+        field = question.locator('.builder-field-audio [role="combobox"]')
         return question, field
 
     def test_typing_filters_and_the_keyboard_picks(self):
         question, field = self.music_question()
         field.fill("")
         field.focus()
-        listbox = question.locator('[role="listbox"]')
+        listbox = question.locator('.builder-field-audio [role="listbox"]')
         listbox.locator('[role="option"]').first.wait_for()
         self.assertEqual(listbox.locator('[role="option"]').count(), 3)
         self.assertIn("brukes i «Kilde»", listbox.inner_text())
@@ -113,9 +113,30 @@ class AudioPickerTest(BrowserTest):
     def test_clicking_a_file_picks_it(self):
         question, field = self.music_question()
         field.fill("applaus")
-        question.locator('[role="option"]', has_text="applaus.wav").click()
+        question.locator('.builder-field-audio [role="option"]', has_text="applaus.wav").click()
         self.assertEqual(field.input_value(), "applaus.wav")
-        self.assertTrue(question.locator('[role="listbox"]').is_hidden())
+        self.assertTrue(question.locator('.builder-field-audio [role="listbox"]').is_hidden())
+
+    def test_the_music_choice_shows_the_fields_it_needs(self):
+        question, field = self.music_question()
+        youtube = question.locator('[data-path$=".youtube"]')
+        source = question.get_by_role("radio", name="Lydfil")
+        self.assertTrue(source.is_checked())
+        self.assertTrue(youtube.is_hidden())
+        source.press("ArrowLeft")  # Lydfil -> YouTube
+        self.assertTrue(youtube.is_visible())
+        self.assertTrue(field.is_hidden())
+        question.get_by_role("radio", name="Ingen").check()
+        self.assertTrue(youtube.is_hidden())
+        self.assertTrue(question.locator(".builder-clip").is_hidden())
+        self.wait_saved()
+        self.assertEqual(self.drafts()[0]["quiz"]["categories"][0]["questions"][1]["source"], "")
+
+    def test_opening_the_list_again_shows_every_file(self):
+        question, field = self.music_question()
+        field.focus()  # holds "80s/take on me.mp3": browsing, not searching
+        question.locator('.builder-field-audio [role="option"]').first.wait_for()
+        self.assertEqual(question.locator('.builder-field-audio [role="option"]').count(), 3)
 
     def test_no_match_and_a_name_typed_by_hand(self):
         question, field = self.music_question()
@@ -123,7 +144,7 @@ class AudioPickerTest(BrowserTest):
         self.page.wait_for_selector(".builder-combo-list >> text=Ingen treff")
         field.press("Escape")
         self.assertEqual(field.input_value(), "finnes ikke")
-        self.assertTrue(question.locator('[role="listbox"]').is_hidden())
+        self.assertTrue(question.locator('.builder-field-audio [role="listbox"]').is_hidden())
 
     def test_without_the_list_the_field_still_works(self):
         self.page.route("**/lag/lyd", lambda route: route.fulfill(status=500, body="nei"))
@@ -248,16 +269,40 @@ class EditorTest(BrowserTest):
         self.assertTrue(self.page.is_visible('[data-path="final.question"]'))
 
 
+class MenuTest(BrowserTest):
+    def test_the_menu_closes_on_escape_and_outside(self):
+        self.put_draft(QUIZ, origin="kilde")
+        menu = self.page.locator(".builder-more-menu")
+        self.page.click(".builder-more summary")
+        self.assertTrue(menu.is_visible())
+        self.page.keyboard.press("Escape")
+        self.assertTrue(menu.is_hidden())
+        self.assertEqual(self.page.evaluate("document.activeElement.tagName"), "SUMMARY")
+        self.page.click(".builder-more summary")
+        self.page.click("#b-title")
+        self.assertTrue(menu.is_hidden())
+
+
 class PhoneTest(BrowserTest):
     def setUp(self):
         super().setUp()
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.put_draft(QUIZ, origin="kilde")
 
-    def test_a_select_picks_the_category(self):
-        self.assertTrue(self.page.is_hidden(".builder-cat-list"))
-        self.page.select_option(".builder-cat-select", "1")
-        self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Geografi")
+    def test_the_row_of_categories_scrolls_to_the_one_shown(self):
+        names = ["Sport", "Geografi", "Historie", "Film og TV", "Musikk", "Mat og drikke"]
+        self.put_draft({**QUIZ, "categories": [{**QUIZ["categories"][0], "name": name} for name in names]})
+        chip = self.page.locator('[data-action="cat-show"][data-index="5"]')
+        chip.click()  # scrolls the row first, as a thumb would
+        self.assertEqual(self.page.input_value('[data-path="categories.5.name"]'), "Mat og drikke")
+        self.page.fill('[data-path="categories.5.name"]', "Mat")  # typing draws the row again, and it stays put
+        self.page.reload()
+        self.page.wait_for_selector('[data-path="categories.5.name"]')
+        box = chip.bounding_box()
+        self.assertGreaterEqual(box["x"], 0)
+        self.assertLessEqual(box["x"] + box["width"], 390)
+        # Only the row scrolls sideways, never the page.
+        self.assertEqual(self.page.evaluate("document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth"), 0)
 
     def test_save_bar_and_buttons_are_in_reach(self):
         self.open_question(1)
@@ -339,7 +384,7 @@ class ImportTest(BrowserTest):
         self.open_import()
         self.page.check("#b-import-1-0")
         self.page.check("#b-import-1-1")
-        self.page.select_option(".builder-import-target", "new")
+        self.page.check('[name="builder-import-target"][value="new"]')
         self.page.click('[data-import="add-selected"]')
         cats = self.draft_quiz()["categories"]
         self.assertEqual((cats[1]["name"], len(cats[1]["questions"])), ("Geografi", 2))
@@ -374,7 +419,7 @@ class ImportTest(BrowserTest):
         self.page.click('.builder-import-cat:has-text("Geografi") [data-import="add-category"]')
         self.open_import("Bibliotek")
         self.page.check("#b-import-0-0")
-        self.page.select_option(".builder-import-target", "1")
+        self.page.check('[name="builder-import-target"][value="1"]')
         self.page.click('[data-import="add-selected"]')
         self.open_question(3)
         self.page.fill('[data-path="categories.1.questions.3.answer"]', "Steven Spielberg")
@@ -471,8 +516,12 @@ class PictureTest(BrowserTest):
         # The answer's picture: one already on the server, picked by its name.
         answer = question.locator('[data-path="categories.0.questions.0.answer_image"]')
         answer.focus()
-        self.page.wait_for_function("document.querySelectorAll('#b-image-files option').length === 2")
-        answer.fill("kraake.jpg")
+        options = question.locator(".builder-picture").nth(1).locator('[role="option"]')
+        options.first.wait_for()
+        self.assertEqual(options.count(), 2)
+        answer.press_sequentially("kra")
+        options.filter(has_text="kraake.jpg").click()
+        self.assertEqual(answer.input_value(), "kraake.jpg")
         question.locator(".builder-picture").nth(1).locator(".builder-picture-preview:not([hidden])").wait_for()
 
         # A name that isn't on the server is caught before saving.

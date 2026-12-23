@@ -5,12 +5,12 @@
 <header class="topbar">
   <h1>Nytt spill</h1>
   <nav>
-    <a class="tool" href="{{ url_for('pages.home') }}">← Hjem</a>
-    <a class="tool" href="{{ url_for('admin.latest_admin') }}">⚙</a>
+    <a class="tool" href="{{ url_for('pages.home') }}">⌂ Hjem</a>
+    <a class="tool" href="{{ url_for('admin.latest_admin') }}">⚙ Admin</a>
   </nav>
 </header>
 
-<main class="admin">
+<main class="admin workspace">
   <section>
     <h2>Velg kviss</h2>
     {% if quizzes %}
@@ -31,8 +31,8 @@
     {% else %}
     <p>Ingen kviss er lagt inn ennå.</p>
     {% endif %}
-    <p><a class="tool" href="{{ url_for('library.build_quiz') }}">＋ Lag en kviss</a>
-      <a class="tool" href="{{ url_for('library.upload_quiz') }}">＋ Last opp en kviss</a></p>
+    <div class="actions"><a class="tool" href="{{ url_for('library.build_quiz') }}">✏️ Lag en kviss</a>
+      <a class="tool" href="{{ url_for('library.upload_quiz') }}">📁 Last opp en kviss</a></div>
   </section>
 </main>
 {% endblock %}
