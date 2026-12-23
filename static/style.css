@@ -514,18 +514,29 @@ a.cell:active { transform: scale(0.96); }
   letter-spacing: 0.06em;
   animation: fade-up 0.6s ease-out both;
 }
+/* A shared victory: both titles sit in the same spot, and the tie's takes over as the winners appear. */
+.final h2.tie { display: grid; justify-items: center; text-align: center; }
+.tie > span { grid-area: 1 / 1; }
+.tie .final-title { animation: title-out 0.3s ease-in calc(var(--t1) + 0.9s) both; }
+.tie .tie-title { animation: title-in 0.6s ease-out calc(var(--t1) + 1.2s) both; }
+@keyframes title-out { to { opacity: 0; visibility: hidden; } }
+@keyframes title-in { from { opacity: 0; visibility: hidden; transform: scale(0.8); } }
 
+/* --steps (from the template) is how many teams are on stage: three, or more on a tie. Past three the
+   stage widens and the text shrinks to fit. */
 .podium {
+  --fit: min(1, 3.6 / var(--steps));
   flex: 1;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 1.5vmin;
-  width: min(94vw, 960px);
+  width: min(94vw, max(960px, var(--steps) * 260px));
   min-height: 0;
 }
 .step {
   flex: 0 1 30%;
+  min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -533,8 +544,8 @@ a.cell:active { transform: scale(0.96); }
   text-align: center;
   --delay: var(--t3);
 }
-.step.slot-2 { --delay: var(--t2); }
-.step.slot-1 { --delay: var(--t1); }
+.step.rank-2 { --delay: var(--t2); }
+.step.rank-1 { --delay: var(--t1); }
 
 /* Medal colour and step height follow the place, so tied teams look tied. */
 .rank-1 { --medal: linear-gradient(#ffe066, #e6a700); --h: 66%; }
@@ -563,14 +574,14 @@ a.cell:active { transform: scale(0.96); }
   animation: fade-up 0.5s ease-out calc(var(--delay) + 0.7s) both;
 }
 .step-name {
-  font-size: clamp(14px, 4.5vmin, 44px);
+  font-size: max(12px, clamp(14px, 4.5vmin, 44px) * var(--fit));
   font-weight: 800;
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
-.step-score { font-size: clamp(14px, 4.5vmin, 44px); font-weight: 800; color: var(--gold); }
-.slot-1 .step-name {
-  font-size: clamp(16px, 6vmin, 60px);
+.step-score { font-size: max(12px, clamp(14px, 4.5vmin, 44px) * var(--fit)); font-weight: 800; color: var(--gold); }
+.rank-1 .step-name {
+  font-size: max(12px, clamp(16px, 6vmin, 60px) * var(--fit));
   color: var(--gold);
   animation: winner 1.4s ease-in-out calc(var(--t1) + 1.4s) infinite;
 }
@@ -620,14 +631,16 @@ a.cell:active { transform: scale(0.96); }
 .manual .final { cursor: pointer; -webkit-user-select: none; user-select: none; }
 .manual .step:not(.go) { visibility: hidden; }
 .manual .step:not(.go) *,
+.manual:not(.done) .tie > span,
 .manual:not(.done) .rest,
 .manual:not(.done) .confetti i { animation-play-state: paused; }
 .manual:not(.done) .rest,
+.manual:not(.done) .tie-title,
 .manual:not(.done) .confetti { visibility: hidden; }
-/* The winner's step rises a little slower, for drama. */
-.manual .step.slot-1 .step-block { animation-duration: 1.4s; }
-.manual .step.slot-1 .step-who { animation-delay: 1.2s; }
-.manual .slot-1 .step-name { animation-delay: 2.4s; }
+/* The winners' steps rise a little slower, for drama. */
+.manual .step.rank-1 .step-block { animation-duration: 1.4s; }
+.manual .step.rank-1 .step-who { animation-delay: 1.2s; }
+.manual .rank-1 .step-name { animation-delay: 2.4s; }
 .manual .confetti i { animation-delay: calc(1.4s + var(--d)); }
 
 .next-btn {
@@ -654,6 +667,7 @@ a.cell:active { transform: scale(0.96); }
 /* Respect "reduce motion": show the finished podium straight away, no confetti. */
 @media (prefers-reduced-motion: reduce) {
   .page-final * { animation: none !important; }
+  .page-final:not(.manual) .final-title:not(:only-child), .done .final-title:not(:only-child) { visibility: hidden; }
   .confetti { display: none; }
 }
 

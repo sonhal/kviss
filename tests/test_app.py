@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -125,8 +126,34 @@ class KvissTest(unittest.TestCase):
         for c, r in [(0, 0), (1, 0)]:
             self.judge(c, r, "nobody")
         page = self.client.get(f"/brett/{self.code}").get_data(as_text=True)
-        self.assertIn("step slot-1 rank-1", page)
+        self.assertIn("step rank-1", page)
         self.assertNotIn('class="scores"', page)
+        self.assertNotIn("Uavgjort", page)
+
+    def final_places(self, scores):
+        """The final screen for these scores: the places on the podium from left to right, and the page."""
+        self.start("test", [f"Lag {i}" for i in range(len(scores))])
+        for c, r in [(0, 0), (0, 1), (1, 0)]:
+            self.judge(c, r, "nobody")
+        for i, score in enumerate(scores):
+            self.client.post(f"/brett/{self.code}/adjust", data={"player": str(i), "delta": str(score)})
+        page = self.client.get(f"/brett/{self.code}").text
+        return [int(p) for p in re.findall(r'data-place="(\d+)"', page)], page
+
+    def test_final_screen_ties(self):
+        for scores, places, rest, shared in [
+            ([300, 200, 100, 0], [2, 1, 3], 1, False),
+            ([300, 300, 100, 0], [1, 1, 3], 1, True),
+            ([300, 300, 300, 0], [1, 1, 1], 1, True),
+            ([300] * 5, [1] * 5, 0, True),  # everyone is on the podium
+            ([300, 200, 200, 0], [2, 1, 2], 1, False),
+            ([300, 200, 100, 100, 0], [2, 1, 3, 3], 1, False),
+        ]:
+            with self.subTest(scores=scores):
+                found, page = self.final_places(scores)
+                self.assertEqual(found, places)
+                self.assertEqual(page.count("rest-place"), rest)
+                self.assertEqual("Uavgjort" in page, shared)
 
     def test_classic_scoring(self):
         self.judge(0, 1, "wrong", 0)
@@ -199,6 +226,87 @@ class KvissTest(unittest.TestCase):
         for url in (f"/vert/{self.code}", f"/brett/{self.code}", self.live, "/api/quizzes"):
             self.assertEqual(a.get(url).status_code, 401)
         self.assertEqual(a.post(self.begin).status_code, 401)
+
+    def reconnect_link(self, player):
+        resp = self.client.post(f"/admin/{self.code}/ny-enhet/{player}")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.headers["Cache-Control"], "no-store")
+        link = re.search(r'class="join-link" href="([^"]+)"', resp.text).group(1)
+        self.assertIn('src="data:image/png;base64,', resp.text)  # its QR code
+        return link.removeprefix("http://localhost")
+
+    def test_a_player_moves_to_a_new_device_with_the_hosts_link(self):
+        self.lobby()
+        old, bo = self.join("Liv"), self.join("Bo")
+        self.client.post(self.begin)
+        self.client.post(f"/brett/{self.code}/adjust", data={"player": 0, "delta": 100})
+        phone = self.app.test_client()  # the cookie is gone: another browser, another phone
+        self.assertEqual(phone.get(self.invite).status_code, 403)
+        link = self.reconnect_link(0)
+        self.assertTrue(link.startswith(self.invite + "/ny-enhet/"), link)
+        # Opening the link (or a chat app's link preview) only asks.
+        for _ in range(2):
+            page = phone.get(link)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("Fortsett som Liv", page.text)
+        self.assertEqual(old.get(self.invite + "/status").status_code, 200)
+        resp = phone.post(link)
+        self.assertEqual(resp.location, self.invite)
+        self.assertIn('<h1>Liv</h1>', phone.get(self.invite).text)
+        self.assertEqual(phone.get(self.invite + "/status").status_code, 200)
+        self.assertEqual(old.get(self.invite + "/status").status_code, 403)  # let go
+        self.assertEqual(bo.get(self.invite + "/status").status_code, 200)
+        self.assertEqual(self.game.state.scores, [100, 0])
+        # Once only.
+        for client in (phone, self.app.test_client()):
+            self.assertEqual(client.post(link).status_code, 410)
+            self.assertIn("brukt eller utløpt", client.get(link).text)
+
+    def test_a_new_reconnect_link_replaces_the_last(self):
+        self.lobby()
+        self.join("Liv")
+        self.client.post(self.begin)
+        first, second = self.reconnect_link(0), self.reconnect_link(0)
+        phone = self.app.test_client()
+        self.assertEqual(phone.post(first).status_code, 410)
+        self.assertEqual(phone.post(second).status_code, 302)
+
+    def test_a_reconnect_link_on_another_players_device(self):
+        self.lobby()
+        liv, bo = self.join("Liv"), self.join("Bo")
+        self.client.post(self.begin)
+        link = self.reconnect_link(0)
+        self.assertIn("Denne enheten spiller nå som Bo", bo.get(link).text)
+        self.assertEqual(liv.get(link).location, self.invite)  # already Liv's device: nothing to do
+        bo.post(link)
+        self.assertIn("<h1>Liv</h1>", bo.get(self.invite).text)
+        self.assertEqual(liv.get(self.invite + "/status").status_code, 403)
+
+    def test_reconnect_links_only_where_they_make_sense(self):
+        self.lobby()
+        self.join("Liv")
+        self.assertIn("Ny enhet", self.client.get(f"/admin/{self.code}").text)
+        self.reconnect_link(0)  # in the lobby too: the name is taken, so joining again is refused
+        self.assertEqual(self.client.post(f"/admin/{self.code}/ny-enhet/1").status_code, 404)
+        self.assertEqual(self.client.get(f"{self.invite}/ny-enhet/not-a-link").status_code, 410)
+        self.client.post(f"/brett/{self.code}/avslutt", data={"confirm": "yes"})
+        self.assertEqual(self.client.post(f"/admin/{self.code}/ny-enhet/0").status_code, 409)
+        self.start("test", ["A", "B"])  # typed-in players: no devices
+        self.assertNotIn("Ny enhet", self.client.get(f"/admin/{self.code}").text)
+        self.assertEqual(self.client.post(f"/admin/{self.code}/ny-enhet/0").status_code, 400)
+
+    def test_reconnect_link_without_the_host_login(self):
+        self.lobby()
+        self.join("Liv")
+        self.client = self.make_client(password="host")
+        self.client.post(self.begin, auth=("", "host"))
+        self.assertEqual(self.client.post(f"/admin/{self.code}/ny-enhet/0").status_code, 401)
+        resp = self.client.post(f"/admin/{self.code}/ny-enhet/0", auth=("", "host"))
+        link = re.search(r'class="join-link" href="http://localhost([^"]+)"', resp.text).group(1)
+        phone = self.app.test_client()
+        self.assertEqual(phone.get(link).status_code, 200)
+        self.assertEqual(phone.post(link, headers={"Origin": "https://other.example"}).status_code, 403)
+        self.assertEqual(phone.post(link).status_code, 302)
 
     def test_competing_buzzes_and_retry(self):
         self.lobby()
@@ -554,6 +662,12 @@ class KvissTest(unittest.TestCase):
         self.judge(1, 0, "correct", 1)
         self.end()
         self.assertIn("🏆 A og B", self.client.get("/").get_data(as_text=True))
+        self.start("test", ["A", "B", "C"])
+        for player, (c, r) in enumerate([(0, 0), (1, 0)]):
+            self.judge(c, r, "correct", player)
+        self.client.post(f"/brett/{self.code}/adjust", data={"player": "2", "delta": "100"})
+        self.end()
+        self.assertIn("🏆 A, B og C", self.client.get("/").get_data(as_text=True))
 
     def test_results_page(self):
         self.judge(0, 0, "wrong", 0)

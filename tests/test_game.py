@@ -11,16 +11,19 @@ from typing import ClassVar
 from kviss.game import (
     GUEST,
     HOST,
+    INVITE_MINUTES,
     KINDS,
     UNDO_LIMIT,
     AdjustScore,
     Buzz,
     CloseLobby,
     CommandError,
+    ConnectDevice,
     Context,
     FinishFinal,
     Forbidden,
     GameData,
+    InviteDevice,
     Judge,
     JudgeFinal,
     PlaceWager,
@@ -235,6 +238,93 @@ class FinalTest(unittest.TestCase):
         self.assertEqual(game.state.scores[0], 150)
 
 
+class ReconnectTest(unittest.TestCase):
+    """A player whose device lost its cookie gets back in with a one-time link from the host."""
+
+    def setUp(self):
+        self.game = make_game(room=True)
+
+    def invite(self, player=0, invite="link", now=NOW):
+        self.game = apply(self.game, InviteDevice(player=player, invite=invite), ctx(now=now))
+
+    def connect(self, invite="link", device="new-phone", now=NOW):
+        self.game = apply(self.game, ConnectDevice(invite=invite, device=device), ctx(GUEST, now))
+
+    def test_the_link_moves_the_player_to_the_new_device(self):
+        self.invite()
+        self.assertEqual(self.game.invited_player("link", NOW), 0)
+        self.connect()
+        # The old device is let go, the other players keep theirs, and the link is used up.
+        self.assertEqual(self.game.state.room.devices, {"dev-Bo": 1, "new-phone": 0})
+        self.assertIsNone(self.game.invited_player("link", NOW))
+        with self.assertRaises(Refused):
+            self.connect(device="another-phone")
+        self.assertEqual(self.game.players, ["Ada", "Bo"])
+        self.assertEqual(self.game.state.scores, [0, 0])
+
+    def test_the_new_device_plays_on(self):
+        self.invite()
+        self.connect()
+        self.game = apply(self.game, Show(tile=Tile(0, 0)), ctx())
+        self.game = apply(self.game, Buzz(player=0, turn=self.game.live.turn), ctx(player_actor(0)))
+        self.assertEqual(self.game.live.buzzer, 0)
+
+    def test_the_link_runs_out(self):
+        self.invite()
+        late = NOW + timedelta(minutes=INVITE_MINUTES, seconds=1)
+        self.assertIsNone(self.game.invited_player("link", late))
+        with self.assertRaises(Refused):
+            self.connect(now=late)
+        self.connect(now=NOW + timedelta(minutes=INVITE_MINUTES - 1))
+        self.assertEqual(self.game.state.room.devices["new-phone"], 0)
+
+    def test_a_new_link_replaces_the_last_one_for_that_player(self):
+        self.invite(invite="first")
+        self.invite(player=1, invite="for-bo")
+        self.invite(invite="second")
+        with self.assertRaises(Refused):
+            self.connect(invite="first")
+        self.connect(invite="second")
+        self.connect(invite="for-bo", device="bo-phone")
+        self.assertEqual(self.game.state.room.devices, {"new-phone": 0, "bo-phone": 1})
+
+    def test_links_out_of_time_are_dropped(self):
+        self.invite(player=1, invite="old")
+        self.invite(invite="new", now=NOW + timedelta(minutes=INVITE_MINUTES + 1))
+        self.assertEqual(set(self.game.state.room.invites), {"new"})
+
+    def test_only_the_host_makes_links_and_only_a_new_device_uses_them(self):
+        for actor in (GUEST, player_actor(0), player_actor(1)):
+            with self.assertRaises(Forbidden):
+                apply(self.game, InviteDevice(player=0, invite="link"), ctx(actor))
+        self.invite()
+        for actor in (HOST, player_actor(0), player_actor(1)):
+            with self.assertRaises(Forbidden):
+                apply(self.game, ConnectDevice(invite="link", device="x"), ctx(actor))
+
+    def test_in_the_lobby(self):
+        game = GameData({**QUIZ, "players": []}, new_state(QUIZ, 0, dynamic=True))
+        game = apply(game, Register(name="Ada", device="a"), ctx(GUEST))
+        game = apply(game, InviteDevice(player=0, invite="link"), ctx())
+        game = apply(game, ConnectDevice(invite="link", device="b"), ctx(GUEST))
+        self.assertEqual(game.state.room.devices, {"b": 0})
+        self.assertTrue(game.waiting)
+
+    def test_not_in_a_game_without_devices_or_for_a_player_who_isnt_there(self):
+        with self.assertRaises(Refused):
+            apply(make_game(), InviteDevice(player=0, invite="link"), ctx())
+        with self.assertRaises(Stale):
+            self.invite(player=2)
+
+    def test_undo_and_reset_leave_the_devices(self):
+        self.game = apply(self.game, AdjustScore(player=1, delta=100), ctx())
+        self.invite()
+        self.connect()
+        for command in (Undo(), Reset()):
+            self.game = apply(self.game, command, ctx())
+            self.assertEqual(self.game.state.room.devices, {"dev-Bo": 1, "new-phone": 0})
+
+
 class StoredStateTest(unittest.TestCase):
     """The JSON in games.state, as kviss has always written it."""
 
@@ -257,6 +347,13 @@ class StoredStateTest(unittest.TestCase):
                            "question_at": None},
                  "history": []}
         self.assertEqual(State.from_json(paper).to_json(), paper)
+
+    def test_reconnect_links_are_saved(self):
+        stored = {**self.DEVICE_GAME, "room": {"open": False, "devices": {"abc": 0},
+                                               "invites": {"h": {"player": 1, "expires": NOW.isoformat()}}}}
+        state = State.from_json(json.loads(json.dumps(stored)))
+        self.assertEqual(state.room.invites["h"].player, 1)
+        self.assertEqual(state.to_json(), stored)
 
     def test_games_from_before_daily_doubles_and_the_final(self):
         old = {"scores": [100, 0], "used": {"0-0": 0}, "wrong": {}, "history": [{"scores": [0, 0], "used": {}}]}
@@ -305,6 +402,9 @@ class AllowedActionsTest(unittest.TestCase):
         values = ["0", "100", "999"]
         make = {
             "register": lambda: [Register(name=n, device=f"new-{n}") for n in (f"Ny{len(game.players)}", "Ada")],
+            "invite_device": lambda: [InviteDevice(player=p, invite=f"link-{p}") for p in players],
+            "connect_device": lambda: [ConnectDevice(invite=i, device="new-phone")
+                                       for i in [*(game.room.invites if game.room else ()), "no-such-link"]],
             "close_lobby": lambda: [CloseLobby()],
             "show": lambda: [Show()],
             "buzz": lambda: [Buzz(player=p, turn=t) for p in players for t in turns],
