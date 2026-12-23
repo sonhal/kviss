@@ -16,7 +16,16 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 import audio
 import images
-from audio import MAX_AUDIO_MB, MAX_AUDIO_UPLOAD, AudioError, FileTooLarge, MediaError, save_upload, size_text
+from audio import (
+    MAX_AUDIO_MB,
+    MAX_AUDIO_UPLOAD,
+    AudioError,
+    FileTooLarge,
+    MediaError,
+    MediaInUse,
+    save_upload,
+    size_text,
+)
 from images import MAX_IMAGE_MB, MAX_IMAGE_UPLOAD
 from schemas import AUDIO_TYPES, IMAGE_TYPES
 
@@ -195,16 +204,35 @@ def media_upload():
     return media_page(400 if all("error" in r for r in results) else 200, results=results)
 
 
-@bp.post("/mediefiler/slett")
-def media_delete():
+def save_media(stream, filename):
+    """Store a file like an upload on the media page (audio, or a picture converted by images.prepare).
+    Returns (name, format, reused), or raises MediaError. Used by Claude's add_media_from_url (kviss/mcp.py)."""
+    return save_upload(stream, filename, kviss().media_dir, MAX_AUDIO_UPLOAD, settings().media_max,
+                       prepare=prepare_any, fallback="fil")
+
+
+def delete_media(name):
+    """Delete a listed file no stored quiz or game in progress uses. Returns the file's entry, or raises
+    LookupError (no such file) or MediaInUse. Used by the media page and by Claude (kviss/mcp.py)."""
     with kviss().lock:
         files, _ = media_files()
-        f = media_file(files, request.form.get("name", ""))
+        f = media_file(files, name)
         if f is None:
-            return media_page(404, error="Fant ikke den filen. Er den allerede slettet?")
+            raise LookupError(name)
         if not f["unused"]:
-            return media_page(409, error=f"«{f['name']}» er i bruk og kan ikke slettes.")
+            raise MediaInUse(f)
         (kviss().media_dir / f["name"]).unlink(missing_ok=True)
+    return f
+
+
+@bp.post("/mediefiler/slett")
+def media_delete():
+    try:
+        f = delete_media(request.form.get("name", ""))
+    except LookupError:
+        return media_page(404, error="Fant ikke den filen. Er den allerede slettet?")
+    except MediaInUse as e:
+        return media_page(409, error=f"«{e.file['name']}» er i bruk og kan ikke slettes.")
     return media_page(notice=f"Slettet «{f['name']}».")
 
 

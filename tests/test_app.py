@@ -168,9 +168,7 @@ class KvissTest(unittest.TestCase):
         self.assertTrue(a.get(self.invite + "/status").json["waiting"])
         self.client.post(self.begin)
         self.assertEqual(self.client.post(self.invite, data={"name": "Per"}).status_code, 403)
-        cookie = a.get_cookie("kviss_player", path="/spill")
-        self.assertIsNotNone(cookie.expires, "a session cookie is lost when a phone closes its browser")
-        token = cookie.value
+        token = a.get_cookie("kviss_player", path="/spill").value
         self.client = self.make_client()
         self.client.set_cookie("kviss_player", token, path="/spill")
         self.assertIn("Liv", self.client.get(self.invite).text)
@@ -178,6 +176,17 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.game.state.scores, [0])
         self.start("test", ["C"])
         self.assertEqual(self.client.get(self.invite).status_code, 410)
+
+    def test_a_player_can_come_back_after_closing_the_browser(self):
+        self.lobby()
+        a = self.join("Ada")
+        self.client.post(self.begin)
+        cookie = a.get_cookie("kviss_player", path="/spill")
+        # A cookie without a lifetime is dropped when the browser closes.
+        self.assertGreaterEqual(cookie.max_age or 0, 24 * 60 * 60)
+        reopened = self.app.test_client()
+        reopened.set_cookie("kviss_player", cookie.value, path="/spill")
+        self.assertIn("<h1>Ada</h1>", reopened.get(self.invite).text)
 
     def test_invitation_does_not_require_host_login(self):
         self.lobby()
@@ -1485,7 +1494,7 @@ class KvissTest(unittest.TestCase):
         for page in (f"/brett/{self.code}", f"/vert/{self.code}"):
             html = self.client.get(page).text
             self.assertIn("✗ −173", html)
-            self.assertIn("27 poeng", html)
+            self.assertRegex(html, r">27</strong> poeng|→ 27 poeng")
         self.assertIn("satset <strong>173</strong>", self.client.get(f"/resultat/{self.code}").text)
         self.client.post(f"/brett/{self.code}/finale/ferdig")
         self.assertTrue(self.game.is_over())

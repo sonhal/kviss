@@ -83,6 +83,8 @@ there.
 
 ## The API
 
+To let Claude write and edit quizzes for you instead, see [claude.md](claude.md).
+
 All endpoints use the same password as the rest of the app (any username). Examples with `curl`:
 
 ```bash

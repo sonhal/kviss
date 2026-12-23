@@ -207,10 +207,14 @@ class FinalTest(unittest.TestCase):
         with self.assertRaises(Refused):
             apply(game, SetFinalWagers(wagers={0: 100}), ctx())  # Bo has no bet
         game = apply(game, SetFinalWagers(wagers={0: 100, 1: 50}), ctx())
+        self.assertIsNone(game.final_last_judged())
         game = apply(game, JudgeFinal(player=1, correct=False), ctx())
+        self.assertEqual(game.final_last_judged(), 1)
         with self.assertRaises(Stale):
             apply(game, FinishFinal(), ctx())  # Ada isn't judged yet
         game = apply(game, JudgeFinal(player=0, correct=True), ctx())
+        self.assertEqual(game.final_last_judged(), 0)
+        self.assertEqual(apply(game, Undo(), ctx()).final_last_judged(), 1)
         game = apply(game, FinishFinal(), ctx())
         self.assertEqual(game.state.scores, [200, 150])
         self.assertTrue(game.is_over())

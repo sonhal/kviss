@@ -19,12 +19,12 @@ from .common import kviss
 
 bp = Blueprint("players", __name__)
 
+# How long a phone remembers its player. Without a lifetime the browser forgets the cookie when it closes, which phones
+# do on their own to free memory, and the player can't get back in once the lobby has closed.
+COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # seconds
+
 # No host login. A proxy in front lets the same paths through (deploy/kviss-authelia.caddy).
 ENDPOINTS = {"players.join", "players.player_status", "players.buzz", "players.player_final", "players.reconnect"}
-
-# How long a device stays in its game. Not a session cookie: phones end the browser session whenever they close or
-# kill the browser in the background, and a player who lost the cookie can't join a game that has started.
-DEVICE_COOKIE_AGE = 7 * 24 * 3600
 
 
 def invitation_converter(join_key):
@@ -67,7 +67,7 @@ def device_player(game):
 
 
 def with_device_cookie(response, token):
-    response.set_cookie("kviss_player", token, max_age=DEVICE_COOKIE_AGE, httponly=True, samesite="Lax",
+    response.set_cookie("kviss_player", token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="Lax",
                         path="/spill")
     return response
 

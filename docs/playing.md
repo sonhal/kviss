@@ -8,7 +8,10 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
    The lobby replaces the manual list for this game. Use a server address everyone can reach, such as a
    shared Wi-Fi address or your public HTTPS domain. A QR code for localhost only works on the host device.
 2. Each player or team scans the QR code or opens the invitation link on a phone or computer, enters a unique
-   name and taps **Bli med**. Keep the tab open. The same browser can reopen the link using its cookie.
+   name and taps **Bli med**. Keep the tab open. If it closes, open the link again in the same browser to
+   get back in: a cookie remembers the player for 30 days, also after the browser itself has been closed. Another
+   browser, a private window that was closed or cleared site data can't get back in on its own: see
+   [A player who can't get back in](#a-player-who-cant-get-back-in) below.
    JavaScript is needed for live updates. The host sees the names as people join.
 3. With 1–30 players registered, choose **Start spillet** to close registration and show the board.
    On a regular question, **Svar** lights up on eligible devices. The first valid tap the server receives
@@ -17,15 +20,16 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
    Use **Vis svar** after everyone has had their chance. It stops new buzzes while still letting you judge
    the current player. **Ingen** closes the question. Daily Doubles still go to the player who picked the tile.
 
-**A player who can't get back in.** A phone keeps its place through reloads, lost connections and a closed
-browser, for a week. A player who opens the link in another browser or app, or on another phone, gets
+Returning to the board cancels the live turn. Reloading a question keeps the turn. After a server restart,
+players keep their places and scores, but the host needs to reopen the question for a fresh buzz.
+
+### A player who can't get back in
+
+A player who opens the link in another browser or app, on another phone, or after clearing site data gets
 *Påmeldingen er stengt* once the game has started. Open **Admin** (⚙), find **Spillernes enheter** and choose
 **Ny enhet** next to the player. The new device scans the QR code (or opens the link) and taps **Fortsett som …**.
 The link works once, for 10 minutes, and only for that player. The player keeps their name and score, and the
 device they had before stops working. The link is shown only on that page: make a new one if you need it again.
-
-Returning to the board cancels the live turn. Reloading a question keeps the turn. After a server restart,
-players keep their places and scores, but the host needs to reopen the question for a fresh buzz.
 
 ### Final Jeopardy on player devices
 
@@ -43,8 +47,8 @@ The host can fill in a missing wager or answer but cannot replace a submission. 
 nothing. The host can still record a missing answer after time runs out, up to the first reveal.
 
 Once everyone has answered or time is up, **Vis første svar** reveals the lowest-scoring player's answer
-alongside the correct answer. Mark it ✓ or ✗ to show their wager and updated score, then reveal the next
-player's answer. Wagers stay hidden on the TV, host view and results page until each ruling. Missing answers can
+in large type, with the correct answer above it. Mark it ✓ or ✗ to show their wager while their score counts up or
+down, then reveal the next player's answer. Wagers stay hidden on the TV, host view and results page until each ruling. Missing answers can
 only be marked wrong. Ties follow registration order. **Se sluttresultat** opens the podium after all
 players are judged. The results page includes the revealed answers and wagers.
 
@@ -104,7 +108,8 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   down. **Skriv inn innsatsene** then lets the host type in every team's bet (checked against its score), and only
   then does **Vis svaret** show the correct answer, so nobody can change their paper after seeing it. Each team
   turns its paper and the host taps ✓ (adds the bet) or ✗ (subtracts it), in any order; the teams are listed
-  lowest score first, so the leader comes last. Every result stays on the TV until **Se sluttresultat** goes on to
+  lowest score first, so the leader comes last. The team just judged is shown large in green or red, with its bet
+  while its score counts up or down. Every result stays on the TV until **Se sluttresultat** goes on to
   the podium. If nobody is above 0, the final is skipped. The countdown carries on if the page is reloaded, the host
   view shows the answer and the bets, **Angre** steps back one step at a time, and the results page lists each
   team's bet.
