@@ -1412,7 +1412,7 @@ class KvissTest(unittest.TestCase):
         for page in (f"/brett/{self.code}", f"/vert/{self.code}"):
             html = self.client.get(page).text
             self.assertIn("✗ −173", html)
-            self.assertIn("27 poeng", html)
+            self.assertRegex(html, r">27</strong> poeng|→ 27 poeng")
         self.assertIn("satset <strong>173</strong>", self.client.get(f"/resultat/{self.code}").text)
         self.client.post(f"/brett/{self.code}/finale/ferdig")
         self.assertTrue(self.game.is_over())

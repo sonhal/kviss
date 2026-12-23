@@ -277,6 +277,10 @@ class Queries:
         """True (right), False (wrong) or None (not judged yet)."""
         return self._final().results.get(player)
 
+    def final_last_judged(self) -> Player | None:
+        """Whose result came last, or None before the first one. Results are kept in the order they were given."""
+        return next(reversed(self._final().results), None)
+
     def final_all_judged(self) -> bool:
         return all(self.final_result(p) is not None for p in self._final().order)
 
