@@ -4,7 +4,9 @@
 {% block content %}
 <header class="topbar">
   <h1>{{ game_name }}</h1>
-  <nav><a class="tool" href="{{ url_for('pages.home') }}">← Hjem</a></nav>
+  <nav>
+    {% if game.music %}<a class="tool playlist-start" href="{{ url_for('board.with_music') }}">♪ Start musikk</a>{% endif %}
+    <a class="tool" href="{{ url_for('pages.home') }}">← Hjem</a></nav>
 </header>
 <main class="admin lobby" data-lobby data-live-url="{{ url_for('board.board_live') }}">
   <section>

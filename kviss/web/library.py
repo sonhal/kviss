@@ -34,7 +34,9 @@ def new_game_players(slug):
     if request.method == "GET":
         players = chosen["players"] or store().last_players()
         name = f"{chosen['title']} · {datetime.now(settings().tz):%d.%m.%Y}"  # a suggestion the host can change
+        music = store().last_music() or {"playlist": "", "shuffle": True}
         return render_template("new_game_players.html", chosen=chosen, name=name, players="\n".join(players),
+                               playlist=music["playlist"], shuffle=music["shuffle"],
                                with_final=False, final_seconds=store().last_final_seconds() or FINAL_SECONDS)
     try:
         entry = parse_form(NewGameForm, request.form.to_dict())
@@ -47,12 +49,15 @@ def new_game_players(slug):
                                dynamic=request.form.get("dynamic") == "yes",
                                daily_double=request.form.get("daily_double") == "yes",
                                daily_doubles=request.form.get("daily_doubles", "1"),
+                               playlist=request.form.get("playlist", "").strip(),
+                               shuffle=request.form.get("shuffle") == "yes",
                                with_final=request.form.get("final") == "yes",
                                final_seconds=request.form.get("final_seconds", FINAL_SECONDS)), 400
-    game = kviss().start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic)
+    music = {"playlist": entry.playlist, "shuffle": entry.shuffle} if entry.playlist else None
+    game = kviss().start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic, music)
     if game is None:
         abort(404)  # deleted in the meantime
-    return redirect(url_for("board.board", code=game.code))
+    return redirect(url_for("board.with_music" if game.music else "board.board", code=game.code))
 
 
 # --- uploading quizzes from the browser ------------------------------------

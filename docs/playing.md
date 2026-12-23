@@ -147,6 +147,15 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube
   video is never shown, only heard: the player is invisible because its title is often the answer.
   See [Music questions](quizzes.md#music-questions).
+- **Background music** (optional): paste the link to a public or unlisted YouTube playlist under **Bakgrunnsmusikk**
+  on **Nytt spill**. It is shuffled unless you untick **Tilfeldig rekkefølge**, and the next game suggests the same
+  list. The game then opens at `/brett/<code>/musikk`, with the music playing from the lobby on. It turns itself down
+  during a question, pauses for music questions and the final, and carries on when you are back on the board. The top bar has
+  **❚❚ Musikk** / **▶ Musikk**, **⏭** and a volume slider. If the browser blocks the sound at first, tap **▶ Musikk**. A board opened
+  without the music has a **♪ Start musikk** button. Videos that can't be played outside YouTube are skipped, and
+  leaving the game (**⌂**) stops the music. It is made for a laptop: an iPhone may not let the music resume by itself,
+  or its volume be changed. The [notes about YouTube](quizzes.md#add-a-youtube-song) apply here too: ads, and the
+  invisible player its API terms don't allow.
 - **Picture questions**: a picture is shown under the question, as big as fits above the buttons. A picture for the
   answer appears with the answer, in the question picture's place. In the final, pictures are shown on the TV only,
   never on the players' phones. See [Picture questions](quizzes.md#picture-questions).

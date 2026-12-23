@@ -15,6 +15,7 @@ import re
 import unicodedata
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import parse_qs, urlparse
 
 from pydantic import (
     BaseModel,
@@ -42,6 +43,9 @@ FINAL_SECONDS = 30  # the Final Jeopardy countdown, unless the host picks anothe
 MIN_FINAL_SECONDS, MAX_FINAL_SECONDS = 5, 600
 MIN_WAGER = 100  # the TV show uses 5, but kviss boards count in hundreds
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+# A playlist ID is longer than a video ID. The private lists have short ones (WL, LL), and can't be embedded.
+PLAYLIST_ID = re.compile(r"[A-Za-z0-9_-]{12,64}")
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 AUDIO_TYPES = {".mp3", ".m4a", ".aac", ".wav"}  # formats both Safari and Chrome play
 # Pictures browsers show as images. Uploads are stored as .jpg or .png (images.py); the rest are for files
@@ -293,6 +297,22 @@ class _Form(BaseModel):
 Checkbox = Annotated[bool, BeforeValidator(lambda v: v == "yes")]  # value="yes" when ticked, absent if not
 
 
+def _playlist(value):
+    """The ID of a YouTube playlist, from its link (or a link to a video in it) or the ID itself. "" for none."""
+    text = value.strip() if isinstance(value, str) else ""
+    if not text or PLAYLIST_ID.fullmatch(text):
+        return text
+    try:
+        url = urlparse(text if "://" in text else f"https://{text}")
+        found = parse_qs(url.query).get("list", [""])[0] if url.hostname in YOUTUBE_HOSTS else ""
+    except ValueError:
+        found = ""
+    if not PLAYLIST_ID.fullmatch(found):
+        raise _fail("Bakgrunnsmusikken må være lenken til en offentlig eller ulistet spilleliste på YouTube "
+                    "(med list= i lenken).")
+    return found
+
+
 class NewGameForm(_Form):
     name: Annotated[str, StringConstraints(strip_whitespace=True)] = ""  # empty = named after the quiz
     dynamic: Checkbox = False
@@ -330,6 +350,10 @@ class NewGameForm(_Form):
         if not MIN_FINAL_SECONDS <= value <= MAX_FINAL_SECONDS:
             raise _fail(f"Tiden til finalen må være fra {MIN_FINAL_SECONDS} til {MAX_FINAL_SECONDS} sekunder.")
         return value
+
+    # Background music: a YouTube playlist's ID, "" = none.
+    playlist: Annotated[str, BeforeValidator(_playlist)] = ""
+    shuffle: Checkbox = False
 
     @field_validator("name")
     @classmethod

@@ -46,6 +46,15 @@
         <label>Tid til å svare <input type="number" name="final_seconds" min="5" max="600" step="1"
           value="{{ final_seconds }}" inputmode="numeric"{% if not chosen.final %} disabled{% endif %}> sekunder</label>
       </div>
+      <label for="playlist"><h2>Bakgrunnsmusikk</h2></label>
+      <p class="muted">Lenken til en offentlig eller ulistet spilleliste på YouTube. Spilles på denne maskinen: lavere
+        under spørsmålene, og på pause under musikkspørsmål og finalen. Tomt felt gir ingen musikk.</p>
+      <input id="playlist" name="playlist" type="text" maxlength="500" value="{{ playlist }}" autocomplete="off"
+        placeholder="https://www.youtube.com/playlist?list=…">
+      <div class="dd-options">
+        <label><input type="checkbox" name="shuffle" value="yes"{% if shuffle %} checked{% endif %}>
+          Tilfeldig rekkefølge</label>
+      </div>
       {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
       <button class="start">Start spillet</button>
     </form>

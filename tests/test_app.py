@@ -14,6 +14,7 @@ from typing import ClassVar
 from unittest import mock
 
 import flask
+from markupsafe import escape
 from PIL import Image
 
 from app import BASE_DIR, ConfigError, create_app, load_quiz, main
@@ -741,7 +742,7 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.game.name, "Test")
         self.assertIn("<h1>Test</h1>", client.get(f"/brett/{self.code}").get_data(as_text=True))
         with sqlite3.connect(self.db) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
         self.make_client()  # opening it again doesn't try to add the column twice
 
     def test_database_from_before_finished_games(self):
@@ -765,7 +766,7 @@ class KvissTest(unittest.TestCase):
                            (quiz, '["A", "B"]', json.dumps(state), "2026-01-01T20:00:00+00:00", ended))
         self.make_client()
         with sqlite3.connect(self.db) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
             rows = db.execute("SELECT finished_at FROM games ORDER BY id").fetchall()
         self.assertEqual(rows[:3], [("2026-01-01T22:00:00+00:00",), (None,), (None,)])
         self.assertIsNotNone(rows[3][0])  # the current game, played to the end
@@ -1681,6 +1682,56 @@ class KvissTest(unittest.TestCase):
         self.client.post(f"/brett/{self.code}/reset", data={"confirm": "yes"})
         self.assertEqual(self.game.state.final.seconds, 45)
         self.assertEqual(self.game.final_phase(), "category")
+
+
+class BackgroundMusicTest(KvissTest):
+    """The YouTube playlist chosen on Nytt spill. What it does while playing is in tests/browser/test_playlist.py."""
+
+    LIST = "PLabcdefghijklmnop-_12345"
+
+    def test_a_link_or_an_id_starts_the_game_with_music(self):
+        for given in (self.LIST, f"  https://www.youtube.com/playlist?list={self.LIST}  ",
+                      f"https://www.youtube.com/watch?v=dQw4w9WgXcQ&list={self.LIST}&index=2",
+                      f"https://music.youtube.com/playlist?list={self.LIST}&si=x", f"youtu.be/dQw4w9WgXcQ?list={self.LIST}"):
+            with self.subTest(given):
+                resp = self.start("test", ["A", "B"], playlist=given, shuffle="yes")
+                self.assertEqual(resp.headers["Location"], f"/brett/{self.code}/musikk")
+                self.assertEqual(self.game.music, {"playlist": self.LIST, "shuffle": True})
+        page = self.client.get(f"/brett/{self.code}/musikk").get_data(as_text=True)
+        self.assertIn(f'data-playlist="{self.LIST}" data-shuffle="yes"', page)
+        self.assertIn("♪ Start musikk", self.client.get(f"/brett/{self.code}").get_data(as_text=True))
+
+    def test_anything_else_is_refused_and_kept_in_the_form(self):
+        for given in ("dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com/playlist?list=WL",
+                      f"https://example.com/playlist?list={self.LIST}", "https://[", "to ord",
+                      'https://youtube.com/playlist?list="><script>alert(1)</script>'):
+            with self.subTest(given):
+                resp = self.start("test", ["A", "B"], playlist=given)
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn("Bakgrunnsmusikken må være", resp.get_data(as_text=True))
+                self.assertNotIn("<script>alert", resp.get_data(as_text=True))
+                self.assertIn(str(escape(given)), resp.get_data(as_text=True))
+
+    def test_without_a_playlist_there_is_no_music(self):
+        self.assertEqual(self.start("test", ["A", "B"], shuffle="yes").headers["Location"], f"/brett/{self.code}")
+        self.assertIsNone(self.game.music)
+        self.assertNotIn("Start musikk", self.client.get(f"/brett/{self.code}").get_data(as_text=True))
+        self.assertEqual(self.client.get(f"/brett/{self.code}/musikk").headers["Location"], f"/brett/{self.code}")
+
+    def test_shuffle_is_the_default_and_the_next_game_suggests_the_same_music(self):
+        page = self.client.get("/nytt/test").get_data(as_text=True)
+        self.assertIn('name="shuffle" value="yes" checked', page)
+        self.start("test", ["A", "B"], playlist=self.LIST)
+        page = self.client.get("/nytt/test").get_data(as_text=True)
+        self.assertIn(f'value="{self.LIST}"', page)
+        self.assertNotIn('name="shuffle" value="yes" checked', page)
+
+    def test_the_music_survives_a_restart_and_needs_the_password(self):
+        self.start("test", ["A", "B"], playlist=self.LIST)
+        code = self.code
+        client = self.make_client(password="hemmelig")
+        self.assertEqual(self.app.config["KVISS"].get(code).music, {"playlist": self.LIST, "shuffle": False})
+        self.assertEqual(client.get(f"/brett/{code}/musikk").status_code, 401)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,11 @@
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // --- Background music: tell the page around this one (playlist.js) what is shown --
+  if (parent !== window) {
+    try { parent.kvissMusic?.show(window); } catch (_) { /* framed by another site */ }
+  }
+
   // --- Keep the phone awake while it is mirrored to the TV -----------------
   // The Wake Lock API needs HTTPS, and the lock is dropped whenever the page
   // is hidden, so request it again each time the page becomes visible.
@@ -174,6 +179,9 @@
           events: {
             onReady: () => ready({
               play: () => {
+                // YouTube may remember the volume the background music was turned down to.
+                yt.unMute();
+                yt.setVolume(100);
                 yt.playVideo();
                 // Browsers may block playback; tell the host instead of failing silently.
                 clearTimeout(checkStart);

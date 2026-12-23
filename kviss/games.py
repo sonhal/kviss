@@ -29,6 +29,8 @@ class Game(Queries):
         self.data = GameData(quiz, State.from_json(json.loads(row["state"])))
         self.name = row["name"] or quiz["title"]  # games from before names existed: the quiz title
         self.started_at, self.ended_at, self.finished_at = row["started_at"], row["ended_at"], row["finished_at"]
+        # Background music, {"playlist": YouTube ID, "shuffle": bool}, or None. Only the host's browser plays it.
+        self.music = json.loads(row["music"]) if row["music"] else None
         self.media_files = quiz_media(quiz)  # the only files /media/ serves
         self.lock = threading.RLock()
         # A counter that changes whenever anything a viewer sees changes (the host view polls it).
@@ -141,9 +143,10 @@ class Kviss:
         """The newest game, the one the start pages lead to (or None)."""
         return self.get(self.latest_code) if self.latest_code else None
 
-    def start(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False):
+    def start(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False,
+              music=None):
         with self.lock:
-            started = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic)
+            started = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic, music)
             if started is None:
                 return None
             row, dropped = started
