@@ -84,7 +84,7 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   a valid one is saved (or replaces the quiz with the same slug) and links straight to starting a game, a broken
   one is listed with every problem and changes nothing.
 - **Board** (`/brett/<code>`): categories, point values, and live scores. Questions that have been played go dark.
-  The player who chooses the next question has a thin gold ring and the word **Velger** by their score: the last one
+  The player who chooses the next question has a highlighted gold border and the word **Velger** by their score: the last one
   to answer right, or to find a Daily Double (whether they answered it right or wrong). When nobody gets a question,
   the choice stays where it was. Nobody is marked until the first right answer, unless you tick **Trekk hvem som starter** on **Nytt spill**: then
   the game draws a random player to choose first, when the game starts (with buzzers, when you close the lobby) and
