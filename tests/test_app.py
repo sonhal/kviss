@@ -575,6 +575,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn("Pågående spill", home)
         self.assertIn("0 av 3 spørsmål spilt", home)
         self.assertIn(f'href="/brett/{self.code}">Fortsett →', home)
+        self.assertIn(f'href="/vert/{self.code}"', home)
         self.assertIn('href="/nytt"', home)
         self.assertIn("Ingen ferdige spill", home)  # the current game isn't listed as a past one
         self.judge(0, 0, "correct", 1)
@@ -587,6 +588,7 @@ class KvissTest(unittest.TestCase):
         self.client.post(f"/brett/{first}/avslutt", data={"confirm": "yes"})
         home = self.client.get("/").get_data(as_text=True)
         self.assertNotIn(f'href="/brett/{first}">Fortsett →', home)
+        self.assertNotIn(f'href="/vert/{first}"', home)
         self.assertIn(f'href="/resultat/{first}"', home)
         self.assertIn("🏆 B", home)
         self.assertIn("avsluttet etter 1 av 3 spørsmål", home)
