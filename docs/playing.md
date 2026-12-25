@@ -147,7 +147,9 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   live, updating about a second after you open a question. It shows the question, the answer in large text, their
   pictures (small), who
   has answered wrong and the scores. Its only game controls are for [missing wagers and answers](#final-jeopardy-on-player-devices) in a dynamic final.
-  Log in with the same password. The link is also on the admin page.
+  Log in with the same password. **Vertsvisning** in the top bar of the board and the lobby shows a QR code to scan with
+  that device (not on a narrow screen; without a password, anyone who scans it sees the answers). Each game under
+  **Pågående spill** on the landing page has a **Vertsvisning** button, and the link is also on the admin page.
 - **Music questions**: the question screen gets **▶ Spill av** / **❚❚ Pause** and **↺ Fra start** buttons
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube
   video is never shown, only heard: the player is invisible because its title is often the answer.

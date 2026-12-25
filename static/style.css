@@ -87,6 +87,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .playlist-controls { display: flex; align-items: center; gap: 0.5rem; }
 .playlist-controls input { width: 6em; accent-color: var(--gold); }
 @media (max-width: 600px) { .playlist-controls input { display: none; } } /* no room, and a phone has volume keys */
+@media (max-width: 600px) { .host-qr { display: none; } } /* no room, and a phone cannot scan itself */
 
 /* --- board -------------------------------------------------------------- */
 
@@ -974,6 +975,8 @@ a.cell:active { transform: scale(0.96); }
 }
 .home-card p { margin-top: 0; }
 .home-game + .home-game { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--tile); }
+.home-game .actions > * { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.home-game .tool { color: inherit; font-size: 1em; }
 .home-standings { list-style: none; padding: 0; margin: 0 0 1rem; line-height: 1.6; }
 .home-standings strong { color: var(--gold); }
 .home-standings strong.negative { color: #ff6b6b; }

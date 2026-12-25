@@ -154,6 +154,20 @@ class PlaylistTest(BrowserTest):
         self.frame.get_by_text("Fotball?").wait_for()
         self.wait_playing(18)
 
+    def test_the_host_view_qr_code_keeps_the_music(self):
+        self.start()
+        self.wait_playing(50)
+        self.page.evaluate("yt.mark = 'same player'")
+        self.frame.get_by_text("Vertsvisning", exact=True).click()
+        self.frame.get_by_alt_text("Skann for å åpne vertsvisningen").wait_for()
+        self.assertEqual(self.page.evaluate("yt.mark"), "same player")
+        self.page.reload()
+        self.frame.get_by_alt_text("Skann for å åpne vertsvisningen").wait_for()
+        self.page.set_viewport_size({"width": 390, "height": 800})
+        self.frame.get_by_text("← Brett").click()
+        self.frame.locator(".board").wait_for()
+        self.assertFalse(self.frame.locator(".host-qr").is_visible())  # a phone can't scan itself
+
     def test_leaving_the_game_leaves_the_frame(self):
         self.start()
         self.frame.get_by_text("⚙").click()
