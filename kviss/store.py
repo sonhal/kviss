@@ -184,25 +184,20 @@ class Store:
         with a countdown of `final_seconds` (0 = none) if the quiz has a final question. `music` is the
         background music, {"playlist" or "video": YouTube ID, "shuffle": bool}, or None.
 
-        Other games in progress carry on: they can still be played, and end when they are finished or
-        with Avslutt. Only those where nothing was scored are dropped, so a game started by mistake
-        doesn't stay around. Returns (the new game's row, the ids of the dropped games), or None if
-        there is no such quiz."""
+        Other games in progress carry on, also those where nothing is scored yet: that may be a lobby with
+        players in it, or a first question, on another TV. They end when they are finished or with Avslutt.
+        Returns the new game's row, or None if there is no such quiz."""
         with self._db() as db:
             quiz = db.execute("SELECT id, data FROM quizzes WHERE slug = ?", (slug,)).fetchone()
             if quiz is None:
                 return None
-            dropped = [row["id"] for row in db.execute(
-                "SELECT id, state FROM games WHERE ended_at IS NULL AND finished_at IS NULL")
-                if not json.loads(row["state"])["history"]]
-            db.executemany("DELETE FROM games WHERE id = ?", [(i,) for i in dropped])
             state = new_state(json.loads(quiz["data"]), len(players), daily_doubles, final_seconds, dynamic)
             game_id = db.execute(
                 "INSERT INTO games (quiz_id, quiz, name, players, state, started_at, code, music) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (quiz["id"], quiz["data"], name or None, json.dumps(players, ensure_ascii=False),
                  json.dumps(state.to_json()), now(), new_code(db), json.dumps(music) if music else None)).lastrowid
-            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone(), dropped
+            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
 
     def end_game(self, game_id):
         """Avslutt: end a game that is still in progress. Returns when, or None if it already was over."""

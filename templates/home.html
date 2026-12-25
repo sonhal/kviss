@@ -54,8 +54,10 @@
         <a class="quiz-pick" href="{{ url_for('pages.results', code=g.code) }}">
           <strong>{{ g.name }}</strong>
           {% if g.name != g.quiz.title %}<span class="muted">{{ g.quiz.title }}</span>{% endif %}
+          {% if g.quiz.players %}{# a lobby can be ended before anyone joined #}
           <span>🏆 {{ g.standings()|selectattr('place', 'equalto', 1)|map(attribute='name')|names }}
             <span class="gold">{{ g.standings()[0].score }}</span></span>
+          {% endif %}
           <span class="muted">{{ g.started_at|when }} · {{ g.quiz.players|length }} deltakere ·
             {% if g.finished_at %}alle {{ total }} spørsmål spilt
             {%- elif played < total %}avsluttet etter {{ played }} av {{ total }} spørsmål

@@ -201,8 +201,8 @@ class KvissTest(unittest.TestCase):
         self.assertIn("Liv", self.client.get(self.invite).text)
         self.assertFalse(self.client.get(self.invite + "/status").json["waiting"])
         self.assertEqual(self.game.state.scores, [0])
-        self.start("test", ["C"])
-        self.assertEqual(self.client.get(self.invite).status_code, 410)
+        self.start("test", ["C"])  # another game doesn't end this one
+        self.assertIn("Liv", self.client.get(self.invite).text)
 
     def test_a_player_can_come_back_after_closing_the_browser(self):
         self.lobby()
@@ -712,8 +712,8 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.game.name, "Test")
         with sqlite3.connect(self.db) as db:
             names = db.execute("SELECT name FROM games ORDER BY id").fetchall()
-        # setUp's game (no name given) and the new one; the untouched Julebord game was dropped.
-        self.assertEqual(names, [(None,), (None,)])
+        # setUp's game (no name given), Julebord and the new one.
+        self.assertEqual(names, [(None,), ("Julebord <2026>",), (None,)])
 
     def test_game_name_too_long(self):
         resp = self.start("test", ["C", "D"], name="x" * 81)
@@ -779,10 +779,30 @@ class KvissTest(unittest.TestCase):
         self.assertNotIn("one_current_game", indexes)
         self.make_client()  # opening it again doesn't try to add the column twice
 
-    def test_untouched_game_is_not_kept(self):
+    def test_starting_a_game_keeps_a_lobby_with_players(self):
+        self.lobby()
+        first, invite = self.code, self.invite
+        a = self.join("Ada")
+        self.lobby()  # another game, on another TV
+        self.assertEqual(self.client.get(f"/brett/{first}/live").get_json(), {"players": ["Ada"]})
+        self.assertEqual(a.get(invite + "/status").status_code, 200)
+        self.assertNotIn("Ada", self.game.players)
+        # Started, with the first question on the TV but nothing scored: still there after a third game.
+        self.client.post(f"/brett/{first}/start")
+        self.client.get(f"/brett/{first}/q/0/0")
         self.start("test", ["C", "D"])
-        with sqlite3.connect(self.db) as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM games").fetchone()[0], 1)
+        turn = a.get(invite + "/status").get_json()["turn"]
+        self.assertTrue(turn)
+        self.assertTrue(a.post(invite + "/buzz", data={"turn": turn}).get_json()["mine"])
+
+    def test_ending_a_lobby_nobody_joined(self):
+        self.lobby()
+        self.assertIn(f'href="/admin/{self.code}"', self.client.get(f"/brett/{self.code}").text)
+        self.end()
+        self.assertEqual(self.game.status(), "abandoned")
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn(f'href="/resultat/{self.code}"', home.text)
 
     def test_game_codes_are_unique(self):
         with sqlite3.connect(self.db) as db, self.assertRaises(sqlite3.IntegrityError):
@@ -858,12 +878,11 @@ class KvissTest(unittest.TestCase):
         self.judge(0, 1, "correct", 1)  # on the new game; the first one carries on as it was
         self.client.post(f"/brett/{first.code}/q/0/1/judge", data={"result": "correct", "player": "0"})
         self.assertEqual(first.state.scores, [300, 0])
-        # A game where nothing was scored is dropped, so one started by mistake doesn't stay around.
-        mistake = self.code
-        self.client.post(f"/brett/{mistake}/undo")
+        # Also one where nothing is scored (any more).
+        second = self.code
+        self.client.post(f"/brett/{second}/undo")
         self.start("test", ["E", "F"])
-        self.assertIsNone(self.app.config["KVISS"].get(mistake))
-        self.assertEqual([g.code for g in self.app.config["KVISS"].ongoing()], [self.code, first.code])
+        self.assertEqual([g.code for g in self.app.config["KVISS"].ongoing()], [self.code, second, first.code])
 
     def test_player_link_is_gone_once_the_game_is_ended(self):
         self.lobby()

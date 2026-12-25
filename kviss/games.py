@@ -147,14 +147,10 @@ class Kviss:
     def start(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False,
               music=None):
         with self.lock:
-            started = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic, music)
-            if started is None:
+            row = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic, music)
+            if row is None:
                 return None
-            row, dropped = started
             with self._loading:
-                for code, game in list(self._loaded.items()):
-                    if game.id in dropped:
-                        del self._loaded[code]
                 game = self._loaded[row["code"]] = Game(row, self.store)
             self.latest_code = game.code
             return game
