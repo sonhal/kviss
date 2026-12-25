@@ -186,6 +186,11 @@ a.cell:active { transform: scale(0.96); }
 }
 .clue:has(> .clue-image) .clue-text { font-size: clamp(18px, 5.5vmin, 64px); }
 .clue-answer .clue-image { margin: 2vmin auto 0; }
+/* The answer's picture is inside the answer, so the answer has to pass on the space it gets. Pictures shrink to
+   make room, but stay big enough to see. What still doesn't fit is scrolled to, never drawn over the buttons. */
+.page-question .clue { overflow-y: auto; justify-content: safe center; }
+.page-question .clue-answer { display: flex; flex-direction: column; align-items: center; min-height: 0; max-width: 100%; }
+.page-question .clue-image { min-height: 20vmin; }
 .clue-image-small { max-height: 30vh; }
 /* The answer's picture takes the question's picture's place. */
 .clue:has(> .clue-answer:not([hidden]) .clue-image) > .clue-image { display: none; }
