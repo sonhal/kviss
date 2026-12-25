@@ -49,10 +49,9 @@ def invitation_converter(join_key):
 
 
 def invited_game():
-    """The game in a player link. Gone (410) if it has no players' devices, was ended early, or was
-    dropped by a new game before anything was scored."""
+    """The game in a player link. Gone (410) if it has no players' devices or was ended early."""
     game = g.get("game")
-    if not game or not game.room or game.ended_at or kviss().get(game.code) is not game:
+    if not game or not game.room or game.ended_at:
         abort(410, "Spillet er ikke lenger tilgjengelig.")
     return game
 
@@ -75,7 +74,7 @@ def with_device_cookie(response, token):
 @bp.route("/spill/<invitation:code>", methods=["GET", "POST"])
 def join():
     submitted = request.form.to_dict() if request.method == "POST" else None
-    with kviss().lock:  # don't let a new game drop this one during registration
+    with kviss().lock:  # don't let the host end the game during registration
         game = invited_game()
         with game.lock:
             player = device_player(game)

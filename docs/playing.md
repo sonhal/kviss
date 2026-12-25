@@ -74,8 +74,8 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   or open registration as described above.
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
   results. Leave it empty to name the game after the quiz. The list shows how
-  many times each quiz has been played and when. Starting a game leaves the others as they are, except one where
-  nothing was scored yet, which is dropped. When the podium is showing, the top bar gets a **Nytt spill** button.
+  many times each quiz has been played and when. Starting a game leaves the others as they are, so several can
+  be played at the same time. End one started by mistake with **Avslutt spill** on its admin page. When the podium is showing, the top bar gets a **Nytt spill** button.
 - **Lag kviss** (`/lag`, linked from the landing page, **Nytt spill**, upload and admin): write a quiz in the
   browser, or open a stored one to change it. See [Building a quiz in the browser](quizzes.md#building-a-quiz-in-the-browser).
 - **Last opp kviss** (`/last-opp`, linked from the landing page, **Nytt spill** and admin): upload one or more quiz
