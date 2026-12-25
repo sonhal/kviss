@@ -4,7 +4,7 @@
 
 - **Lint:** `ruff check` (settings in `ruff.toml`), mypy (settings in `mypy.ini`: strict for the game's rules in
   `kviss/game`), hadolint on the `Dockerfile`, shellcheck on `scripts/`.
-- **Test:** the unit tests on Python 3.11 (Debian 12, the systemd deploy) and 3.14 (the Docker image).
+- **Test:** the unit tests on Python 3.15, the Docker image's version and the only one kviss supports.
 - **Browser tests:** `tests/browser`, the quiz builder's JavaScript in headless Chromium with Playwright
   (`requirements-dev.txt`). The unit test jobs skip them.
 - **Docker build:** builds the image and starts it with the same hardening as `compose.yaml` (read-only root
@@ -30,6 +30,5 @@ is the commit subject** that decides the release.
 - To release by hand, push a tag: `git tag -a v0.3.0 -m v0.3.0 && git push origin v0.3.0`. A tag with a hyphen
   (`v0.3.0-rc.1`) becomes a pre-release, which doesn't move `latest`. Leaving `0.x` is deliberate: push `v1.0.0`
   by hand.
-- The systemd deploy can follow releases too: `git checkout v0.3.0` instead of `git pull`.
 - Dependabot opens weekly PRs for the Python packages, the base image and the GitHub Actions. Their `build(deps):`
   titles don't cut a release on their own.

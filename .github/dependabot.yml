@@ -8,7 +8,8 @@ updates:
       python-dependencies:
         patterns: ["*"]
 
-  # The python:3.x-slim base image. A new Python here also needs the CI test matrix and docs/deploy.md.
+  # The python:3.x-slim base image. A new Python here also needs python-version in
+  # .github/workflows/ci.yml, ruff.toml, mypy.ini, README.md, docs/deploy.md and docs/ci-and-releases.md.
   - package-ecosystem: docker
     directory: /
     schedule:

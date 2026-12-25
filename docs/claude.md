@@ -115,7 +115,7 @@ Restart Authelia.
 
 ### 2. Kviss's settings
 
-Add both to `/etc/kviss.env` (or `.env` for Compose) and restart kviss:
+Add both to `.env` and restart kviss (`docker compose up -d`):
 
 ```bash
 KVISS_OIDC_ISSUER=https://auth.example.com

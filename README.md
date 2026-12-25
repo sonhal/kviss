@@ -38,11 +38,11 @@ See [docs/playing.md](docs/playing.md) for every screen and rule.
 
 ## Getting started
 
-You need Python 3.11 or newer.
+You need Python 3.15 or newer.
 
 ```bash
 git clone https://github.com/sonhal/kviss.git && cd kviss
-python3 -m venv .venv
+python3.15 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python app.py
 ```
@@ -62,7 +62,7 @@ password `dev`.
 | Validation | [Pydantic](https://docs.pydantic.dev) models in `schemas.py` |
 | Storage | SQLite |
 | Frontend | Jinja templates, plain CSS and vanilla JavaScript (no build step) |
-| Hosting | Docker image on `ghcr.io/sonhal/kviss`, or systemd behind Caddy |
+| Hosting | Docker image on `ghcr.io/sonhal/kviss`, behind Caddy |
 
 ## Testing
 
@@ -90,7 +90,7 @@ since the title decides the next release.
 |---|---|
 | [Playing](docs/playing.md) | Every screen, the Daily Double and Final rules, and game-night tips |
 | [Writing quizzes](docs/quizzes.md) | The builder, the JSON format, music and picture questions, the API, and an AI prompt for writing quizzes |
-| [Deploying](docs/deploy.md) | Docker, systemd + Caddy, settings and backups |
+| [Deploying](docs/deploy.md) | Docker, HTTPS with Caddy, settings and backups |
 | [Claude](docs/claude.md) | Letting Claude write and edit quizzes, signed in through Authelia |
 | [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
 | [UI guidelines](docs/ui-guidelines.md) | How the screens should look, read and behave, and the shared parts to build them from |

@@ -20,7 +20,7 @@ services:
       KVISS_MCP_URL: ${KVISS_MCP_URL:-}
     volumes:
       - kviss-data:/data
-    # The same hardening as the systemd unit: only /data (and a scratch /tmp) is writable.
+    # Hardening: only /data (and a scratch /tmp) is writable.
     read_only: true
     tmpfs:
       - /tmp
@@ -28,7 +28,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Docker keeps container logs forever by default; journald rotates them for systemd.
+    # Docker keeps container logs forever by default.
     logging:
       driver: json-file
       options:
