@@ -87,6 +87,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .playlist-controls { display: flex; align-items: center; gap: 0.5rem; }
 .playlist-controls input { width: 6em; accent-color: var(--gold); }
 @media (max-width: 600px) { .playlist-controls input { display: none; } } /* no room, and a phone has volume keys */
+@media (max-width: 600px) { .host-qr { display: none; } } /* no room, and a phone cannot scan itself */
 
 /* --- board -------------------------------------------------------------- */
 

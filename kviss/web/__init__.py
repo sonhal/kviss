@@ -42,7 +42,7 @@ MAX_UPLOAD = 1024 * 1024  # bytes; a big quiz is well under 100 kB
 PLAYER_STATIC = {"style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "manifest.webmanifest"}
 
 # Host pages show a banner when a newer game has started, so nobody keeps scoring last game's board.
-NEWER_GAME_PAGES = {"board.board", "board.question", "board.rules", "host.host", "admin.admin"}
+NEWER_GAME_PAGES = {"board.board", "board.question", "board.rules", "board.host_qr", "host.host", "admin.admin"}
 
 
 def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None, join_key=None, mcp=None):

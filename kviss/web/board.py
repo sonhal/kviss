@@ -113,6 +113,14 @@ def rules():
     return render_template("rules.html", values=values)
 
 
+@bp.get("/brett/<code>/vertsvisning")
+def host_qr():
+    """The host view's address as a QR code, to scan off the TV. Under /brett, so the background music plays on."""
+    current_game(allow_lobby=True)
+    link, qr = phone_link("host.host")
+    return render_template("host_qr.html", link=link, qr=qr)
+
+
 @bp.get("/media/<code>/<path:name>")
 def media(name):
     # Only files the game's quiz refers to; send_from_directory also refuses paths

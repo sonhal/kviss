@@ -188,7 +188,7 @@
   const inGame = (url) => url.origin === location.origin
     && [`/brett/${code}`, `/admin/${code}`].some((p) => url.pathname === p || url.pathname.startsWith(`${p}/`));
   // The pages to come back to after a reload; not the addresses forms are posted to.
-  const PAGE = new RegExp(`^/(brett|admin)/${code}(/regler|/q/\\d+/\\d+)?$`);
+  const PAGE = new RegExp(`^/(brett|admin)/${code}(/regler|/vertsvisning|/q/\\d+/\\d+)?$`);
 
   window.kvissMusic = {
     show(win) {

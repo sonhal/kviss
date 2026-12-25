@@ -6,6 +6,7 @@
   <h1>{{ game_name }}</h1>
   <nav>
     {% if game.music %}<a class="tool playlist-start" href="{{ url_for('board.with_music') }}">🎵 Start musikk</a>{% endif %}
+    <a class="tool host-qr" href="{{ url_for('board.host_qr') }}">Vertsvisning</a>
     <a class="tool" href="{{ url_for('pages.home') }}">← Hjem</a>
     <a class="tool" href="{{ url_for('admin.admin') }}" aria-label="Admin">⚙</a></nav>
 </header>
@@ -16,9 +17,7 @@
     <p>Skann QR-koden eller åpne</p>
     <a class="join-link" href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a>
     <p><button type="button" data-copy hidden>Kopier lenke</button></p>
-    {% if request.host.split(':')[0] in ('localhost', '127.0.0.1', '0.0.0.0') or request.host.startswith('[::1]') %}
-    <p class="gold">Åpne denne siden med serverens nettverksadresse før du deler lenken med andre enheter.</p>
-    {% endif %}
+    {% include "_localhost_warning.html" %}
   </section>
   <section>
     <h2>Deltakere · <span data-count>{{ quiz.players|length }}</span></h2>

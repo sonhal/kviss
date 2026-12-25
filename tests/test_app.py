@@ -400,6 +400,27 @@ class KvissTest(unittest.TestCase):
         self.assertIn("2 kategorier · 3 spørsmål", page)
         self.assertIn(f'href="/brett/{self.code}/regler"', self.client.get(f"/brett/{self.code}").get_data(as_text=True))
 
+    def test_host_view_qr_code(self):
+        url = f"/brett/{self.code}/vertsvisning"
+        self.assertIn(f'href="{url}"', self.client.get(f"/brett/{self.code}").text)
+        page = self.client.get(url, headers={"X-Forwarded-Proto": "https"}).text
+        self.assertIn(f"<strong>https://localhost/vert/{self.code}</strong>", page)
+        self.assertIn('src="data:image/png;base64,', page)
+        self.assertNotIn(f'href="/vert/{self.code}"', page)  # a tap would show the answers on the TV
+        self.assertIn(f'href="/brett/{self.code}">← Brett', page)
+        for c, r in [(0, 0), (0, 1), (1, 0)]:
+            self.judge(c, r, "nobody")
+        self.assertNotIn(f'href="{url}"', self.client.get(f"/brett/{self.code}").text)  # the podium
+        self.lobby()
+        url = f"/brett/{self.code}/vertsvisning"
+        self.assertIn(f'href="{url}"', self.client.get(f"/brett/{self.code}").text)
+        self.assertIn("← Påmelding", self.client.get(url).text)
+
+    def test_host_view_qr_code_needs_the_password(self):
+        client = self.make_client(password="hemmelig")
+        for path in (f"/brett/{self.code}/vertsvisning", f"/vert/{self.code}"):
+            self.assertEqual(client.get(path).status_code, 401)
+
     def test_host_view_follows_tv(self):
         self.assertIn("Brettet vises", self.client.get(f"/vert/{self.code}").get_data(as_text=True))
         self.client.get(f"/brett/{self.code}/q/0/1")  # TV opens a question
