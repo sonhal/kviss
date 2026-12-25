@@ -49,8 +49,9 @@ export function openEditor(draft: Draft, ci = 0): void {
   state.problems = [];
   state.activeCat = Math.min(ci, Math.max(0, draft.quiz.categories.length - 1));
   state.openQ = null;
+  state.navCat = null;
+  show("editor"); // first, so the row of categories can be measured and scrolled
   fillEditor();
-  show("editor");
 }
 
 // Go to a draft: on /lag by its hash, from /lag/<slug> by loading /lag again.

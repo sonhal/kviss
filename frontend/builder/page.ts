@@ -57,13 +57,14 @@ export interface UndoStep {
   label: string;
 }
 
-// The editor shows one category at a time, with each question as a short row; one question at a time is
-// open for editing.
+// The editor shows one category at a time (the list beside it, or the row of chips above it on a phone, picks
+// which), with each question as a short row; one question at a time is open for editing.
 export const state = {
   current: null as Draft | null, // the draft open in the editor
   resumedId: null as string | null, // a draft of the quiz on /lag/<slug> that was there before the page opened
   activeCat: 0, // the category shown
   openQ: null as number | null, // the question open in it
+  navCat: null as string | null, // the category the row of chips was last scrolled to (render.ts)
   problems: [] as Problem[], // from the last save, until their fields are edited
   undoStack: [] as UndoStep[], // the state before each change
 };

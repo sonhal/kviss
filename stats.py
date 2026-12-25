@@ -325,9 +325,14 @@ def line_chart(players, columns, values):
 # --- the page -------------------------------------------------------------------
 
 
+def join_names(names):
+    """A, B og C."""
+    names = list(names)
+    return " og ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else "".join(names)
+
+
 def _who(players):
-    names = [p.name for p in players]
-    return " og ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
+    return join_names(p.name for p in players)
 
 
 def _top(players, measure, keep=lambda value: True):

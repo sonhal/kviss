@@ -15,6 +15,7 @@ import re
 import unicodedata
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import parse_qs, urlparse
 
 from pydantic import (
     BaseModel,
@@ -42,6 +43,9 @@ FINAL_SECONDS = 30  # the Final Jeopardy countdown, unless the host picks anothe
 MIN_FINAL_SECONDS, MAX_FINAL_SECONDS = 5, 600
 MIN_WAGER = 100  # the TV show uses 5, but kviss boards count in hundreds
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+# A playlist ID is longer than a video ID. The private lists have short ones (WL, LL), and can't be embedded.
+PLAYLIST_ID = re.compile(r"[A-Za-z0-9_-]{12,64}")
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 AUDIO_TYPES = {".mp3", ".m4a", ".aac", ".wav"}  # formats both Safari and Chrome play
 # Pictures browsers show as images. Uploads are stored as .jpg or .png (images.py); the rest are for files
@@ -293,10 +297,43 @@ class _Form(BaseModel):
 Checkbox = Annotated[bool, BeforeValidator(lambda v: v == "yes")]  # value="yes" when ticked, absent if not
 
 
+def _music(value):
+    """The background music a YouTube link (or a bare ID) names: {"playlist": ID}, {"video": ID}, or None if empty.
+
+    A link to a video in a playlist means the playlist, but not when only the video can be played for everyone: in
+    a private list (WL, LL), or in a mix YouTube made up for whoever copied the link (RD…; RDCLAK… are real lists)."""
+    text = value.strip() if isinstance(value, str) else ""
+    if not text:
+        return None
+    if YOUTUBE_ID.fullmatch(text):
+        return {"video": text}
+    if PLAYLIST_ID.fullmatch(text):
+        return {"playlist": text}
+    playlist = video = ""
+    try:
+        url = urlparse(text if "://" in text else f"https://{text}")
+        if url.hostname in YOUTUBE_HOSTS:
+            query = parse_qs(url.query)
+            playlist, video = query.get("list", [""])[0], query.get("v", [""])[0]
+            if not video:  # youtu.be/ID, youtube.com/live/ID
+                video = url.path.removeprefix("/live").removeprefix("/")
+    except ValueError:
+        pass
+    video = video if YOUTUBE_ID.fullmatch(video) else ""
+    personal_mix = playlist.startswith("RD") and not playlist.startswith("RDCLAK")
+    if PLAYLIST_ID.fullmatch(playlist) and not (personal_mix and video):
+        return {"playlist": playlist}
+    if video:
+        return {"video": video}
+    raise _fail("Bakgrunnsmusikken må være lenken til en video eller en spilleliste på YouTube. "
+                "Den kan være offentlig eller ulistet, men ikke privat.")
+
+
 class NewGameForm(_Form):
     name: Annotated[str, StringConstraints(strip_whitespace=True)] = ""  # empty = named after the quiz
     dynamic: Checkbox = False
     players: Annotated[list[str], BeforeValidator(_lines)] = Field(default_factory=list, validate_default=True)
+    draw_starter: Checkbox = False  # the game draws who chooses the first question
     # Daily Doubles: hidden on this many tiles, picked at random when the game starts.
     daily_double: Checkbox = False
     daily_doubles: int = 0  # 0 when daily_double is off
@@ -330,6 +367,10 @@ class NewGameForm(_Form):
         if not MIN_FINAL_SECONDS <= value <= MAX_FINAL_SECONDS:
             raise _fail(f"Tiden til finalen må være fra {MIN_FINAL_SECONDS} til {MAX_FINAL_SECONDS} sekunder.")
         return value
+
+    # Background music: {"playlist": YouTube ID} or {"video": YouTube ID}, None = none.
+    music: Annotated[dict[str, str] | None, BeforeValidator(_music)] = None
+    shuffle: Checkbox = False
 
     @field_validator("name")
     @classmethod

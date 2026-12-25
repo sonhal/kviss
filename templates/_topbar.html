@@ -1,12 +1,17 @@
 <header class="topbar">
   <h1>{{ game_name }}</h1>
   <nav>
+    {# Replaced by the music controls when the page is in with_music.html. #}
+    {% if game.music %}<a class="tool playlist-start" href="{{ url_for('board.with_music') }}">🎵 Start musikk</a>{% endif %}
     <button class="tool sound-toggle" type="button" hidden>🔊</button>
     {% if game.can_undo() %}
     <form method="post" action="{{ url_for('admin.undo') }}"><button class="tool">↶ Angre</button></form>
     {% endif %}
     {% if game.is_over() %}
     <a class="tool" href="{{ url_for('library.new_game') }}">Nytt spill</a>
+    {% endif %}
+    {% if not game.is_over() %}
+    <a class="tool host-qr" href="{{ url_for('board.host_qr') }}">Vertsvisning</a>
     {% endif %}
     <a class="tool" href="{{ url_for('board.rules') }}">Regler</a>
     <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>

@@ -8,10 +8,6 @@ The image is built in two stages: Node type-checks and bundles the browser code 
 [ADR 0001](adr/0001-architecture-direction.md)), and only the bundle is copied into the Python image. The server
 needs no Node, and nothing is built when the container starts.
 
-(Earlier versions could also run from a git checkout under systemd. That deploy needed a build step once the
-browser code became TypeScript, so it was retired. To move an existing install, see
-[Moving from the systemd deploy](#moving-from-the-systemd-deploy).)
-
 ## Run with Docker
 
 The image holds the app only. Everything that changes lives in **`/data`** inside the container, so mount a
@@ -82,7 +78,8 @@ docker run -d --name kviss --restart unless-stopped \
   -v /srv/kviss:/data kviss
 ```
 
-In `compose.yaml`, change `- kviss-data:/data` to `- /srv/kviss:/data`. Audio files are easiest to add from the quiz builder (**⤒ Last opp lydfil**). To copy them in by hand,
+In `compose.yaml`, change `- kviss-data:/data` to `- /srv/kviss:/data`. Audio files are easiest to add from the quiz
+builder (**📁 Last opp lydfil**). To copy them in by hand,
 use `sudo cp song.mp3 /srv/kviss/media/ && sudo chown 1000:1000 /srv/kviss/media/song.mp3`, or for a named volume
 `docker cp song.mp3 kviss:/data/media/`.
 
@@ -177,30 +174,11 @@ in `compose.yaml` too), or `-e` for `docker run`.
 - `KVISS_JOIN_KEY`: a secret the players' links start with, see [Behind Authelia](#behind-authelia-players-join-by-link).
 - `KVISS_MEDIA_MAX_MB`: the most uploads (audio and pictures) may fill the media folder with, in MB. No limit by
   default; a value that isn't a whole number stops the app from starting.
+- `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL`: both, to let Claude edit quizzes; see [claude.md](claude.md).
 - `KVISS_CONFIG`: a quiz imported on first start (a path under `/data`).
 - `KVISS_DB` and `KVISS_MEDIA`: the database and media folder, already `/data/kviss.db` and `/data/media` in the
   image.
 - `KVISS_VERSION`: the version in the start page's footer, set from the `VERSION` build argument.
-
-## Moving from the systemd deploy
-
-An install from before the switch ran from `/opt/kviss` under a `kviss.service` unit. Its data is the database and
-the media folder, and both move into the container's `/data` unchanged:
-
-```bash
-sudo systemctl disable --now kviss                       # frees port 8000
-sudo mkdir -p /srv/kviss
-sudo sh -c 'cp -a /opt/kviss/kviss.db* /srv/kviss/'     # with kviss.db-wal and -shm, if they exist
-sudo cp -a /opt/kviss/media /srv/kviss/media
-sudo chown -R 1000:1000 /srv/kviss
-grep -v '^#' /etc/kviss.env | sudo tee /opt/kviss/.env  # the same settings, now read by compose
-cd /opt/kviss && sudo git pull
-```
-
-Then change `- kviss-data:/data` in `compose.yaml` to `- /srv/kviss:/data` ([Keeping the data in a folder on the
-host](#keeping-the-data-in-a-folder-on-the-host)), and start it with `sudo docker compose up -d --build`. Caddy's
-site block forwards to the same `127.0.0.1:8000`, so it needs no change. Once the site works, remove the unit:
-`sudo rm /etc/systemd/system/kviss.service && sudo systemctl daemon-reload`.
 
 ## Behind Authelia: players join by link
 

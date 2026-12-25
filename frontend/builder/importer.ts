@@ -6,7 +6,7 @@
 
 import { remember } from "./actions";
 import { changed } from "./autosave";
-import { getJson, h, must, targetOf } from "./dom";
+import { choice, getJson, h, must, targetOf } from "./dom";
 import { draftHref } from "./drafts";
 import { fromQuiz, MAX_CATEGORIES, MAX_QUESTIONS, positive } from "./form";
 import { editing, page, state } from "./page";
@@ -78,8 +78,8 @@ function loadImport(slug: string): void {
     el(".builder-import-foot").hidden = false;
     el(".builder-import-title").textContent = quiz.title;
     el<HTMLInputElement>(".builder-import-filter").value = "";
+    renderTargets(); // before renderImport, which checks what fits there
     renderImport();
-    renderTargets();
     el('[data-import="back"]').focus();
   }, () => setNote("Fikk ikke hentet kvissen. Prøv igjen."));
 }
@@ -134,20 +134,20 @@ function renderImport(): void {
 
 function renderTargets(): void {
   const cats = editing().quiz.categories;
-  const select = el<HTMLSelectElement>(".builder-import-target");
-  const before = select.value;
-  select.replaceChildren(
-    ...cats.map((cat, ci) => h("option", { value: ci, text: `${categoryName(cat, ci)} (${cat.questions.length}/${MAX_QUESTIONS})` })),
-    h("option", { value: "new", disabled: cats.length >= MAX_CATEGORIES, text: "En ny kategori" }));
-  select.value = before && select.querySelector(`option[value="${before}"]:not([disabled])`) ? before
-    : cats.length ? String(state.activeCat) : "new";
+  el(".builder-import-target").replaceChildren(...choice("builder-import-target", [
+    ...cats.map((cat, ci) => ({ value: ci, text: `${categoryName(cat, ci)} (${cat.questions.length}/${MAX_QUESTIONS})` })),
+    { value: "new", text: "＋ Ny kategori", disabled: cats.length >= MAX_CATEGORIES },
+  ], cats.length ? state.activeCat : "new"));
+  el(".builder-import-target :checked").parentElement?.scrollIntoView({ block: "nearest", inline: "center" });
 }
+
+const importTarget = (): string => el<HTMLInputElement>(".builder-import-target :checked").value;
 
 // Whether the ticked questions fit where they are going; the button says why not.
 function renderImportLimit(): void {
   const cats = editing().quiz.categories;
   const button = el<HTMLButtonElement>('[data-import="add-selected"]');
-  const target = el<HTMLSelectElement>(".builder-import-target").value;
+  const target = importTarget();
   const n = picked.size;
   const room = target === "new" ? MAX_QUESTIONS : MAX_QUESTIONS - (cats[Number(target)]?.questions.length ?? 0);
   const badPoints = [...picked.values()].some((v) => !positive(v));
@@ -194,14 +194,14 @@ function addCategory(ci: number): void {
   state.openQ = null;
   noteImport(cat.name);
   finishImport(`La til kategorien «${cat.name || "uten navn"}» fra «${from.title}».`,
-    [`[data-action="cat-show"][data-index="${state.activeCat}"]`, ".builder-cat-select"]);
+    [`[data-action="cat-show"][data-index="${state.activeCat}"]`]);
   markFresh(0, cat.questions.length);
 }
 
 function addSelected(): void {
   const cats = editing().quiz.categories;
   const from = looking();
-  const target = el<HTMLSelectElement>(".builder-import-target").value;
+  const target = importTarget();
   const order = (key: string): number[] => key.split(".").map(Number);
   const keys = [...picked.keys()].sort((a, b) => {
     const [ac = 0, aq = 0] = order(a);
@@ -268,9 +268,10 @@ export function setupImport(): void {
   });
 
   dialog.addEventListener("change", (e) => {
-    const input = targetOf(e);
-    if (input?.matches(".builder-import-target")) renderImportLimit();
-    else if (input instanceof HTMLInputElement && input.dataset.key) {
+    const input = e.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    if (input.name === "builder-import-target") renderImportLimit();
+    else if (input.dataset.key) {
       const key = input.dataset.key;
       const q = pickedQuestion(key);
       if (input.checked && q) picked.set(key, q.value);

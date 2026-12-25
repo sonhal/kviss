@@ -10,9 +10,14 @@
 {% set phase = final.phase %}
 {% include "_topbar.html" %}
 
-<main class="clue finale{% if game.device_final() %} device-final{% endif %}">
+<main class="clue finale{% if game.device_final() %} device-final{% endif %}{% if phase == 'answer' %} finale-answers{% endif %}">
+  {% if phase == "answer" %}{# in small, to leave the screen to the teams #}
+  {% import "_final_spotlight.html" as spotlight %}
+  {{ spotlight.facts(quiz, url_for('board.media', name=quiz.final.answer_image or quiz.final.image or '-')) }}
+  {% else %}
   <p class="finale-label">Finale</p>
   <p class="finale-category">{{ quiz.final.category }}</p>
+  {% endif %}
 
   {% if game.device_final() and game.final_players() %}
   {% include "_device_final.html" %}
@@ -64,22 +69,18 @@
   </form>
 
   {% else %}{# answer #}
-  <p class="finale-question">{{ quiz.final.question }}</p>
-  <p class="clue-answer pop-in">{{ quiz.final.answer }}</p>
-  {% include "_final_answer_image.html" %}
+  {% set last = game.final_last_judged() %}
+  {% if last is not none %}{{ spotlight.verdict(game, last) }}{% endif %}
   <ol class="finale-reveal">
-    {% for p in final.order %}
+    {% for p in final.order if p != last %}
     {% set name = quiz.players[p] %}
-    {% set wager = game.final_wager(p) %}
-    {% set result = game.final_result(p) %}
-    {% if result is not none %}
-    <li class="{{ 'ok' if result else 'bad' }}"><span class="player-name">{{ name }}</span>
-      {{ '✓ +' if result else '✗ −' }}{{ wager }}</li>
+    {% if game.final_result(p) is not none %}
+    {{ spotlight.judged(game, p) }}
     {% else %}
     <li class="now">
       <form method="post" action="{{ url_for('board.final_judge') }}" class="finale-judge">
         <input type="hidden" name="player" value="{{ p }}">
-        <span class="player-name">{{ name }}</span> <span>satset {{ wager }}</span>
+        <span class="player-name">{{ name }}</span>
         <button name="result" value="correct" class="ok" aria-label="{{ name }} riktig">✓</button>
         <button name="result" value="wrong" class="bad" aria-label="{{ name }} feil">✗</button>
       </form>

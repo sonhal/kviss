@@ -18,6 +18,10 @@
   allowed. A new action is a new command plus its handler, its line in
   `allowed_actions`, and tests in `tests/test_game.py`. See
   `docs/adr/0001-architecture-direction.md`.
+- **Screens follow the UI guidelines.** Read [`docs/ui-guidelines.md`](docs/ui-guidelines.md) before you change a
+  template, `static/style.css` or how something looks in JavaScript: which control to use (no `<select>` or
+  `<datalist>`), the button hierarchy, sizes, wording and emoji, and the shared classes to reuse. Look at the page
+  at phone and desktop width before you push.
 - **Commit subjects and PR titles are Conventional Commits.** PRs are
   squash-merged, so the PR title becomes the commit subject on `main`, and
   that subject alone decides whether CI cuts a release
@@ -34,5 +38,10 @@
   branch's own commits are conventional: the squash moves them into the body,
   which the script ignores. If a PR was created with a title you didn't pick,
   rename it to a conventional subject before it is merged.
+- **No real infrastructure in the repo.** The repository is public. Never commit real domains, host
+  names, IP addresses, user names, e-mail addresses, keys or secrets of a deployment, in code, tests, docs,
+  configs or commit messages. Use `example.com` addresses (`kviss.example.com`, `auth.example.com`) and
+  made-up values instead. Links to the project itself (`github.com/sonhal/kviss`, `ghcr.io/sonhal/kviss`)
+  are fine.
 - **Don't merge.** Push the branch, make CI green, and leave merging to the
   owner unless asked.

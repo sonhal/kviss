@@ -7,7 +7,22 @@
     <p class="muted">{{ game_name }}</p>
     {% if closed %}
     <h1>Påmeldingen er stengt</h1>
-    <p>Har du allerede meldt deg på? Åpne lenken i samme nettleser som sist.</p>
+    <p>Har du allerede meldt deg på? Åpne lenken i samme nettleser som sist, eller be verten om en lenke til
+      en ny enhet.</p>
+    {% elif expired %}
+    <h1>Lenken virker ikke</h1>
+    <p>Lenken er brukt eller utløpt. Be verten om en ny.</p>
+    {% elif reconnect %}
+    <h1>Fortsett som {{ reconnect }}</h1>
+    {% if other %}
+    <p>Denne enheten spiller nå som {{ other }}. Fortsetter du, mister {{ other }} den, og verten må lage en
+      lenke til ny enhet for {{ other }}.</p>
+    {% else %}
+    <p>Denne enheten blir svarknappen til {{ reconnect }}. Den forrige enheten kobles fra.</p>
+    {% endif %}
+    <form class="players-form" method="post">
+      <button class="start">Fortsett som {{ reconnect }}</button>
+    </form>
     {% elif player %}
     <h1>{{ player }}</h1>
     <div data-handset data-live-url="{{ url_for('players.player_status') }}"

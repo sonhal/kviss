@@ -24,8 +24,11 @@ the question. The screens are in Norwegian; the code and docs are in English.
 - 📱 **Phone buzzers** (optional): players join by QR code, and the first to buzz answers.
 - 🎲 **Daily Doubles and a Final**, with wagers and a countdown.
 - 🎵 **Music questions** from YouTube (sound only) or uploaded audio files.
+- 🎶 **Background music** from a YouTube playlist or a long video, paused by itself during music questions.
 - 🖼️ **Picture questions**, with a picture for the question and another for the answer.
 - ✏️ **A quiz builder** in the browser, plus JSON upload and a REST API.
+- 🤖 **Claude as a quiz writer** (optional): connect kviss to Claude, signed in through your own Authelia,
+  and ask it to write or fix quizzes.
 - 🏆 **A podium** with confetti, and a history of every game played.
 - 📊 **Statistikk**: pick players and compare them across every game, with a leaderboard,
   trend charts, best categories, head-to-head records and fun awards.
@@ -91,7 +94,9 @@ since the title decides the next release.
 |---|---|
 | [Playing](docs/playing.md) | Every screen, the Daily Double and Final rules, and game-night tips |
 | [Writing quizzes](docs/quizzes.md) | The builder, the JSON format, music and picture questions, the API, and an AI prompt for writing quizzes |
-| [Deploying](docs/deploy.md) | Docker, Caddy, settings and backups |
+| [Deploying](docs/deploy.md) | Docker, HTTPS with Caddy, settings and backups |
+| [Claude](docs/claude.md) | Letting Claude write and edit quizzes, signed in through Authelia |
 | [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
+| [UI guidelines](docs/ui-guidelines.md) | How the screens should look, read and behave, and the shared parts to build them from |
 | [CI and releases](docs/ci-and-releases.md) | The pipeline and how releases are cut |
 | [Architecture decisions](docs/adr/) | Where the code is headed and why: [0001](docs/adr/0001-architecture-direction.md) a typed game core, a command API and TypeScript clients |

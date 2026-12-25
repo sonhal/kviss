@@ -10,7 +10,9 @@ from .commands import (
     Buzz,
     CloseLobby,
     Command,
+    ConnectDevice,
     FinishFinal,
+    InviteDevice,
     Judge,
     JudgeFinal,
     PlaceWager,
@@ -26,9 +28,25 @@ from .commands import (
     command_schema,
     parse_command,
 )
-from .model import HOST, Actor, Final, Live, Player, Quiz, Room, Shown, Snapshot, State, Tile, Wager, player_actor
+from .model import (
+    HOST,
+    Actor,
+    Final,
+    Invite,
+    Live,
+    Player,
+    Quiz,
+    Room,
+    Shown,
+    Snapshot,
+    State,
+    Tile,
+    Wager,
+    player_actor,
+)
 from .rules import (
     GUEST,
+    INVITE_MINUTES,
     UNDO_LIMIT,
     CommandError,
     Context,
@@ -45,10 +63,10 @@ from .rules import (
 )
 
 __all__ = [
-    "GUEST", "HOST", "KINDS", "UNDO_LIMIT", "Actor", "AdjustScore", "Buzz", "CloseLobby", "Command", "CommandError",
-    "Context", "Final", "FinishFinal", "Forbidden", "GameData", "Judge", "JudgeFinal", "Live", "PlaceWager", "Player",
-    "Queries", "Quiz", "Refused", "Register", "Reset", "RevealFinal", "Room", "SetFinalWagers", "Show",
-    "ShowFinalQuestion", "Shown", "Snapshot", "Stale", "StartFinalBets", "State", "SubmitFinal", "Tile", "Undo",
-    "Wager", "allowed_actions", "apply", "command_schema", "game_over", "new_state", "parse_command",
-    "pick_daily_doubles", "player_actor",
+    "GUEST", "HOST", "INVITE_MINUTES", "KINDS", "UNDO_LIMIT", "Actor", "AdjustScore", "Buzz", "CloseLobby", "Command", "CommandError",
+    "ConnectDevice", "Context", "Final", "FinishFinal", "Forbidden", "GameData", "Invite", "InviteDevice", "Judge",
+    "JudgeFinal", "Live", "PlaceWager", "Player", "Queries", "Quiz", "Refused", "Register", "Reset", "RevealFinal",
+    "Room", "SetFinalWagers", "Show", "ShowFinalQuestion", "Shown", "Snapshot", "Stale", "StartFinalBets", "State",
+    "SubmitFinal", "Tile", "Undo", "Wager", "allowed_actions", "apply", "command_schema", "game_over", "new_state",
+    "parse_command", "pick_daily_doubles", "player_actor",
 ]

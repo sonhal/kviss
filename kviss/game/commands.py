@@ -32,6 +32,25 @@ class Register(_Command):
     device: str
 
 
+class InviteDevice(_Command):
+    """The host makes a one-time link that moves a player to a new device: for a phone that lost its cookie (a
+    closed browser, another browser) and can't join again once the game has started. It replaces any earlier link
+    for that player. invite: a hash of the link's secret."""
+
+    kind: Literal["invite_device"] = "invite_device"
+    player: Player
+    invite: str
+
+
+class ConnectDevice(_Command):
+    """A device opens a reconnect link: it becomes the player's device, and the player's old device is let go.
+    invite: a hash of the link's secret. device: a hash of the device's new secret cookie."""
+
+    kind: Literal["connect_device"] = "connect_device"
+    invite: str
+    device: str
+
+
 class CloseLobby(_Command):
     """Start the game: the lobby closes and the board shows."""
 
@@ -155,7 +174,7 @@ class FinishFinal(_Command):
 
 
 Command: TypeAlias = Annotated[
-    Register | CloseLobby | Show | Buzz | PlaceWager | Judge | AdjustScore | Undo | Reset
+    Register | InviteDevice | ConnectDevice | CloseLobby | Show | Buzz | PlaceWager | Judge | AdjustScore | Undo | Reset
     | ShowFinalQuestion | SubmitFinal | StartFinalBets | SetFinalWagers | RevealFinal | JudgeFinal | FinishFinal,
     Field(discriminator="kind"),
 ]
@@ -163,7 +182,7 @@ Command: TypeAlias = Annotated[
 _adapter: TypeAdapter[Command] = TypeAdapter(Command)
 
 KINDS: tuple[str, ...] = (
-    "register", "close_lobby", "show", "buzz", "place_wager", "judge", "adjust_score", "undo", "reset",
+    "register", "invite_device", "connect_device", "close_lobby", "show", "buzz", "place_wager", "judge", "adjust_score", "undo", "reset",
     "show_final_question", "submit_final", "start_final_bets", "set_final_wagers", "reveal_final", "judge_final",
     "finish_final",
 )

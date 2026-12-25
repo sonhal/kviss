@@ -1,7 +1,6 @@
 """The game on the TV (/brett): the lobby, the board, the questions with their verdicts, Daily Doubles and Final
 Jeopardy. Every form here sends one command (kviss.game) and goes back to the page that shows the result."""
 
-import segno
 from flask import (
     Blueprint,
     Response,
@@ -33,7 +32,7 @@ from ..game import (
     SubmitFinal,
     Tile,
 )
-from .common import current_game, form, kviss, newer_game, run, to_latest
+from .common import current_game, form, kviss, newer_game, phone_link, run, to_latest
 from .host import host_context
 
 bp = Blueprint("board", __name__)
@@ -85,9 +84,7 @@ def newer_game_banner():
 def board():
     game = current_game(allow_lobby=True)
     if game.waiting:
-        scheme = "https" if request.headers.get("X-Forwarded-Proto") == "https" else request.scheme
-        link = url_for("players.join", _external=True, _scheme=scheme)
-        qr = segno.make_qr(link).png_data_uri(scale=6)
+        link, qr = phone_link("players.join")
         return render_template("lobby.html", link=link, qr=qr)
     run(game, Show())
     if game.is_over():
@@ -99,11 +96,29 @@ def board():
     return render_template("board.html", rows=rows)
 
 
+@bp.get("/brett/<code>/musikk")
+def with_music():
+    """The board in a frame, with the background music's player outside it (static/playlist.js): moving between the
+    board and the questions loads new pages in the frame, and the music plays on."""
+    game = current_game(allow_lobby=True)
+    if not game.music:
+        return redirect(url_for("board.board"))
+    return render_template("with_music.html")
+
+
 @bp.get("/brett/<code>/regler")
 def rules():
     game = current_game()
     values = [q["value"] for cat in game.quiz["categories"] for q in cat["questions"]]
     return render_template("rules.html", values=values)
+
+
+@bp.get("/brett/<code>/vertsvisning")
+def host_qr():
+    """The host view's address as a QR code, to scan off the TV. Under /brett, so the background music plays on."""
+    current_game(allow_lobby=True)
+    link, qr = phone_link("host.host")
+    return render_template("host_qr.html", link=link, qr=qr)
 
 
 @bp.get("/media/<code>/<path:name>")

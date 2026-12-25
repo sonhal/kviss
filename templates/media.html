@@ -7,11 +7,11 @@
   <h1>Mediefiler</h1>
   <nav>
     <a class="tool" href="{{ url_for('admin.latest_admin') }}">← Admin</a>
-    <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>
+    <a class="tool" href="{{ url_for('pages.home') }}">⌂ Hjem</a>
   </nav>
 </header>
 
-<main class="admin media">
+<main class="admin workspace media">
   {% if notice %}<p class="media-notice" role="status">{{ notice }}</p>{% endif %}
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
 
@@ -39,7 +39,7 @@
         {% for f in clean %}<li><input type="hidden" name="names" value="{{ f.name }}">{{ f.name }}
           <span class="muted">{{ size_text(f.size) }}</span></li>{% endfor %}
       </ul>
-      <button class="tool bad">Slett {{ clean|length }} {{ "fil" if clean|length == 1 else "filer" }}</button>
+      <button class="tool bad sure">Slett {{ clean|length }} {{ "fil" if clean|length == 1 else "filer" }}</button>
       <a class="tool" href="{{ url_for('media.media_list') }}">Avbryt</a>
     </form>
   </section>
@@ -59,7 +59,7 @@
       <ul class="media-progress" aria-live="polite" hidden></ul>
     </form>
     <p class="muted">Filene kan brukes i et spørsmål i <a class="gold" href="{{ url_for('library.build_quiz') }}">Lag kviss</a>
-      (♪ Musikk → En lydfil, eller 🖼 Bilder). Der kan du også laste opp rett fra spørsmålet.</p>
+      (♪ Musikk → Lydfil, eller 🖼️ Bilder). Der kan du også laste opp rett fra spørsmålet.</p>
     <p class="muted">Bilder lagres på nytt før de brukes: snudd riktig vei, gjort mindre (maks 1920 piksler) og uten
       informasjon som GPS-posisjon og kameramodell.</p>
   </section>
@@ -89,7 +89,7 @@
         <audio controls preload="none" src="{{ url_for('media.preview_audio', name=f.name) }}"></audio>
         {% endif %}
         <p class="media-use">
-          {% if f.in_play %}<span class="media-tag">I spill som pågår</span>{% endif %}
+          {% if f.in_play %}<span class="tag">I spill som pågår</span>{% endif %}
           {% if f.quizzes %}Brukes i
             {% for q in f.quizzes %}<a class="gold" href="{{ url_for('library.edit_quiz', slug=q.slug) }}">{{ q.title }}</a>
               {%- if not loop.last %}, {% endif %}{% endfor %}

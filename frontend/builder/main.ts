@@ -13,6 +13,7 @@ import { draftHref, drafts, findDraft, KEY, newId, putDraft, reloadDrafts, stora
 import { fromQuiz } from "./form";
 import { setupImport } from "./importer";
 import { page, readPage, state } from "./page";
+import { setupPicker } from "./picker";
 import { setupPictures } from "./pictures";
 import { showCategory } from "./render";
 import { setupSave } from "./save";
@@ -36,6 +37,7 @@ function start(root: HTMLElement): void {
   reloadDrafts();
 
   setupActions();
+  setupPicker();
   setupAudio();
   setupPictures();
   setupImport();

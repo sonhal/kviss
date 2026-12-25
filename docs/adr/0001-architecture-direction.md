@@ -218,7 +218,7 @@ The game's rules are in `kviss/game` (`model.py` the typed state, `commands.py` 
 
 ## Step 2 as built
 
-The quiz builder is TypeScript in `frontend/builder/`: 20 modules where `static/builder.js` was one file of 2,100
+The quiz builder is TypeScript in `frontend/builder/`: 21 modules where `static/builder.js` was one file of 2,100
 lines, with the same behaviour and the same page (`templates/builder.html`). `tsc` checks it with `strict`,
 `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `noUnusedLocals`, and esbuild bundles it into
 `static/build/builder.js` (not in git). Pinned in `package.json`: TypeScript 7 and esbuild; Dependabot bumps them.
@@ -227,7 +227,7 @@ lines, with the same behaviour and the same page (`templates/builder.html`). `ts
   (the open draft, the category shown, the undo stack), so the other modules share one place instead of globals.
   `types.ts` names every shape: the form, a draft, the quiz JSON in and out, the server's replies. `form.ts` and
   `check.ts` are pure (the form's conversions and the check before saving); `render.ts`, `actions.ts`,
-  `autosave.ts`, `save.ts`, `start.ts`, `audio.ts`, `pictures.ts`, `clip.ts`, `importer.ts` and `board.ts` each
+  `autosave.ts`, `save.ts`, `start.ts`, `picker.ts`, `audio.ts`, `pictures.ts`, `clip.ts`, `importer.ts` and `board.ts` each
   own one part of the page, and set up their own listeners from `main.ts`. No module touches the page when it loads.
 - **The server's JSON is typed by hand** in `types.ts` for now. Step 3 replaces those types with ones generated
   from the Pydantic models.
@@ -235,8 +235,7 @@ lines, with the same behaviour and the same page (`templates/builder.html`). `ts
   bundle first. The `Dockerfile` has a `node:24-slim` stage that runs `npm ci` and `npm run check`, and only
   `static/build/` is copied into the Python image. The stage runs on the build machine's platform, so the arm64
   image doesn't build JavaScript under emulation.
-- **Only Docker is deployed.** `deploy/kviss.service` is gone, [deploy.md](../deploy.md) is Docker-only, with a
-  section for moving an existing systemd install, and CI tests Python 3.14 only. `ruff.toml` still checks for
+- **Only Docker is deployed.** `deploy/kviss.service` is gone, [deploy.md](../deploy.md) is Docker-only, and CI tests Python 3.14 only. `ruff.toml` still checks for
   3.11 syntax: raising it turns `kviss/game`'s `TypeAlias` annotations into `type` statements, a change of its own.
 - **Still to do:** the other pages' JavaScript (`app.js`, `buzz.js`, the host panel) is unchanged, and moves to
   TypeScript with step 3, when those pages move to the snapshot and command API.

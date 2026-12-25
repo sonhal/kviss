@@ -8,7 +8,10 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
    The lobby replaces the manual list for this game. Use a server address everyone can reach, such as a
    shared Wi-Fi address or your public HTTPS domain. A QR code for localhost only works on the host device.
 2. Each player or team scans the QR code or opens the invitation link on a phone or computer, enters a unique
-   name and taps **Bli med**. Keep the tab open. The same browser can reopen the link using its cookie.
+   name and taps **Bli med**. Keep the tab open. If it closes, open the link again in the same browser to
+   get back in: a cookie remembers the player for 30 days, also after the browser itself has been closed. Another
+   browser, a private window that was closed or cleared site data can't get back in on its own: see
+   [A player who can't get back in](#a-player-who-cant-get-back-in) below.
    JavaScript is needed for live updates. The host sees the names as people join.
 3. With 1–30 players registered, choose **Start spillet** to close registration and show the board.
    On a regular question, **Svar** lights up on eligible devices. The first valid tap the server receives
@@ -19,6 +22,14 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
 
 Returning to the board cancels the live turn. Reloading a question keeps the turn. After a server restart,
 players keep their places and scores, but the host needs to reopen the question for a fresh buzz.
+
+### A player who can't get back in
+
+A player who opens the link in another browser or app, on another phone, or after clearing site data gets
+*Påmeldingen er stengt* once the game has started. Open **Admin** (⚙), find **Spillernes enheter** and choose
+**Ny enhet** next to the player. The new device scans the QR code (or opens the link) and taps **Fortsett som …**.
+The link works once, for 10 minutes, and only for that player. The player keeps their name and score, and the
+device they had before stops working. The link is shown only on that page: make a new one if you need it again.
 
 ### Final Jeopardy on player devices
 
@@ -36,8 +47,8 @@ The host can fill in a missing wager or answer but cannot replace a submission. 
 nothing. The host can still record a missing answer after time runs out, up to the first reveal.
 
 Once everyone has answered or time is up, **Vis første svar** reveals the lowest-scoring player's answer
-alongside the correct answer. Mark it ✓ or ✗ to show their wager and updated score, then reveal the next
-player's answer. Wagers stay hidden on the TV, host view and results page until each ruling. Missing answers can
+in large type, with the correct answer above it. Mark it ✓ or ✗ to show their wager while their score counts up or
+down, then reveal the next player's answer. Wagers stay hidden on the TV, host view and results page until each ruling. Missing answers can
 only be marked wrong. Ties follow registration order. **Se sluttresultat** opens the podium after all
 players are judged. The results page includes the revealed answers and wagers.
 
@@ -63,8 +74,8 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   or open registration as described above.
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
   results. Leave it empty to name the game after the quiz. The list shows how
-  many times each quiz has been played and when. Starting a game leaves the others as they are, except one where
-  nothing was scored yet, which is dropped. When the podium is showing, the top bar gets a **Nytt spill** button.
+  many times each quiz has been played and when. Starting a game leaves the others as they are, so several can
+  be played at the same time. End one started by mistake with **Avslutt spill** on its admin page. When the podium is showing, the top bar gets a **Nytt spill** button.
 - **Lag kviss** (`/lag`, linked from the landing page, **Nytt spill**, upload and admin): write a quiz in the
   browser, or open a stored one to change it. See [Building a quiz in the browser](quizzes.md#building-a-quiz-in-the-browser).
 - **Last opp kviss** (`/last-opp`, linked from the landing page, **Nytt spill** and admin): upload one or more quiz
@@ -73,6 +84,11 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   a valid one is saved (or replaces the quiz with the same slug) and links straight to starting a game, a broken
   one is listed with every problem and changes nothing.
 - **Board** (`/brett/<code>`): categories, point values, and live scores. Questions that have been played go dark.
+  The player who chooses the next question has a highlighted gold border and the word **Velger** by their score: the last one
+  to answer right, or to find a Daily Double (whether they answered it right or wrong). When nobody gets a question,
+  the choice stays where it was. Nobody is marked until the first right answer, unless you tick **Trekk hvem som starter** on **Nytt spill**: then
+  the game draws a random player to choose first, when the game starts (with buzzers, when you close the lobby) and
+  again after **Nullstill spill**.
 - **Question** (`/brett/<code>/q/<cat>/<row>`): the question in big text. Tap **Show answer** to reveal the answer to the room.
   Each player has ✓ / ✗ buttons in manual games. With buzzers, only the first player to buzz gets these controls:
   - ✓ adds the question's value and sends you back to the board.
@@ -97,7 +113,8 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   down. **Skriv inn innsatsene** then lets the host type in every team's bet (checked against its score), and only
   then does **Vis svaret** show the correct answer, so nobody can change their paper after seeing it. Each team
   turns its paper and the host taps ✓ (adds the bet) or ✗ (subtracts it), in any order; the teams are listed
-  lowest score first, so the leader comes last. Every result stays on the TV until **Se sluttresultat** goes on to
+  lowest score first, so the leader comes last. The team just judged is shown large in green or red, with its bet
+  while its score counts up or down. Every result stays on the TV until **Se sluttresultat** goes on to
   the podium. If nobody is above 0, the final is skipped. The countdown carries on if the page is reloaded, the host
   view shows the answer and the bets, **Angre** steps back one step at a time, and the results page lists each
   team's bet.
@@ -130,11 +147,24 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   live, updating about a second after you open a question. It shows the question, the answer in large text, their
   pictures (small), who
   has answered wrong and the scores. Its only game controls are for [missing wagers and answers](#final-jeopardy-on-player-devices) in a dynamic final.
-  Log in with the same password. The link is also on the admin page.
+  Log in with the same password. **Vertsvisning** in the top bar of the board and the lobby shows a QR code to scan with
+  that device (not on a narrow screen; without a password, anyone who scans it sees the answers). Each game under
+  **Pågående spill** on the landing page has a **Vertsvisning** button, and the link is also on the admin page.
 - **Music questions**: the question screen gets **▶ Spill av** / **❚❚ Pause** and **↺ Fra start** buttons
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube
   video is never shown, only heard: the player is invisible because its title is often the answer.
+  With buzzers, the clip stops when a player buzzes. It carries on from where it stopped when you tap ✗ or
+  **Vis svar**, also when you paused it yourself, but not if you never played it or it had reached its end.
   See [Music questions](quizzes.md#music-questions).
+- **Background music** (optional): paste the link to a YouTube playlist, or to one long video such as a two-hour mix,
+  under **Bakgrunnsmusikk** on **Nytt spill**. It must be public or unlisted. A playlist is shuffled unless you untick
+  **Tilfeldig rekkefølge**; a video starts over when it ends. The next game suggests the same music. The game then opens at `/brett/<code>/musikk`, with the music playing from the lobby on. It turns itself down
+  during a question, pauses for music questions and the final, and carries on when you are back on the board. The top bar has
+  **❚❚ Musikk** / **▶ Musikk**, **⏭** (for a playlist) and a volume slider (not on a narrow screen). If the browser blocks the sound at first, tap **▶ Musikk**. A board opened
+  without the music has a **🎵 Start musikk** button. Videos in a playlist that can't be played outside YouTube are skipped, and
+  leaving the game (**⌂**) stops the music. It is made for a laptop: an iPhone may not let the music resume by itself,
+  or its volume be changed. The [notes about YouTube](quizzes.md#add-a-youtube-song) apply here too: ads, and the
+  invisible player its API terms don't allow.
 - **Picture questions**: a picture is shown under the question, as big as fits above the buttons. A picture for the
   answer appears with the answer, in the question picture's place. In the final, pictures are shown on the TV only,
   never on the players' phones. See [Picture questions](quizzes.md#picture-questions).
@@ -145,7 +175,11 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
 - **Undo** reverts the last scoring action (up to 50 steps), for when you mis-tap.
 - When every question has been played, the board switches to a **Kahoot-style podium**. **You control the
   reveal:** tap the screen (or the pulsing **Avslør …** button) to raise 3rd place, tap again for 2nd, and once
-  more for the winner and confetti. Places 4+ appear under the podium at the end. Tied teams share a place.
+  more for the winner and confetti. Places 4+ appear under the podium at the end.
+  **Tied teams** share a place and rise together on one tap, however many they are. On a tie for 1st the victory is
+  shared: every winner gets the gold step and the celebration, and the heading turns into
+  **Uavgjort – delt seier!** The button doesn't give that away beforehand. The next place is skipped, so after two
+  winners comes 3rd place.
   Reload the page to replay the reveal, and use **Angre** if the last question was judged wrong.
   (Without JavaScript, the podium plays the same reveal automatically.)
 
@@ -155,7 +189,9 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   Chrome 126+ and Safari 18.2+; other browsers just navigate normally.
 - **Vis svar** reveals the answer in place, without a page reload.
 - Scores count up or down to their new value and flash green or red on the board.
-- The phone screen is kept awake while the page is open (Wake Lock API, which needs HTTPS).
+- The phone screen is kept awake while the page is open (Wake Lock API, which needs HTTPS). iPhones only allow
+  it after a tap, so the host view shows **Hold skjermen på** until the screen is kept on. If the button stays
+  after a tap, the phone refuses; low power mode can cause that.
 - Judge buttons ignore double taps and vibrate briefly on Android.
 - *Reduce motion* in the phone's accessibility settings turns the animations off.
 

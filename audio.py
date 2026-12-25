@@ -32,6 +32,14 @@ class AudioError(MediaError):
     """Not audio the game can play."""
 
 
+class MediaInUse(Exception):
+    """A media file a stored quiz or a game in progress uses, so it can't be deleted. .file is its listing entry."""
+
+    def __init__(self, file):
+        super().__init__(file["name"])
+        self.file = file
+
+
 class FileTooLarge(MediaError):
     def __init__(self, max_size=MAX_AUDIO_UPLOAD):
         super().__init__(f"Filen er for stor (maks {max_size // (1024 * 1024)} MB).")

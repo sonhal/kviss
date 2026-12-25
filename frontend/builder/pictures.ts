@@ -1,8 +1,7 @@
 // Pictures: a question (and the final) can show a picture with the question and another with the answer.
 // Each field is the file's name in the media folder, typed or picked from the pictures already there
-// (a <datalist> filled from GET /lag/bilde), or set by ⤒ Last opp bilde, which sends the file to
-// POST /lag/bilde. The server turns it the right way up, scales it down and stores it without the
-// camera's metadata (images.py).
+// (picker.ts), or set by 📁 Last opp bilde, which sends the file to POST /lag/bilde. The server turns it
+// the right way up, scales it down and stores it without the camera's metadata (images.py).
 
 import { saveSoon } from "./autosave";
 import { isImageName } from "./check";
@@ -11,29 +10,21 @@ import { nextRev, putDraft } from "./drafts";
 import { imageFiles, mediaUrl } from "./files";
 import { picturesAt } from "./form";
 import { editing, page, state } from "./page";
+import { filePicker, pickerId } from "./picker";
 import { megabytes } from "./text";
 import type { Pictures } from "./types";
 import { sendFile, takeFile } from "./upload";
 
-const LIST_ID = "b-image-files";
-
-function renderImageList(): void {
-  const list = document.getElementById(LIST_ID);
-  list?.replaceChildren(...(imageFiles.files ?? []).map((f) => h("option", { value: f.name })));
-}
-
 // place: what the fields are for, in the hint ("finale" says they're never shown on the phones).
 export function pictureFields(path: string, part: Pictures, place = ""): HTMLElement[] {
   const field = (key: keyof Pictures, label: string): HTMLElement => {
-    const id = `b-${path.replaceAll(".", "-")}-${key}`;
+    const id = pickerId(path, key);
     const box = h("div", { class: "builder-picture" },
       h("label", { class: "builder-field", for: id }, h("span", { text: label })),
-      h("input", { id, type: "text", list: LIST_ID, autocomplete: "off", spellcheck: "false",
-        class: "builder-picture-name", "data-path": `${path}.${key}`, value: part[key] || "",
-        placeholder: "Last opp, eller skriv for å søke" }),
+      filePicker("image", path, key, part[key] || "", "Søk, eller last opp", { class: "builder-picture-name" }),
       h("img", { class: "builder-picture-preview", alt: "", hidden: true }),
       h("div", { class: "builder-row" },
-        h("button", { type: "button", class: "tool", "data-action": "picture-upload", text: "⤒ Last opp bilde" }),
+        h("button", { type: "button", class: "tool", "data-action": "picture-upload", text: "📁 Last opp bilde" }),
         h("button", { type: "button", class: "tool", "data-action": "picture-clear", text: "Fjern" }),
         h("input", { type: "file", class: "builder-picture-input", hidden: true,
           accept: "image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" })),
@@ -42,8 +33,9 @@ export function pictureFields(path: string, part: Pictures, place = ""): HTMLEle
     return box;
   };
   return [
-    field("image", "Bilde med spørsmålet"),
-    field("answer_image", "Bilde med svaret"),
+    h("div", { class: "builder-picture-pair" },
+      field("image", "Bilde med spørsmålet"),
+      field("answer_image", "Bilde med svaret")),
     h("p", { class: "muted", text: `JPEG, PNG, WebP eller GIF, maks ${page.maxImageMb} MB. Bildet med svaret erstatter `
       + "bildet med spørsmålet når svaret vises. Bilder lagres snudd riktig vei, mindre og uten GPS-posisjon og "
       + "annen informasjon fra kameraet."
@@ -99,7 +91,7 @@ function uploadPicture(box: HTMLElement, file: File): void {
     progress: (percent) => say(status, `Laster opp «${file.name}» … ${percent} %`),
     failed: done,
     done: (reply) => {
-      if (imageFiles.add(reply.file, 0)) renderImageList();
+      imageFiles.add(reply.file, 0); // the server scales it down: its size is not known here
       if (draft === state.current && box.isConnected) {
         setPicture(box, reply.file);
       } else {
@@ -116,12 +108,6 @@ function uploadPicture(box: HTMLElement, file: File): void {
 
 export function setupPictures(): void {
   const editor = page.editor;
-  editor.append(h("datalist", { id: LIST_ID }));
-  imageFiles.settled = renderImageList;
-
-  editor.addEventListener("focusin", (e) => {
-    if (targetOf(e)?.matches(".builder-picture-name")) imageFiles.fetch();
-  });
   // A name picked from the list, or typed and left: show it.
   editor.addEventListener("change", (e) => {
     const el = targetOf(e);
@@ -132,7 +118,7 @@ export function setupPictures(): void {
     const el = e.target;
     if (!(el instanceof HTMLInputElement) || !el.matches(".builder-picture-name")) return;
     const box = el.closest(".builder-picture");
-    // Picking from the <datalist> fires input with the whole name: show it at once.
+    // Picked from the list, or typed in full: show it at once.
     if (box && imageFiles.has(el.value.trim())) showPicture(box);
   });
   editor.addEventListener("click", (e) => {

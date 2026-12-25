@@ -7,11 +7,11 @@
   <h1>Lag kviss</h1>
   <nav>
     <a class="tool" href="{{ url_for('library.new_game') }}">← Nytt spill</a>
-    <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>
+    <a class="tool" href="{{ url_for('pages.home') }}">⌂ Hjem</a>
   </nav>
 </header>
 
-<main class="admin builder">
+<main class="admin workspace builder">
   <noscript>
     <section>
       <p class="form-error">Kvissbyggeren trenger JavaScript. Du kan i stedet
@@ -37,7 +37,7 @@
         <p class="muted">Utkast lagres i denne nettleseren mens du skriver, og forsvinner når kvissen er lagret.</p>
         <ul class="quiz-list" id="builder-drafts"></ul>
         <p class="muted" id="builder-no-drafts">Ingen utkast.</p>
-        <p><button type="button" class="tool builder-new">＋ Ny kviss</button></p>
+        <p><button type="button" class="start builder-new">＋ Ny kviss</button></p>
       </section>
 
       <section>
@@ -73,6 +73,7 @@
     <form id="builder-editor" class="players-form builder-form" novalidate hidden>
       <div class="builder-bar">
         <button type="button" class="tool builder-back">← Alle utkast</button>
+        <button type="button" class="tool builder-preview-board" data-action="preview">📺 Se brettet</button>
         <details class="builder-more">
           <summary class="tool" aria-label="Flere valg">⋯ Mer</summary>
           <div class="builder-more-menu">
@@ -81,12 +82,12 @@
           </div>
         </details>
       </div>
-      <p class="muted builder-replaces" hidden></p>
+      <p class="builder-replaces" hidden></p>
 
       <label for="b-title"><h2>Tittel</h2></label>
       <input id="b-title" type="text" maxlength="100" data-path="title" autocomplete="off" placeholder="Fredagskviss">
 
-      <details class="builder-settings">
+      <details class="builder-settings disclosure">
         <summary>Innstillinger <span class="muted builder-settings-what"></span></summary>
         <label for="b-players"><h3>Deltakere <span class="muted">(valgfritt)</span></h3></label>
         <p class="muted">Ett lag eller én person per linje. Foreslås når du starter et spill, og kan endres da.</p>
@@ -98,28 +99,23 @@
         hint, og hold svaret kort.</p>
       <div class="builder-layout">
         <nav class="builder-nav" aria-labelledby="b-categories-heading">
-          <label class="builder-cat-select-label">
-            <span class="muted">Kategori</span>
-            <select class="builder-cat-select"></select>
-          </label>
           <ol class="builder-cat-list"></ol>
           <p class="builder-nav-tools">
             <button type="button" class="tool" data-action="cat-add">＋ Ny kategori</button>
-            <button type="button" class="tool" data-action="import">⇲ Hent fra annen kviss</button>
-            <button type="button" class="tool" data-action="preview">⊞ Se brettet</button>
+            <button type="button" class="tool" data-action="import">📥 Hent fra annen kviss</button>
           </p>
         </nav>
         <div class="builder-categories"></div>
       </div>
 
       <h2>Finale</h2>
-      <label class="builder-check"><input type="checkbox" data-path="finalOn"> Med finale
-        <span class="muted">– et ekstra vanskelig spørsmål etter brettet, der lagene satser poeng</span></label>
+      <label class="check"><input type="checkbox" data-path="finalOn">
+        <span>Med finale <span class="muted">– et ekstra vanskelig spørsmål etter brettet, der lagene satser poeng</span></span></label>
       <fieldset class="builder-final" data-loc="final">
         <label>Kategori <input type="text" maxlength="100" data-path="final.category" autocomplete="off"></label>
         <label>Spørsmål <textarea rows="2" maxlength="1000" data-path="final.question"></textarea></label>
         <label>Svar <input type="text" maxlength="1000" data-path="final.answer" autocomplete="off"></label>
-        <details class="builder-pictures"><summary>🖼 Bilder</summary><div class="builder-final-pictures"></div></details>
+        <details class="builder-pictures disclosure"><summary>🖼️ Bilder</summary><div class="builder-final-pictures"></div></details>
       </fieldset>
 
       <div class="builder-problems upload-failed" role="alert" tabindex="-1" hidden>
@@ -162,8 +158,8 @@
         </div>
       </div>
       <div class="builder-dialog-foot builder-import-foot" hidden>
-        <label class="builder-field"><span>Legg de valgte spørsmålene i</span>
-          <select class="builder-import-target"></select></label>
+        <fieldset class="builder-import-where"><legend>Legg de valgte spørsmålene i</legend>
+          <div class="builder-import-target choices choices-row"></div></fieldset>
         <button type="button" class="start" data-import="add-selected" disabled>Legg til spørsmål</button>
         <p class="builder-import-limit" aria-live="polite"></p>
       </div>

@@ -6,12 +6,18 @@
   attacks (CSRF) from other pages open in the same browser.
 - Set `KVISS_PASSWORD` to keep host controls and answers private. The invitation at `/spill/<code>`, its
   status and buzzer endpoints and the static files the player page loads are accessible without that password.
-  Anyone with the link can register while the lobby is open. A random HttpOnly cookie identifies the player
-  for status and buzz requests. Keep the invitation within the group. The code in the link is the game's code:
+  Anyone with the link can register while the lobby is open. A random HttpOnly cookie, kept for 30
+  days, identifies the player for status and buzz requests. Keep the invitation within the group. The code in the link is the game's code:
   four characters from a 32-letter alphabet, about a million possibilities. That is short enough to read off the
   TV, but a script could guess it, so it only protects registration while the lobby is open (usually a few
   minutes, and every name that joins shows on the TV). After the lobby closes, only a registered device's cookie
-  can buzz or answer. The invitation stops working when the game is ended early. Without a password anyone can open
+  can buzz or answer. The cookie only holds a random secret; the game keeps its SHA-256 hash.
+  **Ny enhet** on the admin page (host password) makes a one-time link that moves a player to a new device: a
+  random 128-bit secret in the path, of which the game keeps only the hash, that works once, for 10 minutes, for
+  that one player, and replaces the player's earlier link. Opening it only shows a button, so a chat app's link
+  preview can't use it up; the button gives the device a new cookie and the player's old device is let go. The
+  link is in the proxy's access log if it keeps one, but is useless once used or out of time. The invitation
+  stops working when the game is ended early. Without a password anyone can open
   the host pages too.
 - **Join key** (`KVISS_JOIN_KEY`, for a site behind a login proxy such as Authelia). The players' links become
   `/spill/<key>-<code>` (also accepted without the hyphen and in any letter case), and a link without the right key
@@ -24,6 +30,21 @@
   6), so the key can't change what the proxy rule matches; the app won't start with any other value. To change it,
   set the new key in both places and restart kviss and Caddy between games: the old links stop working, and so
   do the cookies of players who joined with them.
+- **The MCP endpoint for Claude** (`/mcp`, off unless `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL` are set) doesn't
+  use the host password. It accepts only signed JWT access tokens (`typ: at+jwt`) from the configured
+  authorization server: the signature must match a key the server publishes (fetched from its metadata;
+  asymmetric algorithms only, never `none` or HMAC), and the issuer, the audience (this endpoint's URL) and the
+  expiry must match. An unknown key id fetches the keys again at most once a minute, so forged tokens can't make
+  kviss hammer the server. A token opens only the quiz tools, never the rest of the app, and the password
+  doesn't open `/mcp`. Who may get a token is decided by the authorization server. Saves go through the same
+  checks as uploads, and saves and deletes are logged with the token's user. See [claude.md](claude.md).
+- **Downloads for Claude** (`add_media_from_url`, `kviss/download.py`) are the one place kviss's server fetches a URL
+  chosen from outside, so they are kept away from the server's own network (SSRF): `https` on port 443 only, no
+  credentials in the URL, every address of the host must be public (`ipaddress.is_global`, IPv4-mapped IPv6
+  addresses unwrapped first), the connection is pinned to the checked address with TLS verified for the host
+  name (no DNS rebinding), redirects are followed by hand and checked again (at most 3), and there are read
+  timeouts and a deadline. Environment proxy settings are not used. What is stored goes through the upload path
+  (`save_upload`: size limits and `KVISS_MEDIA_MAX_MB`, then audio sniffing or Pillow re-encoding).
 - The quiz API, the upload page and the quiz builder need the host password. Request bodies over 1 MB are refused (`413`). Further
   protection of `/api/` (rate limits, IP allow-lists) belongs in the Caddy config in front of the app.
 - All input is parsed by Pydantic models in `schemas.py` before the app uses it. An upload is checked in full
@@ -36,6 +57,9 @@
   edits is embedded with Jinja's `tojson`, which escapes `<`, `>` and `&` so a question can't end the script tag.
 - Builder drafts are stored unencrypted in the browser's `localStorage`, outside the password. Anyone who can use
   that browser profile can read them, so on a shared computer, save or delete drafts when you're done.
+- Background music: only the ID of a playlist or video (`A-Z a-z 0-9 _ -`) is kept from the link the host pastes, so it can't point
+  the player at anything else. `/brett/<code>/musikk` shows the game in a frame on the same origin. If your proxy sends
+  `X-Frame-Options: DENY` or a CSP with `frame-ancestors 'none'`, that page falls back to the board without music; use `SAMEORIGIN` or `'self'`.
 - A `youtube` value must be exactly an 11-character ID (`A-Z a-z 0-9 _ -`), so the quiz file can't point the
   player at anything else. `/media/<code>/` serves only the audio files and pictures that game's quiz names, from
   inside the `media/` folder, and is behind the same password as everything else, so the players' phones can't load
@@ -46,7 +70,7 @@
 - Every response has `X-Content-Type-Options: nosniff`, so a browser uses the type the server sends (taken from the
   extension, which an upload sets from the file's contents) and never guesses another one from the bytes. SVG is
   never accepted as a picture: an SVG opened on its own is a page on kviss's origin that can run scripts.
-- **Audio uploads** (`POST /lag/lyd`, the builder's **⤒ Last opp lydfil**) need the password and pass the same-origin
+- **Audio uploads** (`POST /lag/lyd`, the builder's **📁 Last opp lydfil**) need the password and pass the same-origin
   check. It is the only route that accepts bodies over 1 MB, up to 25 MB, and it checks the size again while it
   copies the file. The file's type is decided from its contents (`audio.py`: MP3 and ADTS frame headers, the RIFF/WAVE
   header, the MP4 box tree with an AAC sound track), never from its name or the browser's `Content-Type`, so the
@@ -56,7 +80,7 @@
   refused upload leaves nothing behind. There is no quota unless `KVISS_MEDIA_MAX_MB` is set: without it, anyone
   with the password can fill the disk 25 MB at a time. Werkzeug buffers uploads over 500 kB in a temporary file (in
   `/tmp`, which is memory in the Docker setup).
-- **Picture uploads** (`POST /lag/bilde`, the builder's **⤒ Last opp bilde**, and pictures on **Mediefiler**) follow
+- **Picture uploads** (`POST /lag/bilde`, the builder's **📁 Last opp bilde**, and pictures on **Mediefiler**) follow
   the same rules, up to 20 MB, and are then **decoded and written anew** with Pillow (`images.py`) instead of being
   stored as they came:
   - Only Pillow's JPEG, PNG, WebP and GIF decoders are tried (`Image.open(formats=…)`). Pillow can read dozens of

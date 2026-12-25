@@ -11,16 +11,19 @@ from typing import ClassVar
 from kviss.game import (
     GUEST,
     HOST,
+    INVITE_MINUTES,
     KINDS,
     UNDO_LIMIT,
     AdjustScore,
     Buzz,
     CloseLobby,
     CommandError,
+    ConnectDevice,
     Context,
     FinishFinal,
     Forbidden,
     GameData,
+    InviteDevice,
     Judge,
     JudgeFinal,
     PlaceWager,
@@ -136,6 +139,63 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(game.state.history, [])
 
 
+class PickerTest(unittest.TestCase):
+    """Who chooses the next question."""
+
+    def test_the_last_right_answer_chooses(self):
+        game = make_game()
+        self.assertIsNone(game.next_picker())  # nobody has answered yet
+        game = apply(game, Judge(tile=Tile(0, 0), result="wrong", player=0), ctx())
+        self.assertIsNone(game.next_picker())
+        game = apply(game, Judge(tile=Tile(0, 0), result="correct", player=1), ctx())
+        self.assertEqual(game.next_picker(), 1)
+        game = apply(game, Judge(tile=Tile(0, 1), result="nobody"), ctx())
+        self.assertEqual(game.next_picker(), 1)  # nobody got it: the choice stays
+        game = apply(apply(game, Undo(), ctx()), Undo(), ctx())
+        self.assertIsNone(game.next_picker())
+
+    def test_nothing_left_to_choose(self):
+        game = make_game()
+        for tile in game.tiles():
+            game = apply(game, Judge(tile=tile, result="correct", player=0), ctx())
+        self.assertIsNone(game.next_picker())
+
+    def test_a_daily_double_leaves_the_choice_with_its_finder(self):
+        game = make_game(daily_doubles=[Tile(1, 0)])
+        game = apply(game, PlaceWager(tile=Tile(1, 0), player=0, amount=100), ctx())
+        game = apply(game, Judge(tile=Tile(1, 0), result="wrong", player=0), ctx())
+        self.assertEqual(game.next_picker(), 0)
+
+    def test_the_game_draws_who_starts(self):
+        drawn = {new_state(QUIZ, 3, draw_starter=True, rng=random.Random(seed)).picker for seed in range(50)}
+        self.assertEqual(drawn, {0, 1, 2})
+        self.assertIsNone(new_state(QUIZ, 3).picker)
+
+    def test_with_devices_the_draw_waits_for_the_lobby_to_close(self):
+        game = GameData({**QUIZ, "players": []}, new_state(QUIZ, 0, dynamic=True, draw_starter=True))
+        for name in ("Ada", "Bo", "Cy"):
+            game = apply(game, Register(name=name, device=f"dev-{name}"), ctx(GUEST))
+        self.assertIsNone(game.next_picker())
+        drawn = {apply(game, CloseLobby(), ctx(seed=seed)).next_picker() for seed in range(50)}
+        self.assertEqual(drawn, {0, 1, 2})
+
+    def test_reset_draws_again(self):
+        game = make_game()
+        game.state.draw_starter = True
+        self.assertEqual({apply(game, Reset(), ctx(seed=seed)).next_picker() for seed in range(50)}, {0, 1})
+        game = apply(game, Judge(tile=Tile(0, 0), result="correct", player=1), ctx())
+        game.state.draw_starter = False
+        self.assertIsNone(apply(game, Reset(), ctx()).next_picker())
+
+    def test_saved_with_the_game(self):
+        game = make_game()
+        game.state.draw_starter, game.state.picker = True, 0
+        game = apply(game, Judge(tile=Tile(0, 0), result="correct", player=1), ctx())
+        state = State.from_json(json.loads(json.dumps(game.state.to_json())))
+        self.assertEqual(state, game.state)
+        self.assertEqual(apply(GameData(game.quiz, state), Undo(), ctx()).next_picker(), 0)
+
+
 class ActorTest(unittest.TestCase):
     def test_a_device_acts_only_for_its_own_player(self):
         game = make_game(room=True)
@@ -204,10 +264,14 @@ class FinalTest(unittest.TestCase):
         with self.assertRaises(Refused):
             apply(game, SetFinalWagers(wagers={0: 100}), ctx())  # Bo has no bet
         game = apply(game, SetFinalWagers(wagers={0: 100, 1: 50}), ctx())
+        self.assertIsNone(game.final_last_judged())
         game = apply(game, JudgeFinal(player=1, correct=False), ctx())
+        self.assertEqual(game.final_last_judged(), 1)
         with self.assertRaises(Stale):
             apply(game, FinishFinal(), ctx())  # Ada isn't judged yet
         game = apply(game, JudgeFinal(player=0, correct=True), ctx())
+        self.assertEqual(game.final_last_judged(), 0)
+        self.assertEqual(apply(game, Undo(), ctx()).final_last_judged(), 1)
         game = apply(game, FinishFinal(), ctx())
         self.assertEqual(game.state.scores, [200, 150])
         self.assertTrue(game.is_over())
@@ -229,6 +293,93 @@ class FinalTest(unittest.TestCase):
             apply(game, JudgeFinal(player=1, correct=False), ctx())
         game = apply(game, JudgeFinal(player=0, correct=True), ctx())
         self.assertEqual(game.state.scores[0], 150)
+
+
+class ReconnectTest(unittest.TestCase):
+    """A player whose device lost its cookie gets back in with a one-time link from the host."""
+
+    def setUp(self):
+        self.game = make_game(room=True)
+
+    def invite(self, player=0, invite="link", now=NOW):
+        self.game = apply(self.game, InviteDevice(player=player, invite=invite), ctx(now=now))
+
+    def connect(self, invite="link", device="new-phone", now=NOW):
+        self.game = apply(self.game, ConnectDevice(invite=invite, device=device), ctx(GUEST, now))
+
+    def test_the_link_moves_the_player_to_the_new_device(self):
+        self.invite()
+        self.assertEqual(self.game.invited_player("link", NOW), 0)
+        self.connect()
+        # The old device is let go, the other players keep theirs, and the link is used up.
+        self.assertEqual(self.game.state.room.devices, {"dev-Bo": 1, "new-phone": 0})
+        self.assertIsNone(self.game.invited_player("link", NOW))
+        with self.assertRaises(Refused):
+            self.connect(device="another-phone")
+        self.assertEqual(self.game.players, ["Ada", "Bo"])
+        self.assertEqual(self.game.state.scores, [0, 0])
+
+    def test_the_new_device_plays_on(self):
+        self.invite()
+        self.connect()
+        self.game = apply(self.game, Show(tile=Tile(0, 0)), ctx())
+        self.game = apply(self.game, Buzz(player=0, turn=self.game.live.turn), ctx(player_actor(0)))
+        self.assertEqual(self.game.live.buzzer, 0)
+
+    def test_the_link_runs_out(self):
+        self.invite()
+        late = NOW + timedelta(minutes=INVITE_MINUTES, seconds=1)
+        self.assertIsNone(self.game.invited_player("link", late))
+        with self.assertRaises(Refused):
+            self.connect(now=late)
+        self.connect(now=NOW + timedelta(minutes=INVITE_MINUTES - 1))
+        self.assertEqual(self.game.state.room.devices["new-phone"], 0)
+
+    def test_a_new_link_replaces_the_last_one_for_that_player(self):
+        self.invite(invite="first")
+        self.invite(player=1, invite="for-bo")
+        self.invite(invite="second")
+        with self.assertRaises(Refused):
+            self.connect(invite="first")
+        self.connect(invite="second")
+        self.connect(invite="for-bo", device="bo-phone")
+        self.assertEqual(self.game.state.room.devices, {"new-phone": 0, "bo-phone": 1})
+
+    def test_links_out_of_time_are_dropped(self):
+        self.invite(player=1, invite="old")
+        self.invite(invite="new", now=NOW + timedelta(minutes=INVITE_MINUTES + 1))
+        self.assertEqual(set(self.game.state.room.invites), {"new"})
+
+    def test_only_the_host_makes_links_and_only_a_new_device_uses_them(self):
+        for actor in (GUEST, player_actor(0), player_actor(1)):
+            with self.assertRaises(Forbidden):
+                apply(self.game, InviteDevice(player=0, invite="link"), ctx(actor))
+        self.invite()
+        for actor in (HOST, player_actor(0), player_actor(1)):
+            with self.assertRaises(Forbidden):
+                apply(self.game, ConnectDevice(invite="link", device="x"), ctx(actor))
+
+    def test_in_the_lobby(self):
+        game = GameData({**QUIZ, "players": []}, new_state(QUIZ, 0, dynamic=True))
+        game = apply(game, Register(name="Ada", device="a"), ctx(GUEST))
+        game = apply(game, InviteDevice(player=0, invite="link"), ctx())
+        game = apply(game, ConnectDevice(invite="link", device="b"), ctx(GUEST))
+        self.assertEqual(game.state.room.devices, {"b": 0})
+        self.assertTrue(game.waiting)
+
+    def test_not_in_a_game_without_devices_or_for_a_player_who_isnt_there(self):
+        with self.assertRaises(Refused):
+            apply(make_game(), InviteDevice(player=0, invite="link"), ctx())
+        with self.assertRaises(Stale):
+            self.invite(player=2)
+
+    def test_undo_and_reset_leave_the_devices(self):
+        self.game = apply(self.game, AdjustScore(player=1, delta=100), ctx())
+        self.invite()
+        self.connect()
+        for command in (Undo(), Reset()):
+            self.game = apply(self.game, command, ctx())
+            self.assertEqual(self.game.state.room.devices, {"dev-Bo": 1, "new-phone": 0})
 
 
 class StoredStateTest(unittest.TestCase):
@@ -253,6 +404,13 @@ class StoredStateTest(unittest.TestCase):
                            "question_at": None},
                  "history": []}
         self.assertEqual(State.from_json(paper).to_json(), paper)
+
+    def test_reconnect_links_are_saved(self):
+        stored = {**self.DEVICE_GAME, "room": {"open": False, "devices": {"abc": 0},
+                                               "invites": {"h": {"player": 1, "expires": NOW.isoformat()}}}}
+        state = State.from_json(json.loads(json.dumps(stored)))
+        self.assertEqual(state.room.invites["h"].player, 1)
+        self.assertEqual(state.to_json(), stored)
 
     def test_games_from_before_daily_doubles_and_the_final(self):
         old = {"scores": [100, 0], "used": {"0-0": 0}, "wrong": {}, "history": [{"scores": [0, 0], "used": {}}]}
@@ -301,6 +459,9 @@ class AllowedActionsTest(unittest.TestCase):
         values = ["0", "100", "999"]
         make = {
             "register": lambda: [Register(name=n, device=f"new-{n}") for n in (f"Ny{len(game.players)}", "Ada")],
+            "invite_device": lambda: [InviteDevice(player=p, invite=f"link-{p}") for p in players],
+            "connect_device": lambda: [ConnectDevice(invite=i, device="new-phone")
+                                       for i in [*(game.room.invites if game.room else ()), "no-such-link"]],
             "close_lobby": lambda: [CloseLobby()],
             "show": lambda: [Show()],
             "buzz": lambda: [Buzz(player=p, turn=t) for p in players for t in turns],

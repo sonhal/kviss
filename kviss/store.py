@@ -38,9 +38,10 @@ CREATE TABLE IF NOT EXISTS games (
     ended_at   TEXT,                    -- when it was ended early (Avslutt, or a new game); NULL otherwise
     finished_at TEXT,                   -- when the winner was announced; NULL while unfinished (undo clears it)
     code       TEXT                     -- the game's address: /brett/<code>, /spill/<code>, ... (see new_code)
+    music      TEXT                     -- JSON {"playlist" or "video": YouTube ID, "shuffle": bool}; NULL = none
 );
 CREATE INDEX IF NOT EXISTS games_by_quiz ON games (quiz_id);
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 """
 
 
@@ -84,6 +85,9 @@ class Store:
                 for row in db.execute("SELECT id FROM games ORDER BY id").fetchall():
                     db.execute("UPDATE games SET code = ? WHERE id = ?", (new_code(db), row["id"]))
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS games_by_code ON games (code)")
+            # Version 4 databases have no background music.
+            if "music" not in {col["name"] for col in db.execute("PRAGMA table_info(games)")}:
+                db.execute("ALTER TABLE games ADD COLUMN music TEXT")
 
     @contextmanager
     def _db(self):
@@ -98,12 +102,22 @@ class Store:
 
     # --- quizzes -----------------------------------------------------------
 
-    def save_quiz(self, quiz):
-        """Insert, or replace the quiz with the same slug. Returns True if it is new."""
+    def save_quiz(self, quiz, expected_updated_at=None, create_only=False):
+        """Insert, or replace the quiz with the same slug. Returns True if it is new.
+
+        Raises LookupError, saving nothing, if create_only and the slug is taken, or if expected_updated_at is
+        given and the stored quiz's updated_at is no longer that (it was changed or deleted since it was read).
+        """
         data = {k: v for k, v in quiz.items() if k != "slug"}
         stamp = now()
         with self._db() as db:
-            new = db.execute("SELECT 1 FROM quizzes WHERE slug = ?", (quiz["slug"],)).fetchone() is None
+            row = db.execute("SELECT updated_at FROM quizzes WHERE slug = ?", (quiz["slug"],)).fetchone()
+            new = row is None
+            if create_only and not new:
+                raise LookupError(f"there is already a quiz with the slug {quiz['slug']!r}")
+            if expected_updated_at is not None and (new or row["updated_at"] != expected_updated_at):
+                raise LookupError(f"quiz {quiz['slug']!r} was changed or deleted since it was read; "
+                                  "read it again and redo the change")
             db.execute(
                 "INSERT INTO quizzes (slug, title, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?) "
                 "ON CONFLICT (slug) DO UPDATE SET title = excluded.title, data = excluded.data, "
@@ -165,28 +179,28 @@ class Store:
 
     # --- games -------------------------------------------------------------
 
-    def start_game(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False):
+    def start_game(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False, music=None,
+                   draw_starter=False):
         """Start a new game, with `daily_doubles` Daily Doubles hidden on the board, and Final Jeopardy
-        with a countdown of `final_seconds` (0 = none) if the quiz has a final question.
+        with a countdown of `final_seconds` (0 = none) if the quiz has a final question. `music` is the
+        background music, {"playlist" or "video": YouTube ID, "shuffle": bool}, or None.
+        `draw_starter`: the game draws who chooses the first question.
 
-        Other games in progress carry on: they can still be played, and end when they are finished or
-        with Avslutt. Only those where nothing was scored are dropped, so a game started by mistake
-        doesn't stay around. Returns (the new game's row, the ids of the dropped games), or None if
-        there is no such quiz."""
+        Other games in progress carry on, also those where nothing is scored yet: that may be a lobby with
+        players in it, or a first question, on another TV. They end when they are finished or with Avslutt.
+        Returns the new game's row, or None if there is no such quiz."""
         with self._db() as db:
             quiz = db.execute("SELECT id, data FROM quizzes WHERE slug = ?", (slug,)).fetchone()
             if quiz is None:
                 return None
-            dropped = [row["id"] for row in db.execute(
-                "SELECT id, state FROM games WHERE ended_at IS NULL AND finished_at IS NULL")
-                if not json.loads(row["state"])["history"]]
-            db.executemany("DELETE FROM games WHERE id = ?", [(i,) for i in dropped])
-            state = new_state(json.loads(quiz["data"]), len(players), daily_doubles, final_seconds, dynamic)
+            state = new_state(json.loads(quiz["data"]), len(players), daily_doubles, final_seconds, dynamic,
+                              draw_starter)
             game_id = db.execute(
-                "INSERT INTO games (quiz_id, quiz, name, players, state, started_at, code) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO games (quiz_id, quiz, name, players, state, started_at, code, music) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (quiz["id"], quiz["data"], name or None, json.dumps(players, ensure_ascii=False),
-                 json.dumps(state.to_json()), now(), new_code(db))).lastrowid
-            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone(), dropped
+                 json.dumps(state.to_json()), now(), new_code(db), json.dumps(music) if music else None)).lastrowid
+            return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
 
     def end_game(self, game_id):
         """Avslutt: end a game that is still in progress. Returns when, or None if it already was over."""
@@ -240,6 +254,11 @@ class Store:
             if final:
                 return final["seconds"]
         return None
+
+    def last_music(self):
+        """The background music of the latest game, or None if it had none."""
+        row = self.latest_game()
+        return json.loads(row["music"]) if row and row["music"] else None
 
     def last_players(self):
         with self._db() as db:

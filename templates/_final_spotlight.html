@@ -1,0 +1,41 @@
+{# The final's answer phase, shared by paper and device finals. #}
+
+{# The category, question and answer, kept small: the teams' own answers and bets are the show. #}
+{% macro facts(quiz, media_url) %}
+{% set picture = quiz.final.answer_image or quiz.final.image %}
+<div class="finale-facts">
+  {% if picture %}<img class="clue-image" src="{{ media_url }}"
+                       alt="{{ 'Bilde til svaret' if quiz.final.answer_image else 'Bilde til spørsmålet' }}">{% endif %}
+  <div>
+    <p class="finale-label">Finale · <span class="gold">{{ quiz.final.category }}</span></p>
+    <p class="finale-question">{{ quiz.final.question }}</p>
+    <p class="clue-answer">Fasit: {{ quiz.final.answer }}</p>
+  </div>
+</div>
+{% endmacro %}
+
+{# A device final's typed answer, as big as its length allows. #}
+{% macro typed_answer(text) %}
+<p class="finale-answer{% if text and text|length > 120 %} longest{% elif text and text|length > 40 %} long{% endif %}{% if not text %} missing{% endif %}">
+  {{- text or "Ikke levert" }}</p>
+{% endmacro %}
+
+{# The team judged last: its bet comes out while app.js counts its score up or down. #}
+{% macro verdict(game, p) %}
+{% set ok = game.final_result(p) %}
+<section class="finale-spotlight {{ 'ok' if ok else 'bad' }}" aria-label="Siste resultat">
+  <p class="finale-name">{{ game.players[p] }}</p>
+  {% if game.device_final() %}{{ typed_answer(game.final_answer(p)) }}{% endif %}
+  <p class="finale-payout">
+    <span class="finale-wager pop-in"><small>Satset</small> {{ '✓ +' if ok else '✗ −' }}{{ game.final_wager(p) }}</span>
+    <span class="finale-total"><strong data-final-score="{{ p }}">{{ game.state.scores[p] }}</strong> poeng</span>
+  </p>
+</section>
+{% endmacro %}
+
+{# A team judged earlier. #}
+{% macro judged(game, p) %}
+<li class="{{ 'ok' if game.final_result(p) else 'bad' }}"><span class="player-name">{{ game.players[p] }}</span>
+  {{ '✓ +' if game.final_result(p) else '✗ −' }}{{ game.final_wager(p) }}
+  → <strong>{{ game.state.scores[p] }} poeng</strong></li>
+{% endmacro %}

@@ -100,12 +100,33 @@ class Final:
         return data
 
 
+@dataclass(frozen=True)
+class Invite:
+    """A one-time link from the host that moves a player to a new device, until `expires` (ISO time)."""
+
+    player: Player
+    expires: str
+
+
 @dataclass
 class Room:
     """Players who join on their own devices. open: the lobby takes new players."""
 
     open: bool
     devices: dict[str, Player] = field(default_factory=dict)  # sha256 of the device's cookie -> player
+    invites: dict[str, Invite] = field(default_factory=dict)  # sha256 of a reconnect link's secret -> its invite
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Room:
+        """Games saved before reconnect links existed have no invites."""
+        return cls(open=data["open"], devices=dict(data["devices"]),
+                   invites={k: Invite(i["player"], i["expires"]) for k, i in data.get("invites", {}).items()})
+
+    def to_json(self) -> dict[str, Any]:
+        data: dict[str, Any] = {"open": self.open, "devices": dict(self.devices)}
+        if self.invites:  # only while a link is out, so other games' rooms look as they always have
+            data["invites"] = {k: {"player": i.player, "expires": i.expires} for k, i in self.invites.items()}
+        return data
 
 
 Actor: TypeAlias = str
@@ -138,6 +159,8 @@ class Snapshot:
     wagers: dict[Tile, Wager] | None = None
     final: Final | None = None
     has_final: bool = False  # whether "final" was recorded (None is a recorded value: no final)
+    picker: Player | None = None
+    has_picker: bool = False  # whether "picker" was recorded (None is a recorded value: not known)
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Snapshot:
@@ -149,6 +172,8 @@ class Snapshot:
             wagers=_wagers_from_json(data["wagers"]) if "wagers" in data else None,
             final=Final.from_json(data["final"]) if data.get("final") else None,
             has_final="final" in data,
+            picker=data.get("picker"),
+            has_picker="picker" in data,
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -163,6 +188,8 @@ class Snapshot:
             data["wagers"] = _wagers_to_json(self.wagers)
         if self.has_final:
             data["final"] = self.final.to_json() if self.final else None
+        if self.has_picker:
+            data["picker"] = self.picker
         data["actor"] = self.actor
         return data
 
@@ -179,6 +206,8 @@ class State:
     final: Final | None = None  # None: no Final Jeopardy
     history: list[Snapshot] = field(default_factory=list)  # for undo, oldest first
     room: Room | None = None  # None: the host typed in the players
+    picker: Player | None = None  # who chooses the next question; None: not known (nobody has answered right yet)
+    draw_starter: bool = False  # the game draws who chooses first, when it starts and after a reset
 
     @classmethod
     def fresh(cls, n_players: int, daily_doubles: list[Tile] | None = None, final_seconds: int = 0) -> State:
@@ -197,7 +226,9 @@ class State:
             wagers=_wagers_from_json(data.get("wagers", {})),
             final=Final.from_json(final) if final else None,
             history=[Snapshot.from_json(s) for s in data.get("history", [])],
-            room=Room(open=room["open"], devices=dict(room["devices"])) if room else None,
+            room=Room.from_json(room) if room else None,
+            picker=data.get("picker"),
+            draw_starter=data.get("draw_starter", False),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -211,7 +242,11 @@ class State:
             "history": [s.to_json() for s in self.history],
         }
         if self.room is not None:
-            data["room"] = {"open": self.room.open, "devices": dict(self.room.devices)}
+            data["room"] = self.room.to_json()
+        if self.picker is not None:
+            data["picker"] = self.picker
+        if self.draw_starter:
+            data["draw_starter"] = True
         return data
 
     def snapshot(self, actor: Actor) -> Snapshot:
@@ -219,7 +254,7 @@ class State:
         return Snapshot(actor=actor, scores=list(self.scores), used=dict(self.used),
                         wrong={t: list(ps) for t, ps in self.wrong.items()},
                         wagers={t: Wager(w.player, w.amount) for t, w in self.wagers.items()},
-                        final=copy.deepcopy(self.final), has_final=True)
+                        final=copy.deepcopy(self.final), has_final=True, picker=self.picker, has_picker=True)
 
     def restore(self, snap: Snapshot) -> None:
         """Go back to a snapshot. Parts it didn't record stay as they are."""
@@ -233,6 +268,8 @@ class State:
             self.wagers = dict(snap.wagers)
         if snap.has_final:
             self.final = copy.deepcopy(snap.final)
+        if snap.has_picker:
+            self.picker = snap.picker
 
 
 @dataclass(frozen=True)

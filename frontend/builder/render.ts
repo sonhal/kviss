@@ -1,12 +1,12 @@
 // Drawing the editor: the category shown, its questions as rows, the open question's fields,
 // the list of categories beside them, the progress, and the problems from the last save.
 
-import { audioPicker } from "./audio";
 import { isDone, missing, placeOf } from "./check";
 import { stopClip } from "./clip";
 import { draftHref } from "./drafts";
-import { h, must, type Attrs, type Child } from "./dom";
+import { choice, h, isField, must, type Attrs, type Child } from "./dom";
 import { getPath, hasPicture, MAX_CATEGORIES, MAX_QUESTIONS, questionAt } from "./form";
+import { filePicker, pickerId } from "./picker";
 import { pictureFields } from "./pictures";
 import { editing, inEditor, page, state } from "./page";
 import { count, listing, when } from "./text";
@@ -30,9 +30,7 @@ export function fillEditor(): void {
     if (el.closest(".builder-categories")) return;
     const value = getPath(draft.quiz, el.dataset.path ?? "");
     if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = Boolean(value);
-    else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
-      el.value = typeof value === "string" ? value : "";
-    }
+    else if (isField(el)) el.value = typeof value === "string" ? value : "";
   });
   renderFinal();
   renderSettings();
@@ -92,7 +90,7 @@ export function renderEditor(): void {
   inEditor(".builder-categories").replaceChildren(cat ? categoryEl(cat, state.activeCat)
     : h("div", { class: "builder-empty" },
       h("p", { class: "muted", text: "Ingen kategorier ennå. Lag en ny, eller hent en fra en annen kviss." }),
-      h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "⇲ Hent fra annen kviss" }))));
+      h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "📥 Hent fra annen kviss" }))));
   markProblems();
   renderProgress();
 }
@@ -107,17 +105,25 @@ export function renderNav(): void {
       cat.questions.some(hasPicture) ? "🖼" : null].filter(Boolean).join(" · ");
   };
   const flagged = new Set(state.problems.filter((p) => p.location[0] === "categories").map((p) => p.location[1]));
-  inEditor(".builder-cat-list").replaceChildren(...cats.map((cat, ci) => h("li", {},
+  const list = inEditor(".builder-cat-list");
+  const scrolled = list.scrollLeft;
+  list.replaceChildren(...cats.map((cat, ci) => h("li", {},
     h("button", { type: "button", class: `builder-cat-pick${flagged.has(ci) ? " has-problem" : ""}`, "data-action": "cat-show",
       "data-index": ci, "aria-current": ci === state.activeCat ? "true" : null },
     h("span", { class: "builder-cat-pick-name", text: categoryName(cat, ci) }),
     h("span", { class: "muted", text: summary(cat) }),
     flagged.has(ci) ? h("span", { class: "visually-hidden", text: " (har feil)" }) : null))));
-  const select = inEditor<HTMLSelectElement>(".builder-cat-select");
-  select.replaceChildren(...cats.map((cat, ci) => h("option", { value: ci,
-    text: `${ci + 1}. ${categoryName(cat, ci)} (${summary(cat)})${flagged.has(ci) ? " – har feil" : ""}` })));
-  select.value = String(state.activeCat);
-  select.disabled = !cats.length;
+  // On a phone the list is a row that scrolls sideways: stay where it was, or go to the category just picked.
+  list.scrollLeft = scrolled;
+  const navCat = `${editing().id}/${state.activeCat}/${cats.length}`;
+  if (state.navCat !== navCat) {
+    state.navCat = navCat;
+    const chip = list.children[state.activeCat];
+    if (chip instanceof HTMLElement && list.scrollWidth > list.clientWidth) {
+      list.scrollLeft += chip.getBoundingClientRect().left - list.getBoundingClientRect().left
+        - (list.clientWidth - chip.offsetWidth) / 2;
+    }
+  }
   inEditor<HTMLButtonElement>('[data-action="cat-add"]').disabled = cats.length >= MAX_CATEGORIES;
 }
 
@@ -191,36 +197,35 @@ function questionBody(q: FormQuestion, path: string, id: string, qi: number, len
       h("span", { text: label }),
       h(tag, { type: tag === "input" ? "text" : null, autocomplete: tag === "input" ? "off" : null,
         "data-path": `${path}.${key}`, value: q[key], ...attrs }));
-  const source = h("select", { "data-path": `${path}.source` },
-    h("option", { value: "", text: "Ingen musikk" }),
-    h("option", { value: "youtube", text: "Et klipp fra YouTube" }),
-    h("option", { value: "audio", text: "En lydfil" }));
   const maxMb = page.maxAudioMb;
-  const music = h("details", { class: "builder-music", open: Boolean(q.source) },
-    h("summary", { text: "♪ Musikk" }),
-    h("label", { class: "builder-field" }, h("span", { text: "Spill av" }), source),
+  const music = h("fieldset", { class: "builder-music" },
+    h("legend", { text: "♪ Musikk" }),
+    h("div", { class: "choices" }, ...choice(pickerId(path, "source"), [
+      { value: "", text: "Ingen" }, { value: "youtube", text: "YouTube" }, { value: "audio", text: "Lydfil" },
+    ], q.source, { "data-path": `${path}.source` })),
     field("YouTube-lenke eller video-ID", "youtube", { placeholder: "https://www.youtube.com/watch?v=…" }),
-    audioPicker(path, q.audio),
+    h("div", { class: "builder-field builder-field-audio" },
+      h("label", { for: pickerId(path, "audio") }, h("span", { text: "Lydfil" })),
+      filePicker("audio", path, "audio", q.audio, "Søk, f.eks. take on me")),
     h("div", { class: "builder-row builder-upload" },
-      h("button", { type: "button", class: "tool", "data-action": "upload", text: "⤒ Last opp lydfil" }),
+      h("button", { type: "button", class: "tool", "data-action": "upload", text: "📁 Last opp lydfil" }),
       h("input", { type: "file", class: "builder-upload-input", hidden: true, accept: "audio/*,.mp3,.m4a,.mp4,.aac,.wav" })),
     h("p", { class: "muted builder-upload-status", "aria-live": "polite", hidden: true }),
     h("p", { class: "muted builder-audio-help",
-      text: "Velg en fil som allerede ligger på serveren (skriv for å søke), eller last opp en ny: "
-        + `MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${maxMb} MB.` }),
+      text: `Velg en fil på serveren, eller last opp en ny: MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${maxMb} MB.` }),
     h("div", { class: "builder-row builder-clip" },
       field("Start", "start", { placeholder: "0:00" }),
       field("Slutt", "end", { placeholder: "slutten" }),
       h("button", { type: "button", class: "tool builder-test", "data-action": "test", text: "▶ Test" })),
     h("p", { class: "muted builder-preview", "aria-live": "polite", hidden: true }));
-  source.value = q.source;
   showMusicFields(music, q.source);
   return h("div", { class: "builder-q-body", id },
-    field("Poeng", "value", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "builder-value" }),
-    field("Spørsmål (hintet som vises)", "question", { rows: 2, maxlength: 1000 }, "textarea"),
-    field("Svar", "answer", { maxlength: 1000 }),
-    h("details", { class: "builder-pictures", open: hasPicture(q) },
-      h("summary", { text: "🖼 Bilder" }), ...pictureFields(path, q)),
+    h("div", { class: "builder-q-main" },
+      field("Poeng", "value", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "builder-value" }),
+      field("Spørsmål (hintet som vises)", "question", { rows: 2, maxlength: 1000 }, "textarea"),
+      field("Svar", "answer", { maxlength: 1000 })),
+    h("details", { class: "builder-pictures disclosure", open: hasPicture(q) },
+      h("summary", { text: "🖼️ Bilder" }), ...pictureFields(path, q)),
     music,
     h("div", { class: "builder-row builder-q-actions" },
       h("button", { type: "button", class: "tool", "data-action": "q-dup", "data-index": qi,
@@ -249,8 +254,6 @@ export function showMusicFields(music: HTMLElement, kind: MusicSource): void {
   must(".builder-upload", music).hidden = kind !== "audio";
   if (kind !== "audio") must(".builder-upload-status", music).hidden = true;
   must(".builder-clip", music).hidden = !kind;
-  must("summary", music).textContent = kind === "youtube" ? "♪ Musikk · YouTube"
-    : kind === "audio" ? "♪ Musikk · lydfil" : "♪ Musikk";
 }
 
 export function showCategory(ci: number, q: number | null = null): void {
@@ -355,7 +358,7 @@ export function reveal(location: Location): void {
   if (!el) return;
   el.closest("details")?.setAttribute("open", "");
   el.scrollIntoView({ block: "center" });
-  (el.matches("input, textarea, select") ? el : el.querySelector<HTMLElement>("input, textarea, select, button"))
+  (el.matches("input, textarea") ? el : el.querySelector<HTMLElement>("input, textarea, button"))
     ?.focus({ preventScroll: true });
 }
 

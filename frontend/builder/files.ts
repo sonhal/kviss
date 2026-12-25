@@ -34,12 +34,11 @@ export class MediaList {
     return Boolean(this.files?.some((f) => f.name === name));
   }
 
-  // A file just uploaded, so it can be found before the list is fetched again. Whether it was new.
-  add(name: string, size: number): boolean {
-    if (!this.files || this.has(name)) return false;
+  // A file just uploaded, so it can be found before the list is fetched again.
+  add(name: string, size: number): void {
+    if (!this.files || this.has(name)) return;
     this.files.push({ name, size, modified: new Date().toISOString(), quizzes: [] });
     this.files.sort((a, b) => a.name.localeCompare(b.name, "nb"));
-    return true;
   }
 }
 

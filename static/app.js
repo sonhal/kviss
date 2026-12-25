@@ -5,15 +5,42 @@
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // --- Keep the phone awake while it is mirrored to the TV -----------------
-  // The Wake Lock API needs HTTPS, and the lock is dropped whenever the page
-  // is hidden, so request it again each time the page becomes visible.
-  async function keepAwake() {
-    if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
-    try { await navigator.wakeLock.request("screen"); } catch (_) { /* denied or unsupported: ignore */ }
+  // --- Background music: tell the page around this one (playlist.js) what is shown --
+  if (parent !== window) {
+    try { parent.kvissMusic?.show(window); } catch (_) { /* framed by another site */ }
   }
-  keepAwake();
-  document.addEventListener("visibilitychange", keepAwake);
+
+  // --- Keep the phone awake while the page is open --------------------------
+  // The Wake Lock API needs HTTPS, and the lock is dropped whenever the page is hidden, so request it
+  // again each time the page becomes visible. Safari on iPhone refuses a request that doesn't come from a
+  // tap, so every tap asks too while there is no lock. Nothing else needs a tap on the host view, so it
+  // shows a button as long as the screen may turn off.
+  if ("wakeLock" in navigator) {
+    const button = document.querySelector("[data-keep-awake]");
+    let lock = null;
+    let asking = false;
+    const keepAwake = async () => {
+      if (lock || asking || document.visibilityState !== "visible") return;
+      asking = true;
+      try {
+        const got = await navigator.wakeLock.request("screen");
+        if (!got.released) {
+          lock = got;
+          got.addEventListener("release", () => {
+            lock = null;
+            if (button) button.hidden = false;
+            // The system can also take it while the page is showing (low battery): try again in a while.
+            setTimeout(keepAwake, 5000);
+          });
+        }
+      } catch (_) { /* refused: the next tap asks again */ }
+      asking = false;
+      if (button) button.hidden = !!lock;
+    };
+    keepAwake();
+    document.addEventListener("visibilitychange", keepAwake);
+    ["touchend", "click", "keydown"].forEach((type) => document.addEventListener(type, keepAwake));
+  }
 
   // --- Board tile zooms into the question (cross-document view transition) --
   // CSS gives the question page's clue the transition name "clue"; giving the
@@ -49,12 +76,59 @@
   // --- Reveal the answer in place -------------------------------------------
   const reveal = document.querySelector("a.reveal");
   const answer = document.querySelector(".clue-answer[hidden]");
-  if (reveal && answer && !document.querySelector("[data-buzz-judge]")) {
+  let clip = null; // a music question's clip, { pause, resume }
+  const showAnswer = () => {
+    if (!reveal || !answer || !answer.hidden) return;
+    reveal.remove();
+    answer.hidden = false;
+    answer.classList.add("pop-in");
+  };
+
+  // A music question stays on the page when the host taps ✗ or Vis svar: a new page would lose the clip and where it
+  // was, and may not be allowed to play sound by itself. The server's page is fetched, and its judge buttons put in.
+  const judging = document.querySelector("footer.judge:not(.done)");
+  let updating = false;
+  const updateInPlace = async (url, options, revealing) => {
+    if (updating) return;
+    updating = true;
+    document.dispatchEvent(new Event("kviss:hold"));
+    try {
+      const res = await fetch(url, { ...options, cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error();
+      const page = new DOMParser().parseFromString(await res.text(), "text/html");
+      const next = page.querySelector("footer.judge:not(.done)");
+      if (!next || new URL(res.url).pathname !== location.pathname
+          || next.hasAttribute("data-buzz-judge") !== judging.hasAttribute("data-buzz-judge")) {
+        location.assign(res.url); // the question is over: show what came instead
+        return;
+      }
+      Object.assign(judging.dataset, next.dataset);
+      judging.replaceChildren(...next.childNodes);
+      if (!page.querySelector("a.reveal")) showAnswer();
+      history.replaceState(null, "", res.url);
+      // Somebody may have buzzed again already: then it is their turn, and the music waits.
+      const contestant = judging.querySelector("[data-contestant]");
+      if (revealing || !contestant || contestant.hidden) clip.resume();
+      document.dispatchEvent(new Event("kviss:release"));
+    } catch (_) {
+      location.reload(); // the server knows whether it was done
+    } finally {
+      updating = false;
+    }
+  };
+
+  if (reveal && answer && document.querySelector("[data-buzz-judge]")) {
+    // The server has to know, to stop new buzzes. Without music, the link does that.
+    reveal.addEventListener("click", (e) => {
+      if (!clip) return;
+      e.preventDefault();
+      updateInPlace(reveal.href, {}, true);
+    });
+  } else if (reveal && answer) {
     reveal.addEventListener("click", (e) => {
       e.preventDefault();
-      reveal.remove();
-      answer.hidden = false;
-      answer.classList.add("pop-in");
+      showAnswer();
+      if (clip) clip.resume();
       // Judging a wrong answer reloads the page; keep the answer visible then.
       document.querySelectorAll('input[name="reveal"]').forEach((i) => { i.value = "1"; });
       history.replaceState(null, "", reveal.href);
@@ -73,6 +147,7 @@
     const bar = music.querySelector(".music-progress");
     const status = music.querySelector(".music-status");
     let player = null; // { play, pause, seek(t), time(), duration(), playing() }
+    let started = false; // the host has played it: only then is there something to resume
 
     music.querySelectorAll(".music-fallback").forEach((el) => el.remove());
     music.querySelector(".music-controls").hidden = false;
@@ -102,8 +177,21 @@
       // Start over if the clip already played to its end (or is before its start).
       if (player.time() < start - 0.5 || (stop && player.time() >= stop - 0.3)) player.seek(start);
       say("");
+      started = true;
       player.play();
     };
+    clip = {
+      pause: () => { if (player && started) { player.pause(); paint(); } },
+      // Carry on from where it stopped, unless it had played to its end.
+      resume: () => {
+        if (!player || !started || player.playing()) return;
+        const stop = stopAt();
+        if (stop && player.time() >= stop - 0.3) return;
+        play();
+        paint();
+      },
+    };
+    document.addEventListener("kviss:buzz", clip.pause); // buzz.js: a player has buzzed, and answers now
     const toggle = () => { if (!player) return; player.playing() ? player.pause() : play(); paint(); };
 
     const ready = (p) => {
@@ -134,7 +222,9 @@
       el.addEventListener("error", () => say("Fant ikke lydfilen."));
       ["play", "pause", "ended", "loadedmetadata"].forEach((ev) => el.addEventListener(ev, paint));
       ready({
-        play: () => el.play().catch(() => say("Lyden startet ikke. Trykk ▶ igjen.")),
+        play: () => el.play().catch((e) => {
+          if (e.name !== "AbortError") say("Lyden startet ikke. Trykk ▶ igjen."); // AbortError: paused before it began
+        }),
         pause: () => el.pause(),
         seek: (t) => { el.currentTime = t; },
         time: () => el.currentTime,
@@ -174,6 +264,9 @@
           events: {
             onReady: () => ready({
               play: () => {
+                // YouTube may remember the volume the background music was turned down to.
+                yt.unMute();
+                yt.setVolume(100);
                 yt.playVideo();
                 // Browsers may block playback; tell the host instead of failing silently.
                 clearTimeout(checkStart);
@@ -183,7 +276,7 @@
                   }
                 }, 4000);
               },
-              pause: () => yt.pauseVideo(),
+              pause: () => { clearTimeout(checkStart); yt.pauseVideo(); },
               seek: (t) => yt.seekTo(t, true),
               time: () => yt.getCurrentTime() || 0,
               duration: () => yt.getDuration() || 0,
@@ -256,6 +349,14 @@
     form.dataset.sent = "1";
     const result = e.submitter && e.submitter.value;
     if (navigator.vibrate) navigator.vibrate(result === "wrong" ? [40, 60, 40] : 30);
+    // A wrong answer leaves the question open, and its music goes on (see updateInPlace).
+    if (result === "wrong" && clip && judging && judging.contains(form)) {
+      e.preventDefault();
+      if (updating) { delete form.dataset.sent; return; }
+      const body = new URLSearchParams(new FormData(form));
+      body.set("result", result);
+      updateInPlace(form.action, { method: "POST", body }, false);
+    }
   });
 
   // --- Sound: drumroll + fanfare, synthesized with the Web Audio API ---------
@@ -447,10 +548,9 @@
   }
 
   // --- Animated numbers -----------------------------------------------------
-  function countTo(el, from, to, delayMs = 0) {
+  function countTo(el, from, to, delayMs = 0, duration = 900) {
     if (reduceMotion || from === to) { el.textContent = to; return; }
     el.textContent = from;
-    const duration = 900;
     setTimeout(() => {
       const start = performance.now();
       const tick = (now) => {
@@ -469,41 +569,52 @@
     let previous = null;
     try { previous = JSON.parse(sessionStorage.getItem("kviss-scores")); } catch (_) {}
     const current = [...scoreEls].map((el) => Number(el.dataset.score));
+    // Final Jeopardy: the team judged last also has its score in the spotlight, next to its bet.
+    // Both count together, and slower, since this is what everyone is waiting for.
+    const spotlight = document.querySelector("[data-final-score]");
+    const duration = spotlight ? 2000 : 900;
     scoreEls.forEach((el, i) => {
       if (!previous || previous.length !== current.length || previous[i] === current[i]) return;
       const card = el.closest(".score");
       card.classList.add(current[i] > previous[i] ? "flash-up" : "flash-down");
-      countTo(el, previous[i], current[i], 250);
+      countTo(el, previous[i], current[i], 250, duration);
+      if (spotlight && Number(spotlight.dataset.finalScore) === i) {
+        countTo(spotlight, previous[i], current[i], 250, duration);
+      }
     });
     try { sessionStorage.setItem("kviss-scores", JSON.stringify(current)); } catch (_) {}
   }
 
-  // Podium: the host reveals one place per tap (3rd, 2nd, then the winner).
+  // Podium: the host reveals one place per tap (3rd, 2nd, then the winner). Teams that
+  // share a place rise together, so a tie for 1st celebrates every winner at once.
   // Without this script the CSS plays the same reveal automatically instead.
   const final = document.querySelector(".final");
   if (final) {
     const page = document.body;
     const next = final.querySelector(".next-btn");
     const order = [3, 2, 1]
-      .map((slot) => final.querySelector(`.step.slot-${slot}`))
-      .filter(Boolean);
+      .map((place) => [...final.querySelectorAll(`.step[data-place="${place}"]`)])
+      .filter((steps) => steps.length);
     let shown = 0;
 
     const label = () => {
       if (shown >= order.length) return;
-      const step = order[shown];
-      next.textContent = step.classList.contains("slot-1")
-        ? "Avslør vinneren!"
-        : `Avslør ${step.dataset.place}. plass`;
+      const steps = order[shown];
+      const { place } = steps[0].dataset;
+      // The same text when the win is shared: the button must not give the tie away.
+      if (place === "1") next.textContent = "Avslør vinneren!";
+      else next.textContent = `Avslør ${steps.length > 1 ? "delt " : ""}${place}. plass`;
     };
 
     const DRUMROLL_SECONDS = 2.6;
     let busy = false; // ignore taps while the drumroll plays
 
-    const reveal = (step) => {
-      step.classList.add("go");
-      const score = step.querySelector(".step-score");
-      countTo(score, 0, Number(score.dataset.score), 700);
+    const reveal = (steps) => {
+      steps.forEach((step) => {
+        step.classList.add("go");
+        const score = step.querySelector(".step-score");
+        countTo(score, 0, Number(score.dataset.score), 700);
+      });
       if (navigator.vibrate) navigator.vibrate(30);
       if (shown === order.length) {
         page.classList.add("done");
@@ -515,7 +626,7 @@
 
     const advance = () => {
       if (busy || shown >= order.length) return;
-      const step = order[shown++];
+      const steps = order[shown++];
       const isWinner = shown === order.length;
       if (isWinner && Sound.drumroll(DRUMROLL_SECONDS)) {
         busy = true;
@@ -525,16 +636,16 @@
           busy = false;
           page.classList.remove("drumroll");
           Sound.fanfare();
-          reveal(step);
+          reveal(steps);
         }, DRUMROLL_SECONDS * 1000);
       } else {
         if (isWinner) Sound.fanfare();
-        reveal(step);
+        reveal(steps);
       }
     };
 
     page.classList.add("manual");
-    order.forEach((step) => { step.querySelector(".step-score").textContent = "0"; });
+    order.flat().forEach((step) => { step.querySelector(".step-score").textContent = "0"; });
     next.hidden = false;
     label();
 

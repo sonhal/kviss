@@ -36,7 +36,7 @@ function undo(): void {
   renderCategories();
   changed();
   announce(`Angret: ${step.label}`);
-  focusFirst(".builder-cat-select:not([hidden])", `[data-action="cat-show"][data-index="${state.activeCat}"]`);
+  focusFirst(`[data-action="cat-show"][data-index="${state.activeCat}"]`);
 }
 
 // --- the buttons --------------------------------------------------------------------
@@ -134,7 +134,7 @@ const actions: Record<string, Action> = {
     cats.splice(i, 1);
     state.activeCat = Math.min(i, cats.length - 1);
     state.openQ = null;
-    return { focus: [`[data-action="cat-show"][data-index="${state.activeCat}"]`, ".builder-cat-select", '[data-action="cat-add"]'],
+    return { focus: [`[data-action="cat-show"][data-index="${state.activeCat}"]`, '[data-action="cat-add"]'],
       said: `Slettet kategorien «${name}».` };
   },
   "q-open": (i) => {
@@ -256,10 +256,6 @@ export function setupActions(): void {
 
   editor.addEventListener("change", (e) => {
     const el = targetOf(e);
-    if (el instanceof HTMLSelectElement && el.matches(".builder-cat-select")) {
-      showCategory(Number(el.value));
-      return;
-    }
     // Show the ID as soon as a whole link has been pasted, so the host sees what is saved.
     if (!(el instanceof HTMLInputElement) || !el.dataset.path?.endsWith(".youtube") || !state.current) return;
     const id = youtubeId(el.value);
@@ -273,7 +269,7 @@ export function setupActions(): void {
   document.addEventListener("keydown", (e) => {
     if (page.views.editor.hidden || page.importDialog.open || page.boardDialog.open) return;
     if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
-    if (targetOf(e)?.closest("input, textarea, select, [contenteditable]")) return; // the field's own undo
+    if (targetOf(e)?.closest("input, textarea, [contenteditable]")) return; // the field's own undo
     if (!state.undoStack.length) return;
     e.preventDefault();
     undo();
@@ -300,6 +296,20 @@ export function setupActions(): void {
     }
     if (result.said !== undefined) announce(result.said);
     focusFirst(...result.focus);
+  });
+
+  // ⋯ Mer closes like a menu: a tap outside it, Escape, or moving on with Tab.
+  const more = must<HTMLDetailsElement>(".builder-more", editor);
+  document.addEventListener("click", (e) => {
+    if (!more.contains(e.target as Node | null)) more.open = false;
+  });
+  more.addEventListener("focusout", (e) => {
+    if (e.relatedTarget && !more.contains(e.relatedTarget as Node)) more.open = false;
+  });
+  more.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !more.open) return;
+    more.open = false;
+    must("summary", more).focus();
   });
 
   must(".builder-back", editor).addEventListener("click", () => {

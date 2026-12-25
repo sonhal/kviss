@@ -3,11 +3,14 @@
   "use strict";
   const view = document.querySelector("[data-live-url]");
   if (!view) return;
-  const connection = view.querySelector("[data-connection]");
+  // Looked up each time: app.js may swap what is inside the judge buttons' footer.
+  const connection = () => view.querySelector("[data-connection]");
   const button = view.querySelector(".buzzer");
   const lobby = view.hasAttribute("data-lobby");
   const finalPanel = view.querySelector("[data-player-final]");
-  let timer, pending, turn;
+  // A proxy or a phone between networks may refuse a request or two: only this many in a row end the page.
+  const REFUSALS = 5;
+  let timer, pending, turn, refusals = 0, stopped = false, held = false;
 
   if (lobby && navigator.clipboard) {
     const copy = view.querySelector("[data-copy]");
@@ -97,6 +100,7 @@
       }
       view.querySelector("[data-waiting]").hidden = data.first !== null;
       const form = view.querySelector("[data-contestant]");
+      if (form.hidden && data.first !== null) document.dispatchEvent(new Event("kviss:buzz")); // stops the music
       form.hidden = data.first === null;
       if (!form.hidden && form.elements.player.value !== String(data.first)) {
         form.elements.player.value = data.first;
@@ -105,7 +109,32 @@
     }
   }
 
+  // The game is gone (410), or no longer knows this device (403): stop polling, and say which.
+  function stop(status) {
+    stopped = true;
+    clearTimeout(timer);
+    const notice = document.createElement("div");
+    notice.dataset.gone = "";
+    const message = document.createElement("p");
+    message.setAttribute("role", "alert");
+    notice.append(message);
+    if (status === 403 && button) {
+      // The page shows what this browser may do now: join again while the lobby is open, or why it can't.
+      message.textContent = "Denne enheten er ikke lenger koblet til spillet.";
+      const reload = document.createElement("button");
+      reload.type = "button";
+      reload.className = "start";
+      reload.textContent = "Last inn siden på nytt";
+      reload.onclick = () => location.reload();
+      notice.append(reload);
+    } else {
+      message.textContent = "Spillet er ikke lenger tilgjengelig.";
+    }
+    view.replaceChildren(notice);
+  }
+
   async function refresh(tap = false) {
+    if (stopped || held) return;
     clearTimeout(timer);
     // A poll sent before a tap must not overwrite its result.
     if (pending) pending.abort();
@@ -121,19 +150,20 @@
       const response = await fetch(tap ? view.dataset.buzzUrl : view.dataset.liveUrl, options);
       if (controller !== pending) return;
       if (response.status === 410 || response.status === 403) {
-        view.textContent = "Spillet er ikke lenger tilgjengelig.";
-        return;
+        if (++refusals >= REFUSALS) return stop(response.status);
+        throw new Error();
       }
       if (!response.ok) throw new Error();
+      refusals = 0;
       const data = await response.json();
       if (controller !== pending) return;
-      connection.hidden = true;
+      connection().hidden = true;
       if (render(data) === false) return;
     } catch {
       if (controller !== pending) return;
       if (button) button.disabled = true;
-      connection.textContent = "Mistet forbindelsen. Prøver igjen …";
-      connection.hidden = false;
+      connection().textContent = "Mistet forbindelsen. Prøver igjen …";
+      connection().hidden = false;
     } finally {
       clearTimeout(timeout);
     }
@@ -141,6 +171,15 @@
   }
 
   if (button) button.onclick = () => refresh(true);
+  // While app.js judges or reveals without leaving the page, the turn on the page is behind the server's: a poll
+  // would take that for a question that has changed.
+  document.addEventListener("kviss:hold", () => {
+    held = true;
+    clearTimeout(timer);
+    if (pending) pending.abort();
+    pending = null;
+  });
+  document.addEventListener("kviss:release", () => { held = false; refresh(); });
   addEventListener("pageshow", () => refresh());
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 })();
