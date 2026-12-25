@@ -159,6 +159,8 @@ class Snapshot:
     wagers: dict[Tile, Wager] | None = None
     final: Final | None = None
     has_final: bool = False  # whether "final" was recorded (None is a recorded value: no final)
+    picker: Player | None = None
+    has_picker: bool = False  # whether "picker" was recorded (None is a recorded value: not known)
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Snapshot:
@@ -170,6 +172,8 @@ class Snapshot:
             wagers=_wagers_from_json(data["wagers"]) if "wagers" in data else None,
             final=Final.from_json(data["final"]) if data.get("final") else None,
             has_final="final" in data,
+            picker=data.get("picker"),
+            has_picker="picker" in data,
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -184,6 +188,8 @@ class Snapshot:
             data["wagers"] = _wagers_to_json(self.wagers)
         if self.has_final:
             data["final"] = self.final.to_json() if self.final else None
+        if self.has_picker:
+            data["picker"] = self.picker
         data["actor"] = self.actor
         return data
 
@@ -200,6 +206,8 @@ class State:
     final: Final | None = None  # None: no Final Jeopardy
     history: list[Snapshot] = field(default_factory=list)  # for undo, oldest first
     room: Room | None = None  # None: the host typed in the players
+    picker: Player | None = None  # who chooses the next question; None: not known (nobody has answered right yet)
+    draw_starter: bool = False  # the game draws who chooses first, when it starts and after a reset
 
     @classmethod
     def fresh(cls, n_players: int, daily_doubles: list[Tile] | None = None, final_seconds: int = 0) -> State:
@@ -219,6 +227,8 @@ class State:
             final=Final.from_json(final) if final else None,
             history=[Snapshot.from_json(s) for s in data.get("history", [])],
             room=Room.from_json(room) if room else None,
+            picker=data.get("picker"),
+            draw_starter=data.get("draw_starter", False),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -233,6 +243,10 @@ class State:
         }
         if self.room is not None:
             data["room"] = self.room.to_json()
+        if self.picker is not None:
+            data["picker"] = self.picker
+        if self.draw_starter:
+            data["draw_starter"] = True
         return data
 
     def snapshot(self, actor: Actor) -> Snapshot:
@@ -240,7 +254,7 @@ class State:
         return Snapshot(actor=actor, scores=list(self.scores), used=dict(self.used),
                         wrong={t: list(ps) for t, ps in self.wrong.items()},
                         wagers={t: Wager(w.player, w.amount) for t, w in self.wagers.items()},
-                        final=copy.deepcopy(self.final), has_final=True)
+                        final=copy.deepcopy(self.final), has_final=True, picker=self.picker, has_picker=True)
 
     def restore(self, snap: Snapshot) -> None:
         """Go back to a snapshot. Parts it didn't record stay as they are."""
@@ -254,6 +268,8 @@ class State:
             self.wagers = dict(snap.wagers)
         if snap.has_final:
             self.final = copy.deepcopy(snap.final)
+        if snap.has_picker:
+            self.picker = snap.picker
 
 
 @dataclass(frozen=True)

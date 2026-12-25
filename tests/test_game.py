@@ -139,6 +139,63 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(game.state.history, [])
 
 
+class PickerTest(unittest.TestCase):
+    """Who chooses the next question."""
+
+    def test_the_last_right_answer_chooses(self):
+        game = make_game()
+        self.assertIsNone(game.next_picker())  # nobody has answered yet
+        game = apply(game, Judge(tile=Tile(0, 0), result="wrong", player=0), ctx())
+        self.assertIsNone(game.next_picker())
+        game = apply(game, Judge(tile=Tile(0, 0), result="correct", player=1), ctx())
+        self.assertEqual(game.next_picker(), 1)
+        game = apply(game, Judge(tile=Tile(0, 1), result="nobody"), ctx())
+        self.assertEqual(game.next_picker(), 1)  # nobody got it: the choice stays
+        game = apply(apply(game, Undo(), ctx()), Undo(), ctx())
+        self.assertIsNone(game.next_picker())
+
+    def test_nothing_left_to_choose(self):
+        game = make_game()
+        for tile in game.tiles():
+            game = apply(game, Judge(tile=tile, result="correct", player=0), ctx())
+        self.assertIsNone(game.next_picker())
+
+    def test_a_daily_double_leaves_the_choice_with_its_finder(self):
+        game = make_game(daily_doubles=[Tile(1, 0)])
+        game = apply(game, PlaceWager(tile=Tile(1, 0), player=0, amount=100), ctx())
+        game = apply(game, Judge(tile=Tile(1, 0), result="wrong", player=0), ctx())
+        self.assertEqual(game.next_picker(), 0)
+
+    def test_the_game_draws_who_starts(self):
+        drawn = {new_state(QUIZ, 3, draw_starter=True, rng=random.Random(seed)).picker for seed in range(50)}
+        self.assertEqual(drawn, {0, 1, 2})
+        self.assertIsNone(new_state(QUIZ, 3).picker)
+
+    def test_with_devices_the_draw_waits_for_the_lobby_to_close(self):
+        game = GameData({**QUIZ, "players": []}, new_state(QUIZ, 0, dynamic=True, draw_starter=True))
+        for name in ("Ada", "Bo", "Cy"):
+            game = apply(game, Register(name=name, device=f"dev-{name}"), ctx(GUEST))
+        self.assertIsNone(game.next_picker())
+        drawn = {apply(game, CloseLobby(), ctx(seed=seed)).next_picker() for seed in range(50)}
+        self.assertEqual(drawn, {0, 1, 2})
+
+    def test_reset_draws_again(self):
+        game = make_game()
+        game.state.draw_starter = True
+        self.assertEqual({apply(game, Reset(), ctx(seed=seed)).next_picker() for seed in range(50)}, {0, 1})
+        game = apply(game, Judge(tile=Tile(0, 0), result="correct", player=1), ctx())
+        game.state.draw_starter = False
+        self.assertIsNone(apply(game, Reset(), ctx()).next_picker())
+
+    def test_saved_with_the_game(self):
+        game = make_game()
+        game.state.draw_starter, game.state.picker = True, 0
+        game = apply(game, Judge(tile=Tile(0, 0), result="correct", player=1), ctx())
+        state = State.from_json(json.loads(json.dumps(game.state.to_json())))
+        self.assertEqual(state, game.state)
+        self.assertEqual(apply(GameData(game.quiz, state), Undo(), ctx()).next_picker(), 0)
+
+
 class ActorTest(unittest.TestCase):
     def test_a_device_acts_only_for_its_own_player(self):
         game = make_game(room=True)

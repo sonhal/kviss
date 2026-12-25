@@ -181,6 +181,26 @@ class KvissTest(unittest.TestCase):
         self.assertIn("data-handset", response.text)
         return client
 
+    def test_the_board_shows_who_chooses(self):
+        self.start("test", ["Ada", "Bo"])
+        board = f"/brett/{self.code}"
+        self.assertNotIn("Velger", self.client.get(board).text)
+        self.judge(0, 0, "correct", 1)
+        self.assertRegex(self.client.get(board).text, r'(?s)class="score picks">\s*<span class="score-name">Bo<')
+        self.start("test", ["Ada", "Bo"], draw_starter="yes")
+        self.assertEqual(self.client.get(f"/brett/{self.code}").text.count("Velger"), 1)
+
+    def test_a_drawn_starter_with_devices_shows_when_the_game_starts(self):
+        self.lobby(draw_starter="yes")
+        self.join("Liv")
+        self.join("Per")
+        self.client.post(self.begin)
+        self.assertEqual(self.client.get(f"/brett/{self.code}").text.count("Velger"), 1)
+
+    def test_a_refused_new_game_keeps_the_draw_ticked(self):
+        page = self.start("test", [], draw_starter="yes").text
+        self.assertRegex(page, r'name="draw_starter" value="yes" checked')
+
     def test_dynamic_lobby(self):
         self.assertEqual(self.client.post("/nytt/test").status_code, 400)
         self.lobby(players="ignored")

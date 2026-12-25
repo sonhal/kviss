@@ -144,6 +144,9 @@ a.cell:active { transform: scale(0.96); }
   border-radius: 4px;
 }
 .score-name { font-size: clamp(11px, 2.6vmin, 24px); text-transform: uppercase; }
+/* Who chooses the next question: a thin ring and a word, enough to settle it without shouting. */
+.score.picks { box-shadow: inset 0 0 0 2px var(--gold); }
+.score-picks { font-size: clamp(11px, 2vmin, 20px); }
 .score-value { font-size: clamp(14px, 4.5vmin, 44px); font-weight: 800; color: var(--gold); }
 .negative { color: #ff6b6b; }
 
