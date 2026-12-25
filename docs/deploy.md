@@ -1,6 +1,8 @@
 # Deploying kviss
 
-Two supported ways to run kviss in production: [Docker](#run-with-docker) or [systemd + venv + Caddy on a VPS](#deploy-to-a-vps-systemd--venv--caddy). Either way, put HTTPS in front and set `KVISS_PASSWORD`; see [security.md](security.md).
+kviss runs in production as a Docker container: [build it](#run-with-docker) from this repository, or
+[pull a released image](#using-a-released-image). Put HTTPS in front ([Caddy](#https-with-caddy)) and set
+`KVISS_PASSWORD`; see [security.md](security.md).
 
 ## Run with Docker
 
@@ -9,11 +11,11 @@ volume there:
 
 - `/data/kviss.db` is the database, with `kviss.db-wal` / `kviss.db-shm` next to it while the app runs. Mount the
   **folder**, not just the `.db` file, because SQLite creates those extra files beside the database.
-- `/data/media/` holds audio files for music questions, both those uploaded in the quiz builder and any you copy
-  there yourself.
+- `/data/media/` holds audio files and pictures for the questions, both those uploaded in the quiz builder and any
+  you copy there yourself.
 
-Use the same environment variables as for systemd (`KVISS_PASSWORD`, `KVISS_TZ`, …). `KVISS_DB` and `KVISS_MEDIA`
-are already set to the paths above. On first start, an empty database imports `quiz.json` and `quiz-example.json`
+Settings are environment variables, listed under [Settings](#settings). `KVISS_DB` and `KVISS_MEDIA` are already
+set to the paths above. On first start, an empty database imports `quiz.json` and `quiz-example.json`
 from the image, as described in [quizzes.md](quizzes.md).
 
 ### With Docker Compose
@@ -25,9 +27,10 @@ docker compose logs -f
 ```
 
 `compose.yaml` stores `/data` in a named volume, `kviss-data`, which survives `docker compose down`, rebuilds and
-image updates. Only `docker compose down -v` deletes it. The port is published on `127.0.0.1` only. Put Caddy in
-front for HTTPS: the site block in `deploy/kviss.caddy` works unchanged. Don't run the systemd service and the
-container at the same time, because both use port 8000.
+image updates. Only `docker compose down -v` deletes it. The port is published on `127.0.0.1` only; put
+[Caddy](#https-with-caddy) in front for HTTPS. First check that nothing else listens on port 8000
+(`sudo ss -ltnp | grep ':8000 '`); if something does, change the host side of the port in `compose.yaml`
+(`127.0.0.1:8001:8000`) and in `deploy/kviss.caddy`.
 
 **Updating:** `git pull && docker compose up -d --build`. The volume, and with it every quiz and game, is kept.
 
@@ -71,9 +74,8 @@ docker run -d --name kviss --restart unless-stopped \
   -v /srv/kviss:/data kviss
 ```
 
-In `compose.yaml`, change `- kviss-data:/data` to `- /srv/kviss:/data`. To reuse the database from a systemd
-install, stop that service, copy `kviss.db` into the folder (with `kviss.db-wal`/`-shm` if they exist), and `chown`
-it as above. Audio files are easiest to add from the quiz builder (**📁 Last opp lydfil**). To copy them in by hand,
+In `compose.yaml`, change `- kviss-data:/data` to `- /srv/kviss:/data`. Audio files are easiest to add from the quiz
+builder (**📁 Last opp lydfil**). To copy them in by hand,
 use `sudo cp song.mp3 /srv/kviss/media/ && sudo chown 1000:1000 /srv/kviss/media/song.mp3`, or for a named volume
 `docker cp song.mp3 kviss:/data/media/`.
 
@@ -88,12 +90,10 @@ docker exec kviss python -c "import sqlite3; sqlite3.connect('/data/kviss.db').b
 docker cp kviss:/data/backup.db .
 ```
 
-### Differences from the systemd setup
-
-Mostly things that behave the same but are configured somewhere else:
+### Things to know
 
 - **Time zones.** Dates in the app follow `KVISS_TZ` (default `Europe/Oslo`), not the server's or the container's
-  clock zone. The database stores UTC, so moving between systemd and Docker never shifts a date. A misspelled
+  clock zone. The database stores UTC, so moving the database between servers never shifts a date. A misspelled
   zone (`Europe/Olso`) falls back to UTC with a warning in the log, so check the log if times are off by an hour or
   two. The container's own clock is UTC unless `TZ` is set. `compose.yaml` sets `TZ` to the same zone, so the
   timestamps in `docker compose logs` match (with plain `docker run`, add `-e TZ=Europe/Oslo`). The image has its own
@@ -104,22 +104,20 @@ Mostly things that behave the same but are configured somewhere else:
   into the image. Pass the tag yourself with `docker compose build --build-arg VERSION=$(git describe --tags)`.
 - **Firewall.** A port published by Docker skips ufw/firewalld. Keep the `127.0.0.1:` in front of the port, or the
   app is reachable over plain HTTP from the internet, whatever ufw says.
-- **Logs** are in `docker compose logs` instead of `journalctl -u kviss`. Docker never deletes old logs unless told
-  to, so `compose.yaml` keeps 3 × 10 MB. Add the same `--log-opt max-size=10m --log-opt max-file=3` to a plain
-  `docker run`. As with systemd, requests are not logged: the host view polls every 1.5 s.
-- **Hardening.** The systemd unit makes everything but `/opt/kviss` read-only. `compose.yaml` does the same with a
-  read-only root filesystem (only `/data` and an in-memory `/tmp` can be written), no Linux capabilities, and
-  `no-new-privileges`.
+- **Logs** are in `docker compose logs`. Docker never deletes old logs unless told to, so `compose.yaml` keeps
+  3 × 10 MB. Add the same `--log-opt max-size=10m --log-opt max-file=3` to a plain `docker run`. Requests are not
+  logged: the host view polls every 1.5 s.
+- **Hardening.** `compose.yaml` runs the container with a read-only root filesystem (only `/data` and an in-memory
+  `/tmp` can be written), no Linux capabilities, and `no-new-privileges`. The app runs as an unprivileged user.
 - **Restarts.** `restart: unless-stopped` restarts the app if it crashes and after a reboot (if Docker starts at
   boot: `systemctl is-enabled docker`). An `unhealthy` health check does **not** restart it, it only shows in
   `docker ps`.
 - **Stopping.** `docker stop` waits 10 seconds, then kills the app. Every save is a single SQLite transaction, so
   this can't corrupt the database. At worst the tap made during the stop is lost.
-- **Updates** come from rebuilding the image, not from `pip install` in a venv. `docker compose build --pull`
-  also picks up Python and Debian security fixes. The image runs Python 3.14 on Debian 13, where a Debian 12 VPS
-  runs 3.11. The tests pass on both.
-- **Files the app reads** must be inside the container. `KVISS_CONFIG` and audio files must be under `/data`;
-  host paths like `/opt/kviss/media` mean nothing in the container. `quiz.json` and `quiz-example.json` come from
+- **Updates** come from rebuilding the image (or pulling a new release). `docker compose build --pull` also picks
+  up Python and Debian security fixes. The image runs Python 3.15 on Debian 13, which is what CI tests.
+- **Files the app reads** must be inside the container. `KVISS_CONFIG`, audio files and pictures must be under
+  `/data`; host paths mean nothing in the container. `quiz.json` and `quiz-example.json` come from
   the image, and are only read when the database is empty.
 - **Docker Desktop (Mac/Windows).** On a laptop, keep `/data` in a named volume. SQLite's locking and WAL files
   can misbehave on folders shared from the host OS (especially `C:\` under Windows). On a Linux VPS, both kinds of
@@ -129,39 +127,20 @@ The container's health check counts any HTTP answer, including `401` from the pa
 (`docker ps` shows `healthy`). The same single-gunicorn-worker rule from [security.md](security.md) applies: run **one**
 container per database, and don't scale the service.
 
-## Deploy to a VPS (systemd + venv + Caddy)
+## HTTPS with Caddy
 
-These steps are for Debian 12 (bookworm) or newer, on a VPS that already runs Caddy for other sites.
-Nothing here replaces your existing Caddyfile: kviss is added as one imported site block.
+These steps add kviss to a [Caddy](https://caddyserver.com/) that runs on the same host (Debian or Ubuntu, from
+Caddy's apt repository) and may already serve other sites. Nothing here replaces your Caddyfile: kviss is added as
+one imported site block, which forwards to the container on `127.0.0.1:8000`.
 
 ```bash
-# 1. Code and a service user
-sudo apt install -y python3-venv git
-sudo useradd --system --home /opt/kviss --shell /usr/sbin/nologin kviss
-sudo git clone https://github.com/sonhal/kviss.git /opt/kviss   # private repo: use a deploy key or token
-sudo python3 -m venv /opt/kviss/.venv
-sudo /opt/kviss/.venv/bin/pip install -r /opt/kviss/requirements.txt
-sudo chown -R kviss:kviss /opt/kviss
-
-# 2. Password (strongly recommended: otherwise anyone who finds the URL can change scores)
-echo "KVISS_PASSWORD=$(openssl rand -base64 12)" | sudo tee /etc/kviss.env
-sudo chmod 600 /etc/kviss.env
-
-# 3. Service. First check that nothing else already listens on port 8000.
-#    If something does, change 8000 in deploy/kviss.service AND deploy/kviss.caddy.
-sudo ss -ltnp | grep ':8000 ' || echo "port 8000 is free"
-sudo cp /opt/kviss/deploy/kviss.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now kviss
-sudo systemctl status kviss          # look for "Listening at: http://127.0.0.1:8000"
-curl -I http://127.0.0.1:8000/       # expect 401 (password set) or 200
-
-# 4. HTTPS via your existing Caddy (replace kviss.example.com in kviss.caddy with your domain; its DNS A/AAAA record must point at the VPS)
+# Replace kviss.example.com in kviss.caddy with your domain; its DNS A/AAAA record must point at the server.
 sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak                 # backup
-sudo cp /opt/kviss/deploy/kviss.caddy /etc/caddy/kviss.caddy
+sudo cp deploy/kviss.caddy /etc/caddy/kviss.caddy                     # from your checkout of this repository
 echo 'import /etc/caddy/kviss.caddy' | sudo tee -a /etc/caddy/Caddyfile   # appends after your other sites
 sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile     # must say "Valid configuration"
 sudo systemctl reload caddy          # graceful: your other sites keep serving
+curl -I http://127.0.0.1:8000/       # the container: expect 401 (password set)
 ```
 
 The `import` line has to come after any global options block (`{ ... }` at the very top of the
@@ -172,37 +151,30 @@ If you keep site blocks in a directory you already import (e.g. `import sites/*`
 `kviss.caddy` into that directory instead and skip the `echo ... | tee -a` line.
 
 Open `https://kviss.example.com`. The browser asks for a login: the username can be anything, and the
-password is the one in `/etc/kviss.env`.
-
-**Adding or changing quizzes:** upload them through the API ([quizzes.md](quizzes.md)). No restart
-is needed. Audio files for music questions are not in git: upload them in the quiz builder, or copy them to
-`/opt/kviss/media/` as described in [Add an MP3 by hand](quizzes.md#add-an-mp3-or-other-audio-file-by-hand). The
-unit can only write inside `/opt/kviss`, so a `KVISS_MEDIA` outside it makes builder uploads fail.
+password is `KVISS_PASSWORD` from `.env`.
 
 Audio uploads are up to 25 MB. Caddy has no limit on request bodies by default; if your Caddyfile sets one
 (`request_body { max_size … }`), allow at least 26 MB for `/lag/lyd`.
 
-**Updating the app:** `cd /opt/kviss && sudo git pull && sudo /opt/kviss/.venv/bin/pip install -r requirements.txt && sudo chown -R kviss:kviss /opt/kviss && sudo systemctl restart kviss`.
-The `pip install` step picks up new dependencies (such as Pydantic); skipping it can stop the app from starting.
+**Adding or changing quizzes:** build them in the quiz builder (`/lag`), or upload them through the API
+([quizzes.md](quizzes.md)). No restart is needed.
 
-**Upgrading from the version with `state.json`:** after the pull and restart, the empty database imports
-`quiz.json` and `quiz-example.json`. Open the site, which goes to **Nytt spill**, pick a quiz and type the players.
-A game in progress in the old `state.json` is not carried over. Delete the file once you're done with it.
+## Settings
 
-**The database** is `/opt/kviss/kviss.db`, plus `kviss.db-wal` and `kviss.db-shm` while the app runs (SQLite's
-write-ahead log). Copy all three, or make a consistent copy while it runs:
+Environment variables, all optional except the password: in `.env` for Compose (add a new one to `environment:`
+in `compose.yaml` too), or `-e` for `docker run`.
 
-```bash
-sudo -u kviss /opt/kviss/.venv/bin/python -c "import sqlite3; sqlite3.connect('/opt/kviss/kviss.db').backup(sqlite3.connect('/opt/kviss/backup.db'))"
-```
-
-Settings in `/etc/kviss.env` (all optional): `KVISS_PASSWORD`, `KVISS_DB` (database path), `KVISS_MEDIA` (audio
-folder), `KVISS_JOIN_KEY` (a secret the players' links start with, see
-[Behind Authelia](#behind-authelia-players-join-by-link)), `KVISS_MEDIA_MAX_MB` (the most uploaded audio may fill the media folder with, in MB; no limit by
-default; a value that isn't a whole number stops the app from starting), `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL`
-(both, to let Claude edit quizzes; see [claude.md](claude.md)), `KVISS_CONFIG` (quiz imported on first start), `KVISS_TZ` (time zone for dates, default `Europe/Oslo`)
-and `KVISS_VERSION` (the version in the start page's footer; by default `git describe` of the checkout, such as
-`v0.5.0` or `v0.5.0-2-gabc1234` for two commits past it).
+- `KVISS_PASSWORD`: the password for everything but the players' pages. Strongly recommended, and required by
+  `compose.yaml`: otherwise anyone who finds the URL can change scores.
+- `KVISS_TZ`: the time zone for dates, default `Europe/Oslo`.
+- `KVISS_JOIN_KEY`: a secret the players' links start with, see [Behind Authelia](#behind-authelia-players-join-by-link).
+- `KVISS_MEDIA_MAX_MB`: the most uploads (audio and pictures) may fill the media folder with, in MB. No limit by
+  default; a value that isn't a whole number stops the app from starting.
+- `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL`: both, to let Claude edit quizzes; see [claude.md](claude.md).
+- `KVISS_CONFIG`: a quiz imported on first start (a path under `/data`).
+- `KVISS_DB` and `KVISS_MEDIA`: the database and media folder, already `/data/kviss.db` and `/data/media` in the
+  image.
+- `KVISS_VERSION`: the version in the start page's footer, set from the `VERSION` build argument.
 
 ## Behind Authelia: players join by link
 
@@ -212,7 +184,7 @@ still meets the login:
 
 1. Pick a key of at least 6 letters and digits from the game codes' alphabet (no `I`, `O`, `0` or `1`), e.g. with
    `python3 -c "import secrets; print(''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(6)))"`.
-2. Give it to the app: `KVISS_JOIN_KEY=K7XQ2M` in `/etc/kviss.env` (or `.env` for Compose), then restart it. The
+2. Give it to the app: `KVISS_JOIN_KEY=K7XQ2M` in `.env`, then restart it (`docker compose up -d`). The
    QR code and link in the lobby become `https://kviss.example.com/spill/K7XQ2M-ATGH`. They can also be typed
    without the hyphen and in lower case.
 3. Give the same key to Caddy, and use `deploy/kviss-authelia.caddy` instead of `kviss.caddy`. Caddy only exempts
@@ -220,7 +192,7 @@ still meets the login:
 
    ```bash
    sudo systemctl edit caddy        # add:  [Service]  Environment=KVISS_JOIN_KEY=K7XQ2M
-   sudo cp /opt/kviss/deploy/kviss-authelia.caddy /etc/caddy/kviss.caddy
+   sudo cp deploy/kviss-authelia.caddy /etc/caddy/kviss.caddy
    sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
    sudo systemctl restart caddy     # restart, not reload: a new environment needs a new process
    ```

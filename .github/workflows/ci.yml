@@ -54,7 +54,7 @@ jobs:
       # requirements-dev.txt, like ruff above, so a new release can't turn main red on its own.
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
@@ -64,20 +64,15 @@ jobs:
           python -m mypy
 
   test:
-    name: Test (Python ${{ matrix.python }})
+    name: Test
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # 3.11: Debian 12's python3, for the systemd + venv deploy.
-        # 3.14: the Docker image (python:3.14-slim).
-        python: ["3.11", "3.14"]
     steps:
       - uses: actions/checkout@v7
 
+      # The Docker image's Python (python:3.15-slim), the one way kviss is deployed.
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: requirements.txt
 
@@ -97,7 +92,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: requirements-dev.txt
 

@@ -141,7 +141,7 @@ Each step is a pull request that can be released on its own; the earlier steps d
 | Step | What | Commit type |
 |---|---|---|
 | 1 | Pull the game core out of `app.py` with typed state, commands as data, `apply`, `allowed_actions` and the actor in the undo history. Split the routes into blueprints. No behaviour changes. Type-check Python in CI. | `refactor:` |
-| 2 | Add a TypeScript toolchain (Node in CI, esbuild, multi-stage `Dockerfile`, a decision for the systemd deploy). Port `builder.js` to TypeScript and split it into modules. | `build:` and `refactor:` |
+| 2 | Add a TypeScript toolchain (Node in CI, esbuild, multi-stage `Dockerfile`). Port `builder.js` to TypeScript and split it into modules. | `build:` and `refactor:` |
 | 3 | The snapshot, events and command endpoints, with the generated types. Move the player's phone and the host panel onto them. | `feat:` |
 | 4 | Decide, after step 3, whether the TV views should be drawn by the client too. | |
 | Later | The AI gamemaster, as a client of the command API (tool definitions or an MCP server built from the same schemas). | `feat:` |
@@ -162,9 +162,8 @@ Each step is a pull request that can be released on its own; the earlier steps d
   `Dockerfile` gets a build stage that compiles the TypeScript, and only its output is copied into the
   Python image, so the runtime image stays without Node.
 - **Only the Docker image is deployed.** The TypeScript is compiled in the image's build stage, so nothing else needs
-  Node. The systemd deploy, which runs from a git checkout with no build step, is retired in step 2 rather than given
-  a build of its own; [deploy.md](../deploy.md) and the Python 3.11 job in CI (kept for Debian 12's `python3`) change
-  with it.
+  Node. The systemd deploy, which ran from a git checkout with no build step, was never used and has been removed
+  ahead of step 2, together with the Python 3.11 job in CI that was kept for it.
 - **The player files behind Authelia.** [kviss-authelia.caddy](../../deploy/kviss-authelia.caddy) lists the exact
   static files players may load without logging in (`/static/app.js`, `/static/buzz.js`, …), and the app's
   `guard()` must match it. Bundles with hashed names (`player.3f9a1c.js`) would break that rule. The player's
