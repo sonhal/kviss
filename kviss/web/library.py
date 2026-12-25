@@ -47,6 +47,7 @@ def new_game_players(slug):
         return render_template("new_game_players.html", chosen=chosen, name=request.form.get("name", "").strip(),
                                players=request.form.get("players", "").strip(), error=str(e),
                                dynamic=request.form.get("dynamic") == "yes",
+                               draw_starter=request.form.get("draw_starter") == "yes",
                                daily_double=request.form.get("daily_double") == "yes",
                                daily_doubles=request.form.get("daily_doubles", "1"),
                                music=request.form.get("music", "").strip(),
@@ -54,7 +55,8 @@ def new_game_players(slug):
                                with_final=request.form.get("final") == "yes",
                                final_seconds=request.form.get("final_seconds", FINAL_SECONDS)), 400
     music = {**entry.music, "shuffle": entry.shuffle} if entry.music else None
-    game = kviss().start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic, music)
+    game = kviss().start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic, music,
+                         entry.draw_starter)
     if game is None:
         abort(404)  # deleted in the meantime
     return redirect(url_for("board.with_music" if game.music else "board.board", code=game.code))

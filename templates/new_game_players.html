@@ -25,6 +25,9 @@
         <label for="players">Ett lag eller én person per linje.</label>
         <textarea id="players" name="players" rows="4">{{ players }}</textarea>
       </div>
+      <label class="check"><input type="checkbox" name="draw_starter" value="yes"{% if draw_starter %} checked{% endif %}>
+        <span>Trekk hvem som starter <span class="muted">– spillet velger en tilfeldig deltaker som får velge det første
+          spørsmålet</span></span></label>
     </section>
 
     <section>

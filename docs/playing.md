@@ -84,6 +84,11 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   a valid one is saved (or replaces the quiz with the same slug) and links straight to starting a game, a broken
   one is listed with every problem and changes nothing.
 - **Board** (`/brett/<code>`): categories, point values, and live scores. Questions that have been played go dark.
+  The player who chooses the next question has a highlighted gold border and the word **Velger** by their score: the last one
+  to answer right, or to find a Daily Double (whether they answered it right or wrong). When nobody gets a question,
+  the choice stays where it was. Nobody is marked until the first right answer, unless you tick **Trekk hvem som starter** on **Nytt spill**: then
+  the game draws a random player to choose first, when the game starts (with buzzers, when you close the lobby) and
+  again after **Nullstill spill**.
 - **Question** (`/brett/<code>/q/<cat>/<row>`): the question in big text. Tap **Show answer** to reveal the answer to the room.
   Each player has ✓ / ✗ buttons in manual games. With buzzers, only the first player to buzz gets these controls:
   - ✓ adds the question's value and sends you back to the board.
@@ -146,6 +151,8 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
 - **Music questions**: the question screen gets **▶ Spill av** / **❚❚ Pause** and **↺ Fra start** buttons
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube
   video is never shown, only heard: the player is invisible because its title is often the answer.
+  With buzzers, the clip stops when a player buzzes. It carries on from where it stopped when you tap ✗ or
+  **Vis svar**, also when you paused it yourself, but not if you never played it or it had reached its end.
   See [Music questions](quizzes.md#music-questions).
 - **Background music** (optional): paste the link to a YouTube playlist, or to one long video such as a two-hour mix,
   under **Bakgrunnsmusikk** on **Nytt spill**. It must be public or unlisted. A playlist is shuffled unless you untick

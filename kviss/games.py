@@ -145,9 +145,10 @@ class Kviss:
         return self.get(self.latest_code) if self.latest_code else None
 
     def start(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False,
-              music=None):
+              music=None, draw_starter=False):
         with self.lock:
-            row = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic, music)
+            row = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic, music,
+                                        draw_starter)
             if row is None:
                 return None
             with self._loading:

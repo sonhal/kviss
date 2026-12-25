@@ -1,9 +1,11 @@
 <footer class="scores">
   {% for name in quiz.players %}
   {% set score = game.state.scores[loop.index0] %}
-  <div class="score">
+  {% set picks = loop.index0 == game.next_picker() %}
+  <div class="score{% if picks %} picks{% endif %}">
     <span class="score-name">{{ name }}</span>
     <span class="score-value{% if score < 0 %} negative{% endif %}" data-score="{{ score }}">{{ score }}</span>
+    {% if picks %}<span class="score-picks">Velger</span>{% endif %}
   </div>
   {% endfor %}
 </footer>

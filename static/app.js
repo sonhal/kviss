@@ -76,12 +76,59 @@
   // --- Reveal the answer in place -------------------------------------------
   const reveal = document.querySelector("a.reveal");
   const answer = document.querySelector(".clue-answer[hidden]");
-  if (reveal && answer && !document.querySelector("[data-buzz-judge]")) {
+  let clip = null; // a music question's clip, { pause, resume }
+  const showAnswer = () => {
+    if (!reveal || !answer || !answer.hidden) return;
+    reveal.remove();
+    answer.hidden = false;
+    answer.classList.add("pop-in");
+  };
+
+  // A music question stays on the page when the host taps ✗ or Vis svar: a new page would lose the clip and where it
+  // was, and may not be allowed to play sound by itself. The server's page is fetched, and its judge buttons put in.
+  const judging = document.querySelector("footer.judge:not(.done)");
+  let updating = false;
+  const updateInPlace = async (url, options, revealing) => {
+    if (updating) return;
+    updating = true;
+    document.dispatchEvent(new Event("kviss:hold"));
+    try {
+      const res = await fetch(url, { ...options, cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error();
+      const page = new DOMParser().parseFromString(await res.text(), "text/html");
+      const next = page.querySelector("footer.judge:not(.done)");
+      if (!next || new URL(res.url).pathname !== location.pathname
+          || next.hasAttribute("data-buzz-judge") !== judging.hasAttribute("data-buzz-judge")) {
+        location.assign(res.url); // the question is over: show what came instead
+        return;
+      }
+      Object.assign(judging.dataset, next.dataset);
+      judging.replaceChildren(...next.childNodes);
+      if (!page.querySelector("a.reveal")) showAnswer();
+      history.replaceState(null, "", res.url);
+      // Somebody may have buzzed again already: then it is their turn, and the music waits.
+      const contestant = judging.querySelector("[data-contestant]");
+      if (revealing || !contestant || contestant.hidden) clip.resume();
+      document.dispatchEvent(new Event("kviss:release"));
+    } catch (_) {
+      location.reload(); // the server knows whether it was done
+    } finally {
+      updating = false;
+    }
+  };
+
+  if (reveal && answer && document.querySelector("[data-buzz-judge]")) {
+    // The server has to know, to stop new buzzes. Without music, the link does that.
+    reveal.addEventListener("click", (e) => {
+      if (!clip) return;
+      e.preventDefault();
+      updateInPlace(reveal.href, {}, true);
+    });
+  } else if (reveal && answer) {
     reveal.addEventListener("click", (e) => {
       e.preventDefault();
-      reveal.remove();
-      answer.hidden = false;
-      answer.classList.add("pop-in");
+      showAnswer();
+      if (clip) clip.resume();
       // Judging a wrong answer reloads the page; keep the answer visible then.
       document.querySelectorAll('input[name="reveal"]').forEach((i) => { i.value = "1"; });
       history.replaceState(null, "", reveal.href);
@@ -100,6 +147,7 @@
     const bar = music.querySelector(".music-progress");
     const status = music.querySelector(".music-status");
     let player = null; // { play, pause, seek(t), time(), duration(), playing() }
+    let started = false; // the host has played it: only then is there something to resume
 
     music.querySelectorAll(".music-fallback").forEach((el) => el.remove());
     music.querySelector(".music-controls").hidden = false;
@@ -129,8 +177,21 @@
       // Start over if the clip already played to its end (or is before its start).
       if (player.time() < start - 0.5 || (stop && player.time() >= stop - 0.3)) player.seek(start);
       say("");
+      started = true;
       player.play();
     };
+    clip = {
+      pause: () => { if (player && started) { player.pause(); paint(); } },
+      // Carry on from where it stopped, unless it had played to its end.
+      resume: () => {
+        if (!player || !started || player.playing()) return;
+        const stop = stopAt();
+        if (stop && player.time() >= stop - 0.3) return;
+        play();
+        paint();
+      },
+    };
+    document.addEventListener("kviss:buzz", clip.pause); // buzz.js: a player has buzzed, and answers now
     const toggle = () => { if (!player) return; player.playing() ? player.pause() : play(); paint(); };
 
     const ready = (p) => {
@@ -161,7 +222,9 @@
       el.addEventListener("error", () => say("Fant ikke lydfilen."));
       ["play", "pause", "ended", "loadedmetadata"].forEach((ev) => el.addEventListener(ev, paint));
       ready({
-        play: () => el.play().catch(() => say("Lyden startet ikke. Trykk ▶ igjen.")),
+        play: () => el.play().catch((e) => {
+          if (e.name !== "AbortError") say("Lyden startet ikke. Trykk ▶ igjen."); // AbortError: paused before it began
+        }),
         pause: () => el.pause(),
         seek: (t) => { el.currentTime = t; },
         time: () => el.currentTime,
@@ -213,7 +276,7 @@
                   }
                 }, 4000);
               },
-              pause: () => yt.pauseVideo(),
+              pause: () => { clearTimeout(checkStart); yt.pauseVideo(); },
               seek: (t) => yt.seekTo(t, true),
               time: () => yt.getCurrentTime() || 0,
               duration: () => yt.getDuration() || 0,
@@ -286,6 +349,14 @@
     form.dataset.sent = "1";
     const result = e.submitter && e.submitter.value;
     if (navigator.vibrate) navigator.vibrate(result === "wrong" ? [40, 60, 40] : 30);
+    // A wrong answer leaves the question open, and its music goes on (see updateInPlace).
+    if (result === "wrong" && clip && judging && judging.contains(form)) {
+      e.preventDefault();
+      if (updating) { delete form.dataset.sent; return; }
+      const body = new URLSearchParams(new FormData(form));
+      body.set("result", result);
+      updateInPlace(form.action, { method: "POST", body }, false);
+    }
   });
 
   // --- Sound: drumroll + fanfare, synthesized with the Web Audio API ---------

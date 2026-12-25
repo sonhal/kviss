@@ -100,7 +100,8 @@ class Context:
 
     actor: Actor = HOST
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
-    rng: random.Random = field(default_factory=secrets.SystemRandom)  # where Reset hides the Daily Doubles
+    # Where Reset hides the Daily Doubles, and who is drawn to choose first.
+    rng: random.Random = field(default_factory=secrets.SystemRandom)
     token: Callable[[], str] = _token  # a new buzzer turn's token
 
 
@@ -128,14 +129,24 @@ def pick_daily_doubles(quiz: Quiz, count: int, rng: random.Random | None = None)
 
 
 def new_state(quiz: Quiz, n_players: int, daily_doubles: int = 0, final_seconds: int = 0,
-              dynamic: bool = False) -> State:
+              dynamic: bool = False, draw_starter: bool = False, rng: random.Random | None = None) -> State:
     """The state of a game that is about to start. The final is only played if the quiz has a final question.
-    dynamic: players join on their own devices, in a lobby that opens now."""
+    dynamic: players join on their own devices, in a lobby that opens now.
+    draw_starter: the game draws who chooses the first question, once it knows who plays."""
     state = State.fresh(n_players, pick_daily_doubles(quiz, daily_doubles),
                         final_seconds if quiz.get("final") else 0)
+    state.draw_starter = draw_starter
     if dynamic:
         state.room = Room(open=True)
+    else:
+        _draw_starter(state, rng or secrets.SystemRandom())
     return state
+
+
+def _draw_starter(state: State, rng: random.Random) -> None:
+    """Nobody has chosen yet: draw who does it first, if the game is set up to."""
+    n_players = len(state.scores)
+    state.picker = rng.randrange(n_players) if state.draw_starter and n_players else None
 
 
 def game_over(quiz: Quiz, state: State) -> bool:
@@ -189,6 +200,11 @@ class Queries:
     def is_over(self) -> bool:
         """The board is empty, and Final Jeopardy (if the game has one) has been played."""
         return game_over(self.quiz, self.state)
+
+    def next_picker(self) -> Player | None:
+        """Who chooses the next question: the last one to answer right, or to find a Daily Double. A question nobody
+        got leaves the choice where it was. None if it isn't known yet, or there is nothing left to choose."""
+        return None if self.waiting or self.board_done() else self.state.picker
 
     def can_undo(self) -> bool:
         return bool(self.state.history)
@@ -448,6 +464,7 @@ def _close_lobby(game: GameData, cmd: CloseLobby, ctx: Context) -> None:
     if not game.waiting or not game.players or game.room is None:
         raise Stale("the lobby isn't open, or nobody has joined")
     game.room.open = False
+    _draw_starter(game.state, ctx.rng)
 
 
 def _show(game: GameData, cmd: Show, ctx: Context) -> None:
@@ -478,6 +495,7 @@ def _place_wager(game: GameData, cmd: PlaceWager, ctx: Context) -> None:
         raise Refused(f"{game.players[cmd.player]} kan satse fra {game.min_wager()} til {top}.")
     _checkpoint(game, ctx)
     state.wagers[tile] = Wager(cmd.player, cmd.amount)
+    state.picker = cmd.player  # they found it, and choose again whether they answer right or wrong
 
 
 def _judge(game: GameData, cmd: Judge, ctx: Context) -> None:
@@ -504,6 +522,7 @@ def _judge(game: GameData, cmd: Judge, ctx: Context) -> None:
         if cmd.result == "correct":
             state.scores[player] += q["value"]
             state.used[tile] = player
+            state.picker = player
         else:
             state.scores[player] -= q["value"]
             state.wrong.setdefault(tile, []).append(player)
@@ -553,6 +572,8 @@ def _reset(game: GameData, cmd: Reset, ctx: Context) -> None:
     hidden = pick_daily_doubles(game.quiz, len(old.daily_doubles), ctx.rng)
     game.state = State.fresh(len(game.players), hidden, old.final.seconds if old.final else 0)
     game.state.room = old.room
+    game.state.draw_starter = old.draw_starter
+    _draw_starter(game.state, ctx.rng)
     game.live.current = None
     _new_turn(game, ctx)
 
