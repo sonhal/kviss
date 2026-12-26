@@ -4,7 +4,7 @@
 # The browser code: the TypeScript in frontend/, type-checked and bundled by esbuild into static/build/.
 # Only the bundle reaches the image, not Node. $BUILDPLATFORM: the bundle is the same JavaScript on every
 # platform, so it is built once, natively, also for the arm64 image.
-FROM --platform=$BUILDPLATFORM node:24-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:26-slim AS frontend
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci --no-audit --no-fund

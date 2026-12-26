@@ -232,7 +232,7 @@ lines, with the same behaviour and the same page (`templates/builder.html`). `ts
 - **The server's JSON is typed by hand** in `types.ts` for now. Step 3 replaces those types with ones generated
   from the Pydantic models.
 - **The build.** CI has a Frontend job (`npm run typecheck`, `npm run build`), and the browser tests build the
-  bundle first. The `Dockerfile` has a `node:24-slim` stage that runs `npm ci` and `npm run check`, and only
+  bundle first. The `Dockerfile` has a `node:26-slim` stage that runs `npm ci` and `npm run check`, and only
   `static/build/` is copied into the Python image. The stage runs on the build machine's platform, so the arm64
   image doesn't build JavaScript under emulation.
 - **Only Docker is deployed.** `deploy/kviss.service` is gone, [deploy.md](../deploy.md) is Docker-only, and CI,
