@@ -247,7 +247,6 @@ class EditorTest(BrowserTest):
 
     def test_undo_a_delete(self):
         self.page.on("dialog", lambda d: d.accept())
-        self.page.click('.builder-question[data-qi="1"] .builder-more summary')
         self.page.click('[data-action="q-delete"][data-index="1"]')
         self.assertEqual(self.questions(), ["Fotball?"])
         self.assertIn("Slettet spørsmålet «Tennis?»", self.page.inner_text(".builder-announce"))

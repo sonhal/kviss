@@ -228,11 +228,11 @@ function questionEl(q: FormQuestion, ci: number, qi: number, length: number): HT
     h("button", { type: "button", class: "builder-q-picture builder-q-picture-answer", "data-action": "q-answer-image",
       "data-index": qi, "data-part": `${path}.answer_image` }),
     item("q-music", "", { class: "tool builder-q-music", "data-part": `${path}.music` }),
-    moreMenu(`Flytt, kopier eller slett spørsmålet i rad ${qi + 1}`, "builder-q-more",
+    moreMenu(`Flytt eller kopier spørsmålet i rad ${qi + 1}`, "builder-q-more",
       item("q-up", "↑ Flytt opp", { disabled: qi === 0 }),
       item("q-down", "↓ Flytt ned", { disabled: qi === length - 1 }),
-      item("q-dup", "Lag en kopi", { disabled: length >= MAX_QUESTIONS }),
-      item("q-delete", "Slett spørsmålet", { class: "tool bad" })));
+      item("q-dup", "Lag en kopi", { disabled: length >= MAX_QUESTIONS })),
+    item("q-delete", "Slett", { class: "tool bad builder-q-delete", "aria-label": `Slett spørsmålet i rad ${qi + 1}` }));
   showBlank(el, q);
   showMedia(el, q);
   return el;
