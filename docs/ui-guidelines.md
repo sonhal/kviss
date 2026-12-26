@@ -64,7 +64,7 @@ A menu or list that opens on top of the page closes on Escape and on a tap outsi
 ## Layout
 
 - One centred column of at most 760 px. The quiz builder may use 1100 px for its two columns,
-  and a page with a wide table too (`.workspace-wide`).
+  and a page with a wide table too (`.workspace-wide`). On the start page, Tidligere spill takes the whole width.
 - Each topic is a card: a `<section>` directly in `.workspace`, starting with an `<h2>`. Don't put cards in cards
   more than one level deep.
 - Lists of small things are `.rows`, with a thin line between, not bullets.
