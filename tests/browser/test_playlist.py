@@ -67,6 +67,7 @@ class PlaylistTest(BrowserTest):
         for name, value in setup.items():
             self.context.add_init_script(f"window.{name} = {self.dumps(value)}")
         self.page.goto("/nytt/musikk")
+        self.page.fill("#players", "A\nB")
         self.page.fill("#music", link)
         self.page.click("button.start")
         self.page.wait_for_url("**/musikk*")
@@ -185,6 +186,7 @@ class PlaylistTest(BrowserTest):
             route.fulfill(response=resp, headers={**resp.headers, "x-frame-options": "DENY"})
         self.context.route(re.compile(r"/brett/\w{4}$"), deny)
         self.page.goto("/nytt/musikk")
+        self.page.fill("#players", "A\nB")
         self.page.fill("#music", LIST)
         self.page.click("button.start")
         self.page.locator(".board").wait_for()

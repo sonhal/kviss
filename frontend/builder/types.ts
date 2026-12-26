@@ -35,7 +35,6 @@ export interface FormFinal extends Pictures {
 export interface Form {
   title: string;
   slug: string;
-  players: string; // one per line
   categories: FormCategory[];
   finalOn: boolean;
   final: FormFinal;
@@ -79,7 +78,6 @@ export interface QuizQuestionIn {
 export interface QuizIn {
   title?: unknown;
   slug?: unknown;
-  players?: string[];
   categories?: { name?: unknown; questions?: QuizQuestionIn[] }[];
   final?: { category?: unknown; question?: unknown; answer?: unknown; image?: unknown; answer_image?: unknown } | null;
 }
@@ -117,7 +115,6 @@ export interface QuizFinal {
 export interface Quiz {
   title: string;
   slug?: string;
-  players: string[];
   categories: { name: string; questions: QuizQuestion[] }[];
   final?: QuizFinal;
 }

@@ -71,67 +71,76 @@
 
     {# --- the editor for one draft; the builder (frontend/builder/) fills in the categories --- #}
     <form id="builder-editor" class="players-form builder-form" novalidate hidden>
-      <div class="builder-bar">
-        <button type="button" class="tool builder-back">← Alle utkast</button>
-        <button type="button" class="tool builder-preview-board" data-action="preview">📺 Se brettet</button>
+      <div class="builder-head">
+        <button type="button" class="tool builder-back" aria-label="← Alle utkast">←<span class="builder-wide"> Alle utkast</span></button>
+        <h1 class="builder-title"><label for="b-title" class="visually-hidden">Tittel på kvissen</label>
+          <input id="b-title" type="text" maxlength="100" data-path="title" autocomplete="off" placeholder="Skriv en tittel"></h1>
+        <p class="builder-info">
+          <span class="builder-progress"></span>
+          <span class="muted builder-status" aria-live="polite"></span>
+          <button type="button" class="builder-problems-link" data-action="problems" hidden></button>
+        </p>
+        <button type="button" class="tool builder-wide" data-action="preview">📺 Se brettet</button>
         <details class="builder-more">
-          <summary class="tool" aria-label="Flere valg">⋯ Mer</summary>
+          <summary class="tool" aria-label="⋯ Mer: flere valg">⋯<span class="builder-wide"> Mer</span></summary>
           <div class="builder-more-menu">
+            <button type="button" class="tool builder-narrow" data-action="preview">📺 Se brettet</button>
             <button type="button" class="tool builder-download">Last ned som fil</button>
             <button type="button" class="tool bad builder-delete">Slett utkastet</button>
           </div>
         </details>
+        <button type="submit" class="start" aria-label="Lagre kvissen">Lagre<span class="builder-wide"> kvissen</span></button>
       </div>
       <p class="builder-replaces" hidden></p>
-
-      <label for="b-title"><h2>Tittel</h2></label>
-      <input id="b-title" type="text" maxlength="100" data-path="title" autocomplete="off" placeholder="Fredagskviss">
-
-      <details class="builder-settings disclosure">
-        <summary>Innstillinger <span class="muted builder-settings-what"></span></summary>
-        <label for="b-players"><h3>Deltakere <span class="muted">(valgfritt)</span></h3></label>
-        <p class="muted">Ett lag eller én person per linje. Foreslås når du starter et spill, og kan endres da.</p>
-        <textarea id="b-players" rows="3" data-path="players"></textarea>
-      </details>
-
-      <h2 id="b-categories-heading">Kategorier</h2>
-      <p class="muted">Rundt 6 kategorier × 5 spørsmål passer best på en TV (maks 12 × 20). Skriv spørsmålet som et
-        hint, og hold svaret kort.</p>
-      <div class="builder-layout">
-        <nav class="builder-nav" aria-labelledby="b-categories-heading">
-          <ol class="builder-cat-list"></ol>
-          <p class="builder-nav-tools">
-            <button type="button" class="tool" data-action="cat-add">＋ Ny kategori</button>
-            <button type="button" class="tool" data-action="import">📥 Hent fra annen kviss</button>
-          </p>
-        </nav>
-        <div class="builder-categories"></div>
-      </div>
-
-      <h2>Finale</h2>
-      <label class="check"><input type="checkbox" data-path="finalOn">
-        <span>Med finale <span class="muted">– et ekstra vanskelig spørsmål etter brettet, der lagene satser poeng</span></span></label>
-      <fieldset class="builder-final" data-loc="final">
-        <label>Kategori <input type="text" maxlength="100" data-path="final.category" autocomplete="off"></label>
-        <label>Spørsmål <textarea rows="2" maxlength="1000" data-path="final.question"></textarea></label>
-        <label>Svar <input type="text" maxlength="1000" data-path="final.answer" autocomplete="off"></label>
-        <details class="builder-pictures disclosure"><summary>🖼️ Bilder</summary><div class="builder-final-pictures"></div></details>
-      </fieldset>
 
       <div class="builder-problems upload-failed" role="alert" tabindex="-1" hidden>
         <strong>Kvissen ble ikke lagret. Rett dette først:</strong>
         <ul></ul>
       </div>
 
-      <div class="builder-savebar">
-        <p class="builder-savebar-info">
-          <strong class="builder-progress"></strong>
-          <span class="muted builder-status" aria-live="polite"></span>
-          <span class="builder-announce" aria-live="polite"></span>
-        </p>
-        <button type="button" class="tool bad builder-problems-link" hidden></button>
-        <button type="submit" class="start">Lagre kvissen</button>
+      <div class="builder-layout">
+        <nav class="builder-nav" aria-label="Deler av kvissen">
+          <ol class="builder-cat-list"></ol>
+          <div class="builder-nav-tools">
+            <button type="button" class="tool" data-action="cat-add">＋ Ny kategori</button>
+            <button type="button" class="tool" data-action="import">📥 Hent fra annen kviss</button>
+          </div>
+          <div class="builder-nav-rest">
+            <button type="button" class="builder-cat-pick" data-action="final-show">
+              <span class="builder-cat-pick-name">Finale</span><span class="muted builder-final-state"></span></button>
+          </div>
+        </nav>
+
+        <div class="builder-categories" data-view="cat"></div>
+
+        <section class="builder-panel" data-view="final" aria-labelledby="b-final-heading" hidden>
+          <h2 id="b-final-heading">Finale</h2>
+          <label class="check"><input type="checkbox" data-path="finalOn">
+            <span>Med finale <span class="muted">– et ekstra vanskelig spørsmål etter brettet, der lagene satser poeng</span></span></label>
+          <fieldset class="builder-final" data-loc="final" aria-label="Finalespørsmålet">
+            <label>Kategori <input type="text" maxlength="100" data-path="final.category" autocomplete="off"></label>
+            <label>Spørsmål (hintet som vises) <textarea rows="2" maxlength="1000" data-path="final.question"></textarea></label>
+            <label>Svar <input type="text" maxlength="1000" data-path="final.answer" autocomplete="off"></label>
+            <div class="builder-final-pictures"></div>
+          </fieldset>
+        </section>
+
       </div>
+
+      <p class="builder-announce" aria-live="polite"></p>
+
+      {# --- the music or the pictures of one question; inside the form, so its fields work like the others --- #}
+      <dialog id="builder-part" class="builder-dialog builder-part-dialog" aria-labelledby="b-part-title">
+        <div class="builder-dialog-head">
+          <div class="builder-part-name"><h2 id="b-part-title"></h2><p class="builder-part-about"></p></div>
+          <button type="button" class="tool" data-action="part-close" aria-label="Lukk">✕</button>
+        </div>
+        <div class="builder-dialog-body"></div>
+        <div class="builder-dialog-foot">
+          <span class="muted">Lagres i utkastet underveis.</span>
+          <button type="button" class="tool builder-part-done" data-action="part-close">Ferdig</button>
+        </div>
+      </dialog>
     </form>
 
     {# --- copying categories and questions from a stored quiz --- #}

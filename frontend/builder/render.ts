@@ -1,19 +1,21 @@
-// Drawing the editor: the category shown, its questions as rows, the open question's fields,
-// the list of categories beside them, the progress, and the problems from the last save.
+// Drawing the editor: the category shown, with its questions as rows of fields, the list of categories beside it,
+// the final, the progress, and the problems from the last save.
 
-import { isDone, missing, placeOf } from "./check";
+import { isDone, musicMissing, placeOf } from "./check";
 import { stopClip } from "./clip";
 import { draftHref } from "./drafts";
-import { choice, h, isField, must, type Attrs, type Child } from "./dom";
-import { getPath, hasPicture, MAX_CATEGORIES, MAX_QUESTIONS, questionAt } from "./form";
-import { filePicker, pickerId } from "./picker";
+import { h, isField, must, type Attrs } from "./dom";
+import { mediaUrl } from "./files";
+import { blankQuestion, getPath, hasPicture, MAX_CATEGORIES, MAX_QUESTIONS } from "./form";
+import { closePart, openPart, partButton, type PartKey } from "./part";
 import { pictureFields } from "./pictures";
-import { editing, inEditor, page, state } from "./page";
-import { count, listing, when } from "./text";
-import type { FormCategory, FormQuestion, Location, MusicSource } from "./types";
+import { editing, inEditor, page, state, type View } from "./page";
+import { count, when } from "./text";
+import type { FormCategory, FormFinal, FormQuestion, Location, Pictures } from "./types";
 
 export function show(name: keyof typeof page.views): void {
   stopClip();
+  closePart();
   for (const [key, el] of Object.entries(page.views)) el.hidden = key !== name;
   window.scrollTo(0, 0);
   page.root.closest(".admin")?.scrollTo(0, 0);
@@ -33,7 +35,6 @@ export function fillEditor(): void {
     else if (isField(el)) el.value = typeof value === "string" ? value : "";
   });
   renderFinal();
-  renderSettings();
   renderReplaces();
   renderCategories();
   announce("");
@@ -43,17 +44,10 @@ export function fillEditor(): void {
 export function renderFinal(): void {
   const form = editing().quiz;
   const final = inEditor<HTMLFieldSetElement>(".builder-final");
-  const pictures = inEditor(".builder-final-pictures");
-  pictures.replaceChildren(...pictureFields("final", form.final, "finale"));
-  const details = pictures.closest("details");
-  if (details) details.open = hasPicture(form.final);
+  inEditor(".builder-final-pictures").replaceChildren(
+    h("div", { class: "builder-part", "data-loc": "final" }, ...pictureFields("final", form.final)));
   final.hidden = !form.finalOn;
   final.disabled = !form.finalOn;
-}
-
-export function renderSettings(): void {
-  const players = editing().quiz.players.split("\n").filter((p) => p.trim()).length;
-  inEditor(".builder-settings-what").textContent = players ? `· ${count(players, "deltaker", "deltakere")}` : "· deltakere";
 }
 
 export function renderReplaces(): void {
@@ -65,8 +59,8 @@ export function renderReplaces(): void {
     replaces.append(`En kopi av «${draft.copyOf}». Den blir en ny kviss når du lagrer, og originalen blir som den er.`);
   }
   if (draft.origin) {
-    replaces.append(`Endrer den lagrede kvissen «${draft.originTitle || draft.origin}». Når du lagrer, `
-      + "erstattes den. Spill som allerede er startet, beholder sin egen kopi.");
+    replaces.append(`Erstatter «${draft.originTitle || draft.origin}» når du lagrer. `
+      + "Spill som allerede er startet, beholder sin egen kopi.");
     if (page.source && page.source.slug === draft.origin && state.resumedId === draft.id) {
       replaces.append(" Du fortsetter på et utkast fra ", when(draft.updated), ". ",
         h("button", { type: "button", class: "tool", "data-action": "reload-source", text: "Hent den lagrede versjonen" }));
@@ -82,10 +76,11 @@ export function renderCategories(): void {
 
 export function renderEditor(): void {
   stopClip();
+  closePart();
   const cats = editing().quiz.categories;
   state.activeCat = Math.min(Math.max(0, state.activeCat), Math.max(0, cats.length - 1));
   const cat = cats[state.activeCat];
-  if (!cat || (state.openQ !== null && state.openQ >= cat.questions.length)) state.openQ = null;
+  page.editor.querySelectorAll<HTMLElement>("[data-view]").forEach((el) => { el.hidden = el.dataset.view !== state.view; });
   renderNav();
   inEditor(".builder-categories").replaceChildren(cat ? categoryEl(cat, state.activeCat)
     : h("div", { class: "builder-empty" },
@@ -104,24 +99,28 @@ export function renderNav(): void {
     return [`${done}/${cat.questions.length}`, cat.questions.some((q) => q.source) ? "♪" : null,
       cat.questions.some(hasPicture) ? "🖼" : null].filter(Boolean).join(" · ");
   };
+  const shown = state.view === "cat" ? state.activeCat : -1;
   const flagged = new Set(state.problems.filter((p) => p.location[0] === "categories").map((p) => p.location[1]));
   const list = inEditor(".builder-cat-list");
-  const scrolled = list.scrollLeft;
   list.replaceChildren(...cats.map((cat, ci) => h("li", {},
     h("button", { type: "button", class: `builder-cat-pick${flagged.has(ci) ? " has-problem" : ""}`, "data-action": "cat-show",
-      "data-index": ci, "aria-current": ci === state.activeCat ? "true" : null },
+      "data-index": ci, "aria-current": ci === shown ? "true" : null },
     h("span", { class: "builder-cat-pick-name", text: categoryName(cat, ci) }),
     h("span", { class: "muted", text: summary(cat) }),
     flagged.has(ci) ? h("span", { class: "visually-hidden", text: " (har feil)" }) : null))));
-  // On a phone the list is a row that scrolls sideways: stay where it was, or go to the category just picked.
-  list.scrollLeft = scrolled;
-  const navCat = `${editing().id}/${state.activeCat}/${cats.length}`;
+  const final = inEditor('[data-action="final-show"]');
+  final.classList.toggle("has-problem", state.problems.some((p) => p.location[0] === "final"));
+  if (state.view === "final") final.setAttribute("aria-current", "true"); else final.removeAttribute("aria-current");
+  inEditor(".builder-final-state").textContent = editing().quiz.finalOn ? "På" : "Av";
+  // On a phone the list is a row that scrolls sideways: go to what was just picked, and otherwise stay put.
+  const navCat = `${editing().id}/${shown}/${cats.length}`;
   if (state.navCat !== navCat) {
     state.navCat = navCat;
-    const chip = list.children[state.activeCat];
-    if (chip instanceof HTMLElement && list.scrollWidth > list.clientWidth) {
-      list.scrollLeft += chip.getBoundingClientRect().left - list.getBoundingClientRect().left
-        - (list.clientWidth - chip.offsetWidth) / 2;
+    const nav = inEditor(".builder-nav");
+    const chip = nav.querySelector<HTMLElement>("[aria-current]");
+    if (chip && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft += chip.getBoundingClientRect().left - nav.getBoundingClientRect().left
+        - (nav.clientWidth - chip.offsetWidth) / 2;
     }
   }
   inEditor<HTMLButtonElement>('[data-action="cat-add"]').disabled = cats.length >= MAX_CATEGORIES;
@@ -142,131 +141,168 @@ function toolButton(action: string, index: number, text: string, label: string, 
     "aria-label": label, title: label, text, ...attrs });
 }
 
+const moreMenu = (label: string, cls: string, ...items: HTMLElement[]): HTMLElement =>
+  h("details", { class: `builder-more ${cls}` },
+    h("summary", { class: "tool", "aria-label": label, title: label, text: "⋯" }),
+    h("div", { class: "builder-more-menu" }, ...items));
+
 function categoryEl(cat: FormCategory, ci: number): HTMLElement {
   const path = `categories.${ci}`;
-  const id = `b-cat-${ci}`;
   const n = editing().quiz.categories.length;
-  return h("fieldset", { class: "builder-category", "data-loc": path, "data-ci": ci },
-    h("div", { class: "builder-row" },
-      h("label", { for: id, class: "builder-cat-label", text: `Kategori ${ci + 1} av ${n}` }),
-      h("span", { class: "builder-tools" },
-        toolButton("cat-up", ci, "↑", "Flytt kategorien opp", { disabled: ci === 0 }),
-        toolButton("cat-down", ci, "↓", "Flytt kategorien ned", { disabled: ci === n - 1 }),
-        toolButton("cat-dup", ci, "⧉ Kopi", "Lag en kopi av kategorien", { disabled: n >= MAX_CATEGORIES }))),
-    h("input", { id, type: "text", maxlength: 100, autocomplete: "off", placeholder: "Geografi",
-      "data-path": `${path}.name`, value: cat.name }),
-    h("ol", { class: "builder-questions" }, ...cat.questions.map((q, qi) => questionEl(q, ci, qi, cat.questions.length))),
-    h("div", { class: "builder-row builder-cat-actions" },
-      h("button", { type: "button", class: "tool", "data-action": "q-add", "data-ci": ci,
-        disabled: cat.questions.length >= MAX_QUESTIONS, text: "＋ Spørsmål" }),
-      h("button", { type: "button", class: "tool bad builder-cat-delete", "data-action": "cat-delete", "data-index": ci,
-        text: "Slett kategorien" })));
+  const item = (action: string, text: string, attrs: Attrs = {}): HTMLButtonElement =>
+    h("button", { type: "button", class: "tool", "data-action": action, "data-index": ci, text, ...attrs });
+  const up = { disabled: ci === 0 };
+  const down = { disabled: ci === n - 1 };
+  const full = { disabled: n >= MAX_CATEGORIES };
+  const rows = cat.questions.map((q, qi) => questionEl(q, ci, qi, cat.questions.length));
+  return h("fieldset", { class: "builder-category", "data-loc": path, "data-ci": ci, "aria-label": `Kategori ${ci + 1} av ${n}` },
+    h("div", { class: "builder-cat-head" },
+      h("input", { type: "text", class: "builder-cat-name", maxlength: 100, autocomplete: "off", placeholder: "Navn på kategorien",
+        "aria-label": "Navn på kategorien", "data-path": `${path}.name`, value: cat.name }),
+      // The same choices twice: as buttons where there is room, and in a menu on a phone.
+      h("div", { class: "builder-cat-tools builder-wide" },
+        toolButton("cat-up", ci, "↑", "Flytt kategorien opp", up),
+        toolButton("cat-down", ci, "↓", "Flytt kategorien ned", down),
+        item("cat-dup", "Lag en kopi", full),
+        item("cat-delete", "Slett kategorien", { class: "tool bad" })),
+      moreMenu("Flytt, kopier eller slett kategorien", "builder-narrow",
+        item("cat-up", "↑ Flytt opp", up), item("cat-down", "↓ Flytt ned", down), item("cat-dup", "Lag en kopi", full),
+        item("cat-delete", "Slett kategorien", { class: "tool bad" }))),
+    h("div", { class: "builder-q-labels", "aria-hidden": "true" },
+      h("span", { text: "Poeng" }), h("span", { text: "Spørsmål (hintet) og bilde" }), h("span", { text: "Svar og bilde" }),
+      h("span", { text: "Musikk" })),
+    h("ol", { class: "builder-questions" }, ...rows, ghostEl(cat, ci)),
+    h("p", { class: "muted builder-hint" },
+      cat.questions.length >= MAX_QUESTIONS ? `Kategorien er full (maks ${MAX_QUESTIONS} spørsmål).`
+        : "Enter går til neste felt. Shift + Enter gir ny linje i spørsmålet."));
 }
 
-function rowContent(q: FormQuestion): Child[] {
-  const lack = missing(q);
-  const excerpt = q.question.trim().replace(/\s+/g, " ");
-  return [
-    h("span", { class: "builder-q-points", text: q.value.trim() || "–" }),
-    h("span", { class: `builder-q-text${excerpt ? "" : " muted"}`, text: excerpt || "Uten spørsmål" }),
-    q.source ? h("span", { class: "builder-q-music", title: "Musikk", text: "♪" }) : null,
-    hasPicture(q) ? h("span", { class: "builder-q-music", title: "Bilde", text: "🖼" }) : null,
-    h("span", { class: `builder-q-state${lack.length ? "" : " done"}`, text: lack.length ? `mangler ${listing(lack)}` : "✓ utfylt" }),
-  ];
+// The empty row at the end: a question from the moment something is written in it (see addFromGhost).
+function ghostEl(cat: FormCategory, ci: number): HTMLElement | null {
+  const n = cat.questions.length;
+  if (n >= MAX_QUESTIONS) return null;
+  const last = Number(cat.questions.at(-1)?.value);
+  const q = blankQuestion(Number.isInteger(last) && last > 0 ? last + 100 : 100);
+  const el = questionEl(q, ci, n, n + 1);
+  el.classList.add("ghost");
+  must<HTMLTextAreaElement>(".builder-q-question", el).placeholder = "Skriv et nytt spørsmål her";
+  must<HTMLTextAreaElement>(".builder-q-answer", el).placeholder = "Svar";
+  return el;
+}
+
+// Something was written in the empty row: make it a question, without drawing it again (the author is typing in it),
+// and put a new empty row under it.
+export function addFromGhost(row: HTMLElement): void {
+  const ci = state.activeCat;
+  const cat = editing().quiz.categories[ci];
+  if (!cat) return;
+  cat.questions.push(blankQuestion(Number(must<HTMLInputElement>(".builder-q-value", row).value) || undefined));
+  row.classList.remove("ghost");
+  must<HTMLTextAreaElement>(".builder-q-question", row).placeholder = "Mangler spørsmål";
+  must<HTMLTextAreaElement>(".builder-q-answer", row).placeholder = "Mangler svar";
+  const above = row.previousElementSibling?.querySelector<HTMLButtonElement>('[data-action="q-down"]');
+  if (above) above.disabled = false;
+  const next = ghostEl(cat, ci);
+  if (next) row.after(next);
+  else {
+    inEditor(".builder-hint").textContent = `Kategorien er full (maks ${MAX_QUESTIONS} spørsmål).`;
+    page.editor.querySelectorAll<HTMLButtonElement>('[data-action="q-dup"]').forEach((b) => { b.disabled = true; });
+  }
 }
 
 function questionEl(q: FormQuestion, ci: number, qi: number, length: number): HTMLElement {
   const path = `categories.${ci}.questions.${qi}`;
-  const open = state.openQ === qi;
-  const bodyId = `b-q-${ci}-${qi}`;
-  return h("li", { class: `builder-question${open ? " open" : ""}`, "data-loc": path, "data-qi": qi },
-    h("div", { class: "builder-q-head" },
-      h("button", { type: "button", class: "builder-q-row", "data-action": "q-open", "data-index": qi,
-        "aria-expanded": String(open), "aria-controls": open ? bodyId : null }, ...rowContent(q)),
-      h("span", { class: "builder-tools" },
-        toolButton("q-up", qi, "↑", "Flytt spørsmålet opp", { disabled: qi === 0 }),
-        toolButton("q-down", qi, "↓", "Flytt spørsmålet ned", { disabled: qi === length - 1 }))),
-    open ? questionBody(q, path, bodyId, qi, length) : null);
+  const item = (action: string, text: string, attrs: Attrs = {}): HTMLButtonElement =>
+    h("button", { type: "button", class: "tool", "data-action": action, "data-index": qi, text, ...attrs });
+  const el = h("li", { class: "builder-question", "data-loc": path, "data-qi": qi },
+    h("input", { type: "number", class: "builder-q-value", min: 1, step: 1, inputmode: "numeric", placeholder: "–",
+      "aria-label": `Poeng, rad ${qi + 1}`, "data-path": `${path}.value`, value: q.value }),
+    h("textarea", { class: "builder-q-question", rows: 2, maxlength: 1000, placeholder: "Mangler spørsmål",
+      "aria-label": `Spørsmål, rad ${qi + 1}`, "data-path": `${path}.question`, value: q.question }),
+    h("button", { type: "button", class: "builder-q-picture", "data-action": "q-image", "data-index": qi, "data-part": `${path}.image` }),
+    h("textarea", { class: "builder-q-answer", rows: 1, maxlength: 1000, placeholder: "Mangler svar",
+      "aria-label": `Svar, rad ${qi + 1}`, "data-path": `${path}.answer`, value: q.answer }),
+    h("button", { type: "button", class: "builder-q-picture builder-q-picture-answer", "data-action": "q-answer-image",
+      "data-index": qi, "data-part": `${path}.answer_image` }),
+    item("q-music", "", { class: "tool builder-q-music", "data-part": `${path}.music` }),
+    moreMenu(`Flytt, kopier eller slett spørsmålet i rad ${qi + 1}`, "builder-q-more",
+      item("q-up", "↑ Flytt opp", { disabled: qi === 0 }),
+      item("q-down", "↓ Flytt ned", { disabled: qi === length - 1 }),
+      item("q-dup", "Lag en kopi", { disabled: length >= MAX_QUESTIONS }),
+      item("q-delete", "Slett spørsmålet", { class: "tool bad" })));
+  showMedia(el, q);
+  return el;
 }
 
-type TextKey = "value" | "question" | "answer" | "youtube" | "start" | "end";
-
-function questionBody(q: FormQuestion, path: string, id: string, qi: number, length: number): HTMLElement {
-  const field = (label: string, key: TextKey, attrs: Attrs = {}, tag: "input" | "textarea" = "input"): HTMLElement =>
-    h("label", { class: `builder-field builder-field-${key}` },
-      h("span", { text: label }),
-      h(tag, { type: tag === "input" ? "text" : null, autocomplete: tag === "input" ? "off" : null,
-        "data-path": `${path}.${key}`, value: q[key], ...attrs }));
-  const maxMb = page.maxAudioMb;
-  const music = h("fieldset", { class: "builder-music" },
-    h("legend", { text: "♪ Musikk" }),
-    h("div", { class: "choices" }, ...choice(pickerId(path, "source"), [
-      { value: "", text: "Ingen" }, { value: "youtube", text: "YouTube" }, { value: "audio", text: "Lydfil" },
-    ], q.source, { "data-path": `${path}.source` })),
-    field("YouTube-lenke eller video-ID", "youtube", { placeholder: "https://www.youtube.com/watch?v=…" }),
-    h("div", { class: "builder-field builder-field-audio" },
-      h("label", { for: pickerId(path, "audio") }, h("span", { text: "Lydfil" })),
-      filePicker("audio", path, "audio", q.audio, "Søk, f.eks. take on me")),
-    h("div", { class: "builder-row builder-upload" },
-      h("button", { type: "button", class: "tool", "data-action": "upload", text: "📁 Last opp lydfil" }),
-      h("input", { type: "file", class: "builder-upload-input", hidden: true, accept: "audio/*,.mp3,.m4a,.mp4,.aac,.wav" })),
-    h("p", { class: "muted builder-upload-status", "aria-live": "polite", hidden: true }),
-    h("p", { class: "muted builder-audio-help",
-      text: `Velg en fil på serveren, eller last opp en ny: MP3, M4A/MP4 (AAC), AAC eller WAV, maks ${maxMb} MB.` }),
-    h("div", { class: "builder-row builder-clip" },
-      field("Start", "start", { placeholder: "0:00" }),
-      field("Slutt", "end", { placeholder: "slutten" }),
-      h("button", { type: "button", class: "tool builder-test", "data-action": "test", text: "▶ Test" })),
-    h("p", { class: "muted builder-preview", "aria-live": "polite", hidden: true }));
-  showMusicFields(music, q.source);
-  return h("div", { class: "builder-q-body", id },
-    h("div", { class: "builder-q-main" },
-      field("Poeng", "value", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "builder-value" }),
-      field("Spørsmål (hintet som vises)", "question", { rows: 2, maxlength: 1000 }, "textarea"),
-      field("Svar", "answer", { maxlength: 1000 })),
-    h("details", { class: "builder-pictures disclosure", open: hasPicture(q) },
-      h("summary", { text: "🖼️ Bilder" }), ...pictureFields(path, q)),
-    music,
-    h("div", { class: "builder-row builder-q-actions" },
-      h("button", { type: "button", class: "tool", "data-action": "q-dup", "data-index": qi,
-        disabled: length >= MAX_QUESTIONS, text: "⧉ Lag en kopi" }),
-      h("button", { type: "button", class: "tool", "data-action": "q-open", "data-index": qi, text: "Lukk" }),
-      h("button", { type: "button", class: "tool bad builder-q-delete", "data-action": "q-delete", "data-index": qi,
-        text: "Slett spørsmålet" })));
+// The row's buttons for the pictures and the music, which say what is there.
+function showMedia(row: HTMLElement, q: FormQuestion): void {
+  const picture = (key: keyof Pictures, of: string): void => {
+    const button = must(partButton(row.dataset.loc ?? "", key), row);
+    const name = q[key].trim();
+    button.classList.toggle("has-picture", Boolean(name));
+    button.setAttribute("aria-label", name ? `Endre bildet med ${of}` : `＋ Bilde med ${of}`);
+    if (!name) button.replaceChildren(h("span", { text: "＋" }), "Bilde");
+    else {
+      const img = h("img", { src: mediaUrl(page.urls.image, name), alt: "" });
+      img.onerror = () => button.replaceChildren(h("span", { text: "⚠️" }), "Mangler");
+      button.replaceChildren(img);
+    }
+  };
+  picture("image", "spørsmålet");
+  picture("answer_image", "svaret");
+  const music = must(".builder-q-music", row);
+  const lack = musicMissing(q);
+  music.classList.toggle("has-music", Boolean(q.source));
+  music.classList.toggle("lacks", Boolean(lack));
+  music.textContent = !q.source ? "＋ Musikk" : lack ? `♪ Mangler ${lack}` : q.source === "youtube" ? "♪ YouTube" : "♪ Lydfil";
 }
 
-// Keep the row, the list of categories and the progress in step with what is typed.
-export function refreshSummaries(el: HTMLElement): void {
-  const question = el.closest<HTMLElement>(".builder-question");
-  const row = question?.querySelector(".builder-q-row");
-  const q = question && questionAt(editing().quiz, question.dataset.loc ?? "");
-  if (row && q) row.replaceChildren(...rowContent(q).filter((c): c is Node => c instanceof Node));
-  const path = el.dataset.path ?? "";
-  if (path.startsWith("categories.")) renderNav();
-  if (path === "players") renderSettings();
+const MEDIA = ["image", "answer_image", "source", "youtube", "audio", "start", "end"];
+// The button in the row that opens the popup with this field.
+const partKey = (key: Location[number] | undefined): PartKey | null =>
+  key === "image" || key === "answer_image" ? key : MEDIA.includes(String(key)) ? "music" : null;
+
+// The question's picture or music changed: its row, the list of categories, the progress, and the problems that were
+// about it. keys: what changed.
+export function refreshQuestion(part: FormQuestion | FormFinal, ...keys: string[]): void {
+  const { categories, final } = editing().quiz;
+  let path = part === final ? "final" : "";
+  categories.forEach((cat, ci) => cat.questions.forEach((q, qi) => {
+    if (q !== part) return;
+    path = `categories.${ci}.questions.${qi}`;
+    const row = page.editor.querySelector<HTMLElement>(`.builder-question[data-loc="${path}"]`);
+    if (row) showMedia(row, q);
+  }));
+  fixed(...keys.map((key) => `${path}.${key}`));
+  renderNav();
   renderProgress();
 }
 
-export function showMusicFields(music: HTMLElement, kind: MusicSource): void {
-  must(".builder-field-youtube", music).hidden = kind !== "youtube";
-  must(".builder-field-audio", music).hidden = kind !== "audio";
-  must(".builder-audio-help", music).hidden = kind !== "audio";
-  must(".builder-upload", music).hidden = kind !== "audio";
-  if (kind !== "audio") must(".builder-upload-status", music).hidden = true;
-  must(".builder-clip", music).hidden = !kind;
+// Keep the row, the list of categories and the progress in step with what is typed.
+export function refreshSummaries(path: string): void {
+  const [kind, ci, , qi, key] = path.split(".");
+  const q = kind === "categories" ? editing().quiz.categories[Number(ci)]?.questions[Number(qi)] : undefined;
+  if (q && MEDIA.includes(key ?? "")) {
+    const row = page.editor.querySelector<HTMLElement>(`.builder-question[data-qi="${qi}"]`);
+    if (row) showMedia(row, q);
+  }
+  if (kind === "categories" || kind === "finalOn") renderNav();
+  renderProgress();
 }
 
-export function showCategory(ci: number, q: number | null = null): void {
+export function showView(view: View, ci = state.activeCat): void {
+  state.view = view;
   state.activeCat = ci;
-  state.openQ = q;
-  history.replaceState(null, "", draftHref(editing().id, ci));
+  history.replaceState(null, "", placeHref());
   renderEditor();
 }
+
+export const placeHref = (): string => draftHref(editing().id, state.view === "final" ? "finale" : state.activeCat);
 
 // Say what was just done, with a way to undo it.
 export function announce(message: string): void {
   const el = inEditor(".builder-announce");
-  el.replaceChildren();
+  el.replaceChildren(); // empty, it takes no room
   if (!message) return;
   el.append(message);
   if (state.undoStack.length && !message.startsWith("Angret")) {
@@ -277,8 +313,9 @@ export function announce(message: string): void {
 // The first of these that is in the editor and can take the focus.
 export function focusFirst(...selectors: string[]): HTMLElement | null {
   for (const selector of selectors) {
-    const el = selector ? page.editor.querySelector<HTMLElement>(selector) : null;
-    if (el && !el.matches(":disabled") && el.offsetParent !== null) {
+    if (!selector) continue;
+    for (const el of page.editor.querySelectorAll<HTMLElement>(selector)) {
+      if (el.matches(":disabled") || !el.getClientRects().length) continue;
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: "nearest" });
       return el;
@@ -289,8 +326,8 @@ export function focusFirst(...selectors: string[]): HTMLElement | null {
 
 // --- problems ------------------------------------------------------------------------
 // From the check before saving, or from the server. Each is listed with where it is; the
-// field (or, for a closed question, its row, and for another category, its place in the list)
-// is outlined, and a tap on the problem opens and focuses the field.
+// field (or, for a picture or music, the button in the row, and for another category, its place in
+// the list) is outlined, and a tap on the problem goes to the field.
 
 export function clearProblems(): void {
   state.problems = [];
@@ -306,25 +343,36 @@ function unmark(): void {
 }
 
 // ["categories", 0, "questions", 1, "answer"] -> the answer input; for a problem with a
-// whole question or category (e.g. "'end' must be after 'start'"), its box.
+// whole question or category (e.g. "'end' must be after 'start'"), its box. A field in the popup is
+// only there while it is open; otherwise the button that opens it stands for it.
 function fieldFor(where: Location): HTMLElement | null {
   for (let n = where.length; n > 0; n--) {
     const key = where.slice(0, n).join(".");
     const el = page.editor.querySelector<HTMLElement>(`[data-path="${key}"], [data-loc="${key}"]`);
     if (el) return el;
+    const part = partKey(where[n - 1]);
+    if (part && where[0] === "categories") return page.editor.querySelector<HTMLElement>(partButton(where.slice(0, n - 1).join("."), part));
   }
   return null;
 }
 
-function markProblems(): void {
+// These fields were changed: forget what the last save said about them, and about the question they are in as a whole.
+export function fixed(...paths: string[]): void {
+  const about = new Set(paths.flatMap((path) => [path, path.replace(/^(categories\.\d+\.questions\.\d+)\..*/, "$1")]));
+  const left = state.problems.filter((p) => !about.has(p.location.join(".")));
+  if (left.length === state.problems.length) return;
+  state.problems = left;
+  markProblems();
+}
+
+export function markProblems(): void {
   unmark();
   for (const { location } of state.problems) {
-    if (location[0] === "categories" && location[1] !== state.activeCat && location.length > 1) continue;
+    if (location[0] === "categories" && location[1] !== state.activeCat && location.length > 1) continue; // in the list
     const el = fieldFor(location);
     if (!el) continue;
     el.classList.add("invalid");
     el.setAttribute("aria-invalid", "true");
-    el.closest("details")?.setAttribute("open", "");
   }
   renderProblemList();
 }
@@ -344,19 +392,18 @@ export function renderProblemList(): void {
   if (state.current) renderProgress();
 }
 
-// Open what holds the field (its category, its question, the settings), then focus it.
+// Show what holds the field (its category or the final, and the popup for music or a picture), then focus it.
 export function reveal(location: Location): void {
-  const [kind, ci, , qi] = location;
-  if (kind === "categories" && typeof ci === "number") {
-    state.activeCat = ci;
-    state.openQ = typeof qi === "number" ? qi : null;
-    history.replaceState(null, "", draftHref(editing().id, ci));
-    renderEditor();
+  const [kind, ci, , qi, key] = location;
+  if (kind === "categories" && typeof ci === "number") showView("cat", ci);
+  if (kind === "final") showView("final");
+  const part = partKey(key);
+  if (part && kind === "categories" && typeof ci === "number" && typeof qi === "number") {
+    openPart(ci, qi, part);
+    markProblems();
   }
-  if (kind === "players") inEditor<HTMLDetailsElement>(".builder-settings").open = true;
   const el = fieldFor(location);
   if (!el) return;
-  el.closest("details")?.setAttribute("open", "");
   el.scrollIntoView({ block: "center" });
   (el.matches("input, textarea") ? el : el.querySelector<HTMLElement>("input, textarea, button"))
     ?.focus({ preventScroll: true });
@@ -366,7 +413,11 @@ export function showProblems(list: { message: string; location?: Location; local
   state.problems = list.map((p) => ({ message: p.message, location: p.location ?? [], local: Boolean(p.local) }));
   renderNav();
   markProblems();
+  goToProblems();
+}
+
+export function goToProblems(): void {
   const box = inEditor(".builder-problems");
-  box.scrollIntoView({ block: "nearest" });
+  box.scrollIntoView({ block: "center" });
   box.focus({ preventScroll: true });
 }

@@ -13,19 +13,23 @@ already exists replaces it.** That is how you fix a typo. To keep both, give the
 
 Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category of five questions (100–500);
 the list under it opens a stored quiz for editing. The form covers everything in [the quiz format](#the-quiz-format):
-title, players (under **Innstillinger**), categories and questions, pictures under **🖼️ Bilder** per question,
-music under **♪ Musikk** per question (a YouTube link, or an audio file on the server), and the final question
-(shown when **Med finale** is ticked, with its own **🖼️ Bilder**). A pasted
-YouTube link is turned into the video ID, and `start`/`end` can be typed as seconds (`75`) or minutes (`1:15`).
+the title, categories and questions with their pictures and music, and the final question.
 
-- **One category at a time.** The list of categories (a row to swipe through on a phone) shows each one's name, how many of its
-  questions are filled in (`4/5`), ♪ when it has music and 🖼 when it has pictures; pick one to edit it. Its questions are rows with the
-  points, the start of the question and what is missing ("mangler svar"). Tap a row to open the question; one is
-  open at a time. The page remembers the category (`#utkast/<id>/k/2`), so a reload comes back to it.
-- **Move, copy and delete.** ↑ ↓ move a category or a question (on a phone, open the question first). **⧉ Kopi**
-  copies a category, **⧉ Lag en kopi** copies a question to just under it. Delete is at the far end, away from the
-  rest. The limits (12 categories, 20 questions in each) turn the buttons off. **Angre** in the bar at the bottom
-  (or Ctrl/⌘+Z outside a text field) undoes these, up to 20 steps back, while the draft is open.
+- **One category at a time.** The list of categories (a row to swipe through on a phone) shows each one's name, how
+  many of its questions are filled in (`4/5`), ♪ when it has music and 🖼 when it has pictures; pick one to edit it.
+  **Finale** is last in the list: tick **Med finale** there to add a final question. The page remembers the place
+  (`#utkast/<id>/k/2`, `#utkast/<id>/finale`), so a reload comes back to it.
+- **Write straight in the rows.** Each question is a row with its points, question and answer, and there is nothing
+  to open first. The dashed row at the bottom becomes a new question when you write in it, with 100 points more
+  than the one above. Enter goes to the next field (and on to the next question), Shift+Enter makes a new line. A
+  field with something missing has a gold edge and says what ("Mangler svar").
+- **Pictures and music open in a popup** from the row: **＋ Bilde** beside the question and beside the answer, and
+  **＋ Musikk**. When there is one, the button shows a thumbnail or the song. What you choose is kept in the draft as
+  you go; **Ferdig**, ✕ or Escape closes the popup.
+- **Move, copy and delete.** **⋯** at the end of a row has ↑ ↓, **Lag en kopi** (to just under it) and **Slett
+  spørsmålet**; the category has the same beside its name. The limits (12 categories, 20 questions in each) turn
+  the buttons off. **Angre** in the message that comes up (or Ctrl/⌘+Z outside a text field) undoes these, up to 20
+  steps back, while the draft is open.
 - **📥 Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
   quizzes by title (drafts in other browsers aren't there), pick one, and either **Legg til hele kategorien** or
   tick questions, choose where they go (a category of the draft, or a new one) and **Legg til**. A ticked question
@@ -33,10 +37,10 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
   with Start and Slutt (the file itself is not copied). A question the draft already has is pointed out, but can
   still be copied. The limits are checked first, so nothing is cut off, and **Angre** takes the copy back out. The
   copies are independent: editing them doesn't change the quiz they came from, and the other way around.
-- **The bar at the bottom** stays in view: "18 av 25 spørsmål utfylt", whether the draft is stored, and **Lagre
-  kvissen**. A question counts as filled in when it has points, a question and an answer, and its video or audio
-  file if it has music. That is not the full check: the server also checks e.g. that the audio file exists.
-
+- **The bar at the top** stays in view: "18 av 25 spørsmål utfylt", whether the draft is stored, **📺 Se brettet**,
+  **⋯ Mer** and **Lagre kvissen**. A question counts as filled in when it has points, a question and an answer, and its
+  video or audio file if it has music. That is not the full check: the server also checks e.g. that the audio file
+  exists.
 - **Drafts are kept in the browser**, in `localStorage`, saved a moment after every keystroke. Closing the tab or
   reloading the phone keeps them, and the page lists them under **Utkast**. They are only in that browser: another
   device or a private window doesn't see them, and clearing site data deletes them. If the browser blocks storage
@@ -44,7 +48,7 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
 - **Lagre kvissen** first checks what is missing, in Norwegian ("«Geografi», 300: Skriv svaret."), without sending
   anything. Then the server (`POST /lag`) checks the quiz exactly like an upload; its messages are in English. The
   problems are listed, the field each one is about is outlined (and the category, in the list), and a tap on a
-  problem opens its category and question and puts the cursor in the field. A saved quiz links straight
+  problem goes to its category (and opens the popup, if it is about music or a picture) and puts the cursor there. A saved quiz links straight
   to starting a game, and its draft is deleted, since the server has it now. The form stays editable while it is
   being saved: anything typed meanwhile is kept as a draft of the quiz that was just saved, and saving again
   replaces that quiz.
@@ -58,20 +62,20 @@ YouTube link is turned into the video ID, and `start`/`end` can be typed as seco
   question.
 - **A new quiz never replaces another one by accident.** If its title gives a slug that is already taken, the page
   asks before replacing that quiz.
-- **▶ Test** under **♪ Musikk** plays the clip as the question screen will: from Start, stopping by itself at Slutt
+- **▶ Test** in the **Musikk** popup plays the clip as the question screen will: from Start, stopping by itself at Slutt
   (or at the end of the song), with the time shown while it plays. **■ Stopp** stops it, and only one clip plays at a
   time. A YouTube clip plays in the same invisible player as in the game, so a video whose owner blocks playing it
   outside YouTube says so here, before game night.
-- **Lydfil** (under **♪ Musikk → Lydfil**) lists the audio files already on the server. Type part of a name to
+- **Lydfil** in the **Musikk** popup lists the audio files already on the server. Type part of a name to
   filter it (case and accents don't matter, and `ø` matches `o`), then pick one with ↓ ↑ and Enter or a tap. Each
   file shows its size and the stored quizzes that already use it. A name can still be typed by hand, and the server
   checks that the file exists when the quiz is saved.
 - **📁 Last opp lydfil** uploads a song from the phone or computer to the server's media folder and fills in its file
   name. See [Upload an audio file](#upload-an-audio-file-in-the-builder).
-- **🖼️ Bilder** has a picture for the question and one for the answer. **📁 Last opp bilde** uploads one (a photo
-  straight from the phone is fine), or tap the field to pick a picture already on the server from a list with
-  thumbnails, filtered as you type like the audio files. A preview shows
-  what the TV will show, and **Fjern** takes it off the question. See [Picture questions](#picture-questions).
+- **The Bilder popup** shows what the TV will show with the question and with the answer (one at a time on a phone).
+  Each has its own picture: **📁 Last opp** uploads one (a photo straight from the phone is fine), **Velg lagret**
+  shows the pictures already on the server, with a search field, and **Fjern** takes it off. Without a picture of its
+  own, the answer keeps the question's. See [Picture questions](#picture-questions).
 - **⋯ Mer → Last ned som fil** downloads the draft as quiz JSON, for a backup or for **Last opp kviss** on another server.
 - The builder needs JavaScript; without it, the page points to **Last opp kviss**.
 
@@ -115,7 +119,6 @@ docker compose exec -T kviss python app.py import /dev/stdin < fredagskviss.json
 ```json
 {
   "title": "Fredagskviss",
-  "players": ["Lag Rød", "Lag Blå"],
   "categories": [
     {
       "name": "Geografi",
@@ -129,8 +132,9 @@ docker compose exec -T kviss python app.py import /dev/stdin < fredagskviss.json
 ```
 
 Rules: a `title`, at least 1 category, and every question needs a positive integer `value`, a `question` and an
-`answer`. `players` is optional. It only pre-fills the names on the new-game screen, and you can change them
-there. If it's left out, the names from the last game are pre-filled instead. `slug` is optional (see above). A question can also play a song (see
+`answer`. Who plays is not part of the quiz: you type the names when you start a game (those from the last game are
+pre-filled), or the players join on their own devices. Files from older versions may have a `players` list; it is
+accepted and ignored. `slug` is optional (see above). A question can also play a song (see
 [Music questions](#music-questions)) and show pictures (see [Picture questions](#picture-questions)). `final` is
 optional: a Final Jeopardy question with a `category`, a `question` and an `answer`, and optionally pictures,
 played after the board (see **Finale** above), e.g.
@@ -143,8 +147,8 @@ example `category 'Science', question #3, 'answer' is required`. The checks are 
 - Values need the right JSON type: `"value": 100`, not `"value": "100"`, and `"start": 30`, not `"start": "30"`.
 - Unknown fields are rejected, so a typo like `"anwser"` is reported instead of silently ignored.
 - Spaces around text are trimmed, and text can't be empty.
-- Limits: at most 12 categories, 20 questions per category and 30 players; titles and category names up to
-  100 characters, questions and answers up to 1000, player names up to 40.
+- Limits: at most 12 categories, 20 questions per category; titles and category names up to 100 characters,
+  questions and answers up to 1000.
 
 The rules are in `schemas.py` (Pydantic models).
 
@@ -156,7 +160,7 @@ One clip is one question, and the host judges it like any other. The song comes 
 
 ### Upload an audio file in the builder
 
-The easiest way to use your own songs. In **Lag kviss**, open a question, and under **♪ Musikk** choose **Lydfil** and
+The easiest way to use your own songs. In **Lag kviss**, tap **＋ Musikk** on a question, choose **Lydfil** and
 tap **📁 Last opp lydfil**. Pick the song; the page shows the progress, and the stored file name is filled in.
 Tap **▶ Test** to hear it, and set **Start** and **Slutt**.
 
@@ -297,7 +301,7 @@ picture takes the question's picture's place on the TV. Either can be left out, 
 
 ### Upload a picture in the builder
 
-In **Lag kviss**, open **🖼️ Bilder** on a question (or under the final) and tap **📁 Last opp bilde**. The server
+In **Lag kviss**, tap **＋ Bilde** on a question (or go to **Finale**) and tap **📁 Last opp**. The server
 doesn't store the file as it came. It **decodes the picture and saves it again** (`images.py`, with
 [Pillow](https://python-pillow.org)):
 
@@ -327,16 +331,16 @@ have done that yourself.
 ## Prompt for generating questions with an AI
 
 > Create a Jeopardy-style quiz as JSON with exactly this structure:
-> `{"title": str, "players": [str], "categories": [{"name": str, "questions": [{"value": int, "question": str, "answer": str}]}], "final": {"category": str, "question": str, "answer": str}}`.
+> `{"title": str, "categories": [{"name": str, "questions": [{"value": int, "question": str, "answer": str}]}], "final": {"category": str, "question": str, "answer": str}}`.
 > Make 5 categories about **<TOPICS>**, each with 5 questions valued 100, 200, 300, 400, 500, increasing in difficulty.
 > `final` is one extra, hard Final Jeopardy question in its own category.
-> Players: **<NAMES>**. Write each question as a clue, and keep the answer short (1–5 words).
+> Write each question as a clue, and keep the answer short (1–5 words).
 > Language: **Norwegian (bokmål)**. Output only the JSON, with no commentary.
 
 An AI often makes up YouTube IDs that don't exist, so add music questions yourself (see
 [Music questions](#music-questions)) and test them on the admin page.
 
-Leave out `players` if you'd rather type them on game night. To check a file locally without uploading it:
+To check a file locally without uploading it:
 
 ```bash
 .venv/bin/python -c "from app import load_quiz; load_quiz('my-quiz.json'); print('OK')"

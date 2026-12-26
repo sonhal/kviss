@@ -10,6 +10,7 @@ export interface Page {
   editor: HTMLFormElement;
   importDialog: HTMLDialogElement;
   boardDialog: HTMLDialogElement;
+  partDialog: HTMLDialogElement; // the music or pictures of one question (part.ts)
   // The URLs the server put in the root's data attributes.
   urls: {
     save: string; home: string; audio: string; audioList: string; quizzes: string; upload: string;
@@ -37,6 +38,7 @@ export function readPage(root: HTMLElement): void {
     editor,
     importDialog: byId<HTMLDialogElement>("builder-import"),
     boardDialog: byId<HTMLDialogElement>("builder-board"),
+    partDialog: byId<HTMLDialogElement>("builder-part"),
     urls: {
       save: data(root, "saveUrl"), home: data(root, "homeUrl"), audio: data(root, "audioUrl"),
       audioList: data(root, "audioListUrl"), quizzes: data(root, "quizzesUrl"), upload: data(root, "uploadUrl"),
@@ -57,14 +59,16 @@ export interface UndoStep {
   label: string;
 }
 
-// The editor shows one category at a time (the list beside it, or the row of chips above it on a phone, picks
-// which), with each question as a short row; one question at a time is open for editing.
+export type View = "cat" | "final";
+
+// The editor shows one category at a time, or the final (the list beside it, or the row of chips above it on a
+// phone, picks which). Each question is a row of fields.
 export const state = {
   current: null as Draft | null, // the draft open in the editor
   resumedId: null as string | null, // a draft of the quiz on /lag/<slug> that was there before the page opened
+  view: "cat" as View,
   activeCat: 0, // the category shown
-  openQ: null as number | null, // the question open in it
-  navCat: null as string | null, // the category the row of chips was last scrolled to (render.ts)
+  navCat: null as string | null, // the chip the row of them was last scrolled to (render.ts)
   problems: [] as Problem[], // from the last save, until their fields are edited
   undoStack: [] as UndoStep[], // the state before each change
 };

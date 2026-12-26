@@ -8,7 +8,8 @@ import { nextRev, putDraft } from "./drafts";
 import { audioFiles } from "./files";
 import { questionAt } from "./form";
 import { editing, page, state } from "./page";
-import { refreshSummaries } from "./render";
+import { partOf, showMusicFields } from "./part";
+import { refreshQuestion } from "./render";
 import { megabytes } from "./text";
 import { sendFile, takeFile } from "./upload";
 
@@ -24,12 +25,15 @@ function uploadAudio(question: HTMLElement, file: File): void {
   const draft = editing();
   const q = questionAt(draft.quiz, question.dataset.loc ?? "");
   if (!q) return;
-  const done = (message: string): void => {
-    button.disabled = false;
-    say(status, message);
-  };
   stopClipOf(question);
   button.disabled = true;
+  const done = (message: string): void => {
+    // The popup may have been closed, and opened again, since the upload started.
+    const part = partOf(q)?.querySelector<HTMLElement>(".builder-music");
+    if (!part) return;
+    must<HTMLButtonElement>('[data-action="upload"]', part).disabled = false;
+    say(must(".builder-upload-status", part), message);
+  };
   say(status, `Laster opp «${file.name}» …`);
   sendFile(page.urls.upload, file, {
     progress: (percent) => say(status, `Laster opp «${file.name}» … ${percent} %`),
@@ -40,13 +44,13 @@ function uploadAudio(question: HTMLElement, file: File): void {
       audioFiles.add(reply.file, file.size);
       draft.rev = nextRev(draft);
       if (draft === state.current) {
-        const field = question.isConnected ? question.querySelector<HTMLInputElement>(".builder-field-audio input") : null;
-        if (field) {
-          field.value = reply.file;
-          field.classList.remove("invalid");
-          field.removeAttribute("aria-invalid");
-          refreshSummaries(field);
+        const part = partOf(q)?.querySelector<HTMLElement>(".builder-music");
+        if (part) {
+          must<HTMLInputElement>(".builder-field-audio input", part).value = reply.file;
+          must<HTMLInputElement>('[data-path$=".source"][value="audio"]', part).checked = true;
+          showMusicFields(part, "audio");
         }
+        refreshQuestion(q, "source", "audio");
         saveSoon();
       } else {
         draft.updated = new Date().toISOString();
@@ -64,7 +68,7 @@ export function setupAudio(): void {
   editor.addEventListener("change", (e) => {
     const input = e.target;
     if (!(input instanceof HTMLInputElement) || !input.classList.contains("builder-upload-input")) return;
-    const question = input.closest<HTMLElement>(".builder-question");
+    const question = input.closest<HTMLElement>(".builder-part");
     const file = takeFile(input);
     if (file && question) uploadAudio(question, file);
   });

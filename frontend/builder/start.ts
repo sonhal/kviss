@@ -4,7 +4,7 @@ import { flushDraft } from "./autosave";
 import { getJson, h, must } from "./dom";
 import { draftHref, drafts, dropDrafts, newId, putDraft } from "./drafts";
 import { blankForm, fromQuiz, upgradeForm } from "./form";
-import { page, state } from "./page";
+import { page, state, type View } from "./page";
 import { fillEditor, show } from "./render";
 import { count, folded, when } from "./text";
 import type { Draft, StoredQuiz } from "./types";
@@ -41,14 +41,14 @@ export function renderDrafts(): void {
   must("#builder-no-drafts", page.root).hidden = list.length > 0;
 }
 
-export function openEditor(draft: Draft, ci = 0): void {
+export function openEditor(draft: Draft, view: View = "cat", ci = 0): void {
   flushDraft();
   upgradeForm(draft.quiz);
   state.current = draft;
   state.undoStack = [];
   state.problems = [];
   state.activeCat = Math.min(ci, Math.max(0, draft.quiz.categories.length - 1));
-  state.openQ = null;
+  state.view = view;
   state.navCat = null;
   show("editor"); // first, so the row of categories can be measured and scrolled
   fillEditor();

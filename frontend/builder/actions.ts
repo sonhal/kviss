@@ -2,16 +2,17 @@
 
 import { stopClip, stopClipOf, testClip } from "./clip";
 import { cancelSave, changed, flushDraft, saveNow } from "./autosave";
-import { sameSpot } from "./check";
 import { h, isField, must, targetOf } from "./dom";
-import { draftHref, dropDraft, drafts, nextRev } from "./drafts";
-import { blankQuestion, blankCategory, fromQuiz, isSource, MAX_CATEGORIES, MAX_QUESTIONS, setPath, toQuiz, youtubeId } from "./form";
+import { dropDraft, drafts, nextRev } from "./drafts";
+import { blankCategory, fromQuiz, isSource, MAX_CATEGORIES, MAX_QUESTIONS, setPath, toQuiz, youtubeId } from "./form";
 import { openBoard } from "./board";
 import { openImport } from "./importer";
 import { editing, inEditor, page, state } from "./page";
+import { closePart, openPart, showMusicFields, type PartKey } from "./part";
+import { refreshFinalPictures } from "./pictures";
 import {
-  announce, fillEditor, focusFirst, renderCategories, renderEditor, renderFinal, refreshSummaries,
-  renderProblemList, showCategory, showMusicFields,
+  addFromGhost, announce, fillEditor, fixed, focusFirst, goToProblems, placeHref, renderCategories, renderFinal,
+  refreshSummaries, showView,
 } from "./render";
 import { copyQuiz, renderDrafts } from "./start";
 import type { FormQuestion } from "./types";
@@ -32,7 +33,8 @@ function undo(): void {
   if (!step) return;
   editing().quiz = step.quiz;
   state.activeCat = step.cat;
-  state.openQ = null;
+  state.view = "cat";
+  history.replaceState(null, "", placeHref());
   renderCategories();
   changed();
   announce(`Angret: ${step.label}`);
@@ -41,13 +43,12 @@ function undo(): void {
 
 // --- the buttons --------------------------------------------------------------------
 // Each action changes the form and says where the focus goes after the editor is drawn again,
-// so a keyboard user stays on what they moved. false: nothing changed. view: only what is shown
-// changed, not the draft.
+// so a keyboard user stays on what they moved. false: nothing changed, or there is nothing to draw again.
 
 interface Done {
   focus: string[];
   said?: string;
-  view?: boolean;
+  menu?: number; // the question whose ⋯ menu stays open, to move it further
 }
 type Action = (index: number, ci: number) => Done | false;
 
@@ -61,7 +62,8 @@ const qName = (q: FormQuestion): string => {
   const text = q.question.trim();
   return text ? `«${text.slice(0, 40)}${text.length > 40 ? "…" : ""}»` : "";
 };
-const qButton = (action: string, qi: number): string => `[data-action="${action}"][data-index="${qi}"]`;
+const button = (action: string, i: number): string => `[data-action="${action}"][data-index="${i}"]`;
+const field = (ci: number, qi: number, key = "question"): string => `[data-path="categories.${ci}.questions.${qi}.${key}"]`;
 
 function swap<T>(list: T[], i: number, j: number): void {
   const a = list[i];
@@ -90,23 +92,44 @@ function moveQuestion(i: number, ci: number, step: number): Done | false {
   if (j < 0 || j >= questions.length) return false;
   remember("flyttet spørsmål");
   swap(questions, i, j);
-  if (state.openQ === i) state.openQ = j; else if (state.openQ === j) state.openQ = i;
   const [same, other] = step < 0 ? ["q-up", "q-down"] : ["q-down", "q-up"];
-  return { focus: [qButton(same, j), qButton(other, j)], said: `Flyttet spørsmålet til plass ${j + 1}.` };
+  return { menu: j, focus: [button(same, j), button(other, j)], said: `Flyttet spørsmålet til plass ${j + 1}.` };
+}
+
+function openMedia(qi: number, ci: number, key: PartKey): false {
+  openPart(ci, qi, key);
+  return false;
 }
 
 const actions: Record<string, Action> = {
   "cat-show": (i) => {
-    showCategory(i);
-    return { focus: [qButton("cat-show", i)], view: true };
+    showView("cat", i);
+    focusFirst(button("cat-show", i));
+    return false;
+  },
+  "final-show": () => {
+    showView("final");
+    focusFirst('[data-action="final-show"]');
+    return false;
+  },
+  "q-music": (i, ci) => openMedia(i, ci, "music"),
+  "q-image": (i, ci) => openMedia(i, ci, "image"),
+  "q-answer-image": (i, ci) => openMedia(i, ci, "answer_image"),
+  "part-close": () => {
+    closePart();
+    return false;
+  },
+  problems: () => {
+    goToProblems();
+    return false;
   },
   "cat-add": () => {
     const cats = editing().quiz.categories;
     if (cats.length >= MAX_CATEGORIES) return false;
     remember("ny kategori");
     cats.push(blankCategory());
+    state.view = "cat";
     state.activeCat = cats.length - 1;
-    state.openQ = null;
     return { focus: [`[data-path="categories.${state.activeCat}.name"]`], said: "La til en kategori." };
   },
   "cat-up": (i) => moveCategory(i, -1),
@@ -120,7 +143,6 @@ const actions: Record<string, Action> = {
     copy.name = copy.name.trim() ? `${copy.name.trim()} (kopi)` : "";
     cats.splice(i + 1, 0, copy);
     state.activeCat = i + 1;
-    state.openQ = null;
     return { focus: [`[data-path="categories.${i + 1}.name"]`], said: `Laget en kopi av «${catName(i)}».` };
   },
   "cat-delete": (i) => {
@@ -133,22 +155,8 @@ const actions: Record<string, Action> = {
     remember(`slettet «${name}»`);
     cats.splice(i, 1);
     state.activeCat = Math.min(i, cats.length - 1);
-    state.openQ = null;
     return { focus: [`[data-action="cat-show"][data-index="${state.activeCat}"]`, '[data-action="cat-add"]'],
       said: `Slettet kategorien «${name}».` };
-  },
-  "q-open": (i) => {
-    state.openQ = state.openQ === i ? null : i;
-    return { focus: [`${qButton("q-open", i)}.builder-q-row`], view: true };
-  },
-  "q-add": (_, ci) => {
-    const questions = questionsOf(ci);
-    if (questions.length >= MAX_QUESTIONS) return false;
-    remember("nytt spørsmål");
-    const last = Number(questions.at(-1)?.value);
-    questions.push(blankQuestion(Number.isInteger(last) && last > 0 ? last + 100 : 100));
-    state.openQ = questions.length - 1;
-    return { focus: [`[data-path="categories.${ci}.questions.${state.openQ}.question"]`] };
   },
   "q-up": (i, ci) => moveQuestion(i, ci, -1),
   "q-down": (i, ci) => moveQuestion(i, ci, 1),
@@ -158,8 +166,7 @@ const actions: Record<string, Action> = {
     if (!q || questions.length >= MAX_QUESTIONS) return false;
     remember("kopi av spørsmål");
     questions.splice(i + 1, 0, structuredClone(q));
-    state.openQ = i + 1;
-    return { focus: [`${qButton("q-open", i + 1)}.builder-q-row`], said: "Laget en kopi av spørsmålet under det." };
+    return { focus: [field(ci, i + 1)], said: "Laget en kopi av spørsmålet under det." };
   },
   "q-delete": (i, ci) => {
     const questions = questionsOf(ci);
@@ -168,9 +175,7 @@ const actions: Record<string, Action> = {
     const name = qName(q);
     remember(`slettet spørsmål ${name}`.trim());
     questions.splice(i, 1);
-    state.openQ = null;
-    const next = Math.min(i, questions.length - 1);
-    return { focus: [`${qButton("q-open", next)}.builder-q-row`, '[data-action="q-add"]'],
+    return { focus: [field(ci, i)], // the next question, or the empty row
       said: `${`Slettet spørsmålet ${name}`.trim()}.` };
   },
   undo: () => {
@@ -182,6 +187,7 @@ const actions: Record<string, Action> = {
     return false;
   },
   preview: () => {
+    inEditor<HTMLDetailsElement>(".builder-head .builder-more").open = false;
     openBoard();
     return false;
   },
@@ -198,7 +204,7 @@ function otherButton(action: string | undefined, button: HTMLElement): boolean {
   } else if (action === "quiz-copy" && button instanceof HTMLButtonElement) {
     copyQuiz(button);
   } else if (action === "test") {
-    const question = button.closest<HTMLElement>(".builder-question");
+    const question = button.closest<HTMLElement>(".builder-part");
     if (question) testClip(question);
   } else if (action === "upload") {
     button.parentElement?.querySelector<HTMLElement>(".builder-upload-input")?.click();
@@ -224,7 +230,7 @@ function downloadQuiz(): void {
   const href = URL.createObjectURL(new Blob([JSON.stringify(quiz, null, 2)], { type: "application/json" }));
   h("a", { href, download: `${name}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
-  inEditor<HTMLDetailsElement>(".builder-more").open = false;
+  inEditor<HTMLDetailsElement>(".builder-head .builder-more").open = false;
 }
 
 export function setupActions(): void {
@@ -236,21 +242,23 @@ export function setupActions(): void {
     if (!isField(el) || !draft) return;
     const path = el.dataset.path ?? "";
     const value = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value;
-    setPath(draft.quiz, path, value);
-    if (el.classList.contains("invalid")) {
-      el.classList.remove("invalid");
-      el.removeAttribute("aria-invalid");
-      state.problems = state.problems.filter((p) => !sameSpot(p.location, path));
-      el.closest(".builder-question.invalid")?.classList.remove("invalid");
-      renderProblemList();
+    const ghost = el.closest<HTMLElement>(".builder-question.ghost");
+    if (ghost) {
+      remember("nytt spørsmål");
+      announce(""); // its Angre would now undo this instead
+      addFromGhost(ghost);
     }
+    setPath(draft.quiz, path, value);
+    fixed(path);
     if (path === "finalOn") renderFinal();
+    if (path.startsWith("final.")) refreshFinalPictures();
     if (path.endsWith(".source") && typeof value === "string" && isSource(value)) {
-      stopClipOf(el.closest(".builder-question"));
+      stopClipOf(el.closest(".builder-part"));
+      fixed(...["youtube", "audio", "start", "end"].map((key) => path.replace(/source$/, key)));
       const music = el.closest<HTMLElement>(".builder-music");
       if (music) showMusicFields(music, value);
     }
-    refreshSummaries(el);
+    refreshSummaries(path);
     changed();
   });
 
@@ -266,8 +274,23 @@ export function setupActions(): void {
     }
   });
 
+  // Enter goes on to the next question or answer, and never saves the quiz: that is a button of its own.
+  editor.addEventListener("keydown", (e) => {
+    const el = e.target;
+    if (e.key !== "Enter" || e.isComposing || e.defaultPrevented || !isField(el)) return;
+    const inRows = el.closest(".builder-category");
+    if (el instanceof HTMLTextAreaElement && (!inRows || (e.shiftKey && el.matches(".builder-q-question")))) return;
+    e.preventDefault();
+    if (!inRows) return;
+    const fields = [...inRows.querySelectorAll<HTMLElement>("input, textarea")];
+    const next = fields.slice(fields.indexOf(el) + 1).find((f) => f.matches("textarea"));
+    next?.focus({ preventScroll: true });
+    next?.scrollIntoView({ block: "nearest" });
+  });
+
   document.addEventListener("keydown", (e) => {
-    if (page.views.editor.hidden || page.importDialog.open || page.boardDialog.open) return;
+    if (page.views.editor.hidden || page.importDialog.open || page.boardDialog.open
+      || page.partDialog.open) return;
     if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
     if (targetOf(e)?.closest("input, textarea, [contenteditable]")) return; // the field's own undo
     if (!state.undoStack.length) return;
@@ -281,35 +304,37 @@ export function setupActions(): void {
     const name = button.dataset.action;
     if (otherButton(name, button)) return;
     const action = name && Object.hasOwn(actions, name) ? actions[name] : undefined;
-    const draft = state.current;
-    if (!action || !draft) return;
+    if (!action || !state.current) return;
     const category = button.closest<HTMLElement>("[data-ci]");
     const ci = category ? Number(category.dataset.ci) : state.activeCat;
     const result = action(Number(button.dataset.index), ci);
     if (!result) return;
-    if (result.view) {
-      renderEditor();
-    } else {
-      history.replaceState(null, "", draftHref(draft.id, state.activeCat));
-      renderCategories();
-      changed();
+    history.replaceState(null, "", placeHref());
+    renderCategories();
+    changed();
+    if (result.menu !== undefined) {
+      page.editor.querySelector<HTMLDetailsElement>(`.builder-question[data-qi="${result.menu}"] .builder-more`)
+        ?.setAttribute("open", "");
     }
     if (result.said !== undefined) announce(result.said);
     focusFirst(...result.focus);
   });
 
-  // ⋯ Mer closes like a menu: a tap outside it, Escape, or moving on with Tab.
-  const more = must<HTMLDetailsElement>(".builder-more", editor);
+  // The ⋯ menus close like menus: on a tap outside, on Escape, or on moving on with Tab.
+  const menus = (): HTMLDetailsElement[] => [...editor.querySelectorAll<HTMLDetailsElement>(".builder-more[open]")];
   document.addEventListener("click", (e) => {
-    if (!more.contains(e.target as Node | null)) more.open = false;
+    if (!(e.target instanceof Element) || !e.target.isConnected) return; // drawn again: the action has seen to it
+    for (const menu of menus()) if (!menu.contains(e.target)) menu.open = false;
   });
-  more.addEventListener("focusout", (e) => {
-    if (e.relatedTarget && !more.contains(e.relatedTarget as Node)) more.open = false;
+  editor.addEventListener("focusout", (e) => {
+    const menu = targetOf(e)?.closest<HTMLDetailsElement>(".builder-more");
+    if (menu && e.relatedTarget && !menu.contains(e.relatedTarget as Node)) menu.open = false;
   });
-  more.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !more.open) return;
-    more.open = false;
-    must("summary", more).focus();
+  editor.addEventListener("keydown", (e) => {
+    const menu = targetOf(e)?.closest<HTMLDetailsElement>(".builder-more[open]");
+    if (e.key !== "Escape" || !menu) return;
+    menu.open = false;
+    must("summary", menu).focus();
   });
 
   must(".builder-back", editor).addEventListener("click", () => {

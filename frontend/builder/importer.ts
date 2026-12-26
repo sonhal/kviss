@@ -7,10 +7,9 @@
 import { remember } from "./actions";
 import { changed } from "./autosave";
 import { choice, getJson, h, must, targetOf } from "./dom";
-import { draftHref } from "./drafts";
 import { fromQuiz, MAX_CATEGORIES, MAX_QUESTIONS, positive } from "./form";
 import { editing, page, state } from "./page";
-import { announce, categoryName, focusFirst, renderCategories } from "./render";
+import { announce, categoryName, focusFirst, placeHref, renderCategories } from "./render";
 import { count, folded } from "./text";
 import type { Form, FormCategory, FormQuestion, QuizSummary, StoredQuiz } from "./types";
 
@@ -175,7 +174,7 @@ function noteImport(what: string): void {
 
 function finishImport(said: string, focus: string[]): void {
   page.importDialog.close();
-  history.replaceState(null, "", draftHref(editing().id, state.activeCat));
+  history.replaceState(null, "", placeHref());
   renderCategories();
   changed();
   announce(said);
@@ -191,7 +190,7 @@ function addCategory(ci: number): void {
   remember(`kategori fra «${from.title}»`);
   cats.push(cat);
   state.activeCat = cats.length - 1;
-  state.openQ = null;
+  state.view = "cat";
   noteImport(cat.name);
   finishImport(`La til kategorien «${cat.name || "uten navn"}» fra «${from.title}».`,
     [`[data-action="cat-show"][data-index="${state.activeCat}"]`]);
@@ -229,10 +228,10 @@ function addSelected(): void {
   if (!cat) return;
   const start = cat.questions.length;
   cat.questions.push(...copies);
-  state.openQ = null;
+  state.view = "cat";
   noteImport(`${copies.length} spørsmål`);
   finishImport(`La til ${count(copies.length, "spørsmål", "spørsmål")} fra «${from.title}» i `
-    + `«${categoryName(cat, state.activeCat)}».`, [`.builder-q-row[data-index="${start}"]`]);
+    + `«${categoryName(cat, state.activeCat)}».`, [`[data-path="categories.${state.activeCat}.questions.${start}.question"]`]);
   markFresh(start, cat.questions.length);
 }
 

@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS games (
     music      TEXT                     -- JSON {"playlist" or "video": YouTube ID, "shuffle": bool}; NULL = none
 );
 CREATE INDEX IF NOT EXISTS games_by_quiz ON games (quiz_id);
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;
 """
 
 
@@ -88,6 +88,9 @@ class Store:
             # Version 4 databases have no background music.
             if "music" not in {col["name"] for col in db.execute("PRAGMA table_info(games)")}:
                 db.execute("ALTER TABLE games ADD COLUMN music TEXT")
+            # Up to version 5 a quiz could suggest "players". Games have their own, in games.players.
+            db.execute("UPDATE quizzes SET data = json_remove(data, '$.players') "
+                       "WHERE json_type(data, '$.players') IS NOT NULL")
 
     @contextmanager
     def _db(self):

@@ -26,7 +26,6 @@ BUNDLE = ROOT / "static" / "build" / "builder.js"  # the TypeScript, built by `n
 PASSWORD = "test"
 QUIZ = {
     "title": "Kilde",
-    "players": ["A", "B"],
     "categories": [
         {"name": "Sport", "questions": [
             {"value": 100, "question": "Fotball?", "answer": "Ja"},
@@ -107,7 +106,6 @@ class BrowserTest(unittest.TestCase):
         text = lambda v: "" if v is None else str(v)
         return {
             "title": text(quiz.get("title")), "slug": text(quiz.get("slug")),
-            "players": "\n".join(quiz.get("players", [])),
             "categories": [{"name": c["name"], "questions": [{
                 "value": text(q.get("value")), "question": text(q.get("question")), "answer": text(q.get("answer")),
                 "source": "youtube" if q.get("youtube") else "audio" if q.get("audio") else "",
@@ -128,10 +126,15 @@ class BrowserTest(unittest.TestCase):
         self.page.reload()
         self.page.wait_for_selector("#builder-editor:not([hidden])")
 
-    def open_question(self, qi):
-        """Open a question of the category shown, for editing."""
-        self.page.click(f'.builder-q-row[data-index="{qi}"]')
-        self.page.wait_for_selector(f'.builder-question.open[data-qi="{qi}"]')
+    def open_part(self, qi, part):
+        """Open the popup with a question's "music", "image" or "answer-image", in the category shown."""
+        self.page.click(f'.builder-question[data-qi="{qi}"] [data-action="q-{part}"]')
+        self.page.wait_for_selector("#builder-part[open]")
+        return self.page.locator("#builder-part")
+
+    def close_part(self):
+        self.page.click(".builder-part-done")
+        self.page.wait_for_selector("#builder-part", state="hidden")
 
     def open_builder(self, path="/lag"):
         self.page.goto(path)

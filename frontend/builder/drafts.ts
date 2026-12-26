@@ -68,7 +68,9 @@ export function newId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export const draftHref = (id: string, ci?: number): string => `#utkast/${id}${ci ? `/k/${ci}` : ""}`;
+// place: the category, or the final.
+export const draftHref = (id: string, place?: number | "finale"): string =>
+  `#utkast/${id}${typeof place === "string" ? `/${place}` : place ? `/k/${place}` : ""}`;
 
 // One past the last edit; drafts from before rev existed have none.
 export const nextRev = (draft: Draft): number => (draft.rev ?? 0) + 1;

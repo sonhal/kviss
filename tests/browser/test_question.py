@@ -12,7 +12,7 @@ class QuestionPictureTest(BrowserTest):
         # An SVG drawn by the browser saves the test from needing real picture files.
         self.page.route("**/media/**/*.png", lambda route: route.fulfill(
             content_type="image/svg+xml", body=SVG.format(3000, 2000, "orange")))
-        self.api_save({"title": "Bilder", "players": ["Andrea", "Bo", "Cecilie"], "categories": [
+        self.api_save({"title": "Bilder", "categories": [
             {"name": "Musikk", "questions": [{"value": 100, "question": "Hvilken sang?",
                                               "answer": "September (Earth, Wind & Fire, 1978)", **question}]}]})
         self.client.post("/nytt/bilder", data={"players": "Andrea\nBo\nCecilie"}, headers=self.auth)

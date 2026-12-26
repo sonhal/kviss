@@ -1,53 +1,31 @@
-// Choosing a file that is on the server: the audio and picture fields.
+// Choosing an audio file that is on the server. (Pictures are picked by sight: pictures.ts.)
 //
-// Each is a combobox (WAI-ARIA 1.2 pattern, list autocomplete): typing filters the files in the media folder
-// (GET /lag/lyd and /lag/bilde), ↓/↑ and Enter or a tap picks one. The text in the field is still the value, so
+// The field is a combobox (WAI-ARIA 1.2 pattern, list autocomplete): typing filters the files in the media folder
+// (GET /lag/lyd), ↓/↑ and Enter or a tap picks one. The text in the field is still the value, so
 // a name can be typed by hand, and the page still works if the list can't be fetched.
 
 import { stopClipOf } from "./clip";
-import { h, targetOf, type Attrs } from "./dom";
-import { audioFiles, imageFiles, mediaUrl, type MediaList } from "./files";
+import { h, targetOf } from "./dom";
+import { audioFiles } from "./files";
 import { page } from "./page";
 import { folded, megabytes } from "./text";
 import type { MediaFile } from "./types";
 
-const MAX_OPTIONS = 50;
-
-type Kind = "audio" | "image";
-
-interface Source {
-  list: MediaList;
-  label: string;
-  loading: string;
-  none: string;
-  error: string;
-}
-
-const sources: Record<Kind, Source> = {
-  audio: { list: audioFiles, label: "Lydfiler på serveren", loading: "Henter lydfiler …",
-    none: "Ingen lydfiler på serveren ennå. Last opp en.",
-    error: "Fant ikke lydfilene. Du kan fortsatt skrive filnavnet." },
-  image: { list: imageFiles, label: "Bilder på serveren", loading: "Henter bilder …",
-    none: "Ingen bilder på serveren ennå. Last opp et.",
-    error: "Fant ikke bildene. Du kan fortsatt skrive filnavnet." },
-};
+export const MAX_OPTIONS = 50;
 
 let typing = false; // whether the open list follows what is being typed
 
 export const pickerId = (path: string, key: string): string => `b-${path.replaceAll(".", "-")}-${key}`;
 
-export function filePicker(kind: Kind, path: string, key: string, value: string, placeholder: string,
-  attrs: Attrs = {}): HTMLElement {
+export function audioPicker(path: string, key: string, value: string, placeholder: string): HTMLElement {
   const id = pickerId(path, key);
   return h("div", { class: "builder-combo" },
     h("input", { id, type: "text", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
       "aria-controls": `${id}-list`, autocomplete: "off", spellcheck: "false", "data-path": `${path}.${key}`,
-      "data-kind": kind, placeholder, value, ...attrs }),
-    h("ul", { id: `${id}-list`, class: "builder-combo-list", role: "listbox", "aria-label": sources[kind].label,
+      placeholder, value }),
+    h("ul", { id: `${id}-list`, class: "builder-combo-list", role: "listbox", "aria-label": "Lydfiler på serveren",
       hidden: true }));
 }
-
-const kindOf = (input: HTMLInputElement): Kind => (input.dataset.kind === "image" ? "image" : "audio");
 
 interface Match {
   file: MediaFile;
@@ -57,7 +35,7 @@ interface Match {
   chars: string[];
 }
 
-function matches(files: MediaFile[], query: string): Match[] {
+export function matches(files: MediaFile[], query: string): Match[] {
   const q = folded(query.trim()).text;
   const found: Match[] = [];
   for (const file of files) {
@@ -82,15 +60,13 @@ function renderOptions(input: HTMLInputElement): void {
   if (!list) return;
   const note = (text: string): HTMLElement => h("li", { class: "builder-combo-note", role: "presentation", text });
   input.removeAttribute("aria-activedescendant");
-  const kind = kindOf(input);
-  const source = sources[kind];
-  const files = source.list.files;
+  const files = audioFiles.files;
   if (!files) {
-    list.replaceChildren(note(source.list.failed ? source.error : source.loading));
+    list.replaceChildren(note(audioFiles.failed ? "Fant ikke lydfilene. Du kan fortsatt skrive filnavnet." : "Henter lydfiler …"));
     return;
   }
   // A file chosen before doesn't filter: opening the list again shows what else there is.
-  const chosen = !typing && source.list.has(input.value.trim());
+  const chosen = !typing && audioFiles.has(input.value.trim());
   const found = matches(files, chosen ? "" : input.value);
   const shown = found.slice(0, MAX_OPTIONS);
   list.replaceChildren(...shown.map(({ file, start, end, chars }, i) => {
@@ -100,19 +76,17 @@ function renderOptions(input: HTMLInputElement): void {
       file.quizzes.length ? `brukes i ${file.quizzes.map((t) => `«${t}»`).join(", ")}` : null];
     return h("li", { id: `${list.id}-${i}`, role: "option", class: "builder-combo-option", "aria-selected": "false",
       "data-name": file.name },
-    kind === "image" ? h("img", { class: "builder-combo-thumb", src: mediaUrl(page.urls.image, file.name), alt: "", loading: "lazy" })
-      : null,
     h("span", { class: "builder-combo-text" }, name, h("span", { class: "muted", text: meta.filter(Boolean).join(" · ") })));
   }));
   if (!found.length) {
-    list.append(note(files.length ? "Ingen treff. Du kan skrive filnavnet selv, eller laste opp filen." : source.none));
+    list.append(note(files.length ? "Ingen treff. Du kan skrive filnavnet selv, eller laste opp filen." : "Ingen lydfiler på serveren ennå. Last opp en."));
   } else if (found.length > shown.length) {
     list.append(note(`Viser ${shown.length} av ${found.length}. Skriv mer for å finne resten.`));
   }
 }
 
 function openOptions(input: HTMLInputElement): void {
-  sources[kindOf(input)].list.fetch();
+  audioFiles.fetch();
   renderOptions(input);
   const list = listOf(input);
   if (list) list.hidden = false;
@@ -146,7 +120,7 @@ function moveActive(input: HTMLInputElement, step: number): void {
 function chooseFile(input: HTMLInputElement, name: string): void {
   closeOptions(input);
   if (input.value === name) return;
-  stopClipOf(input.closest(".builder-question"));
+  stopClipOf(input.closest(".builder-part"));
   input.value = name;
   input.dispatchEvent(new Event("input", { bubbles: true })); // saved like typing
 }
@@ -157,12 +131,10 @@ const asCombo = (el: EventTarget | null): HTMLInputElement | null =>
 export function setupPicker(): void {
   const editor = page.editor;
   // Show the list again when it arrives, if a field's list is still open.
-  for (const kind of ["audio", "image"] as const) {
-    sources[kind].list.settled = () => {
-      const input = asCombo(document.activeElement);
-      if (input && kindOf(input) === kind && input.getAttribute("aria-expanded") === "true") renderOptions(input);
-    };
-  }
+  audioFiles.settled = () => {
+    const input = asCombo(document.activeElement);
+    if (input?.getAttribute("aria-expanded") === "true") renderOptions(input);
+  };
 
   editor.addEventListener("focusin", (e) => {
     const input = asCombo(e.target);

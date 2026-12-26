@@ -32,7 +32,7 @@ def new_game_players(slug):
     if chosen is None:
         abort(404)
     if request.method == "GET":
-        players = chosen["players"] or store().last_players()
+        players = store().last_players()
         name = f"{chosen['title']} · {datetime.now(settings().tz):%d.%m.%Y}"  # a suggestion the host can change
         music = store().last_music() or {"shuffle": True}
         return render_template("new_game_players.html", chosen=chosen, name=name, players="\n".join(players),

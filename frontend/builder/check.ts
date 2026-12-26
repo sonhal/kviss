@@ -21,14 +21,20 @@ function checkPictures(part: Pictures, add: Add, ...at: Location): void {
   }
 }
 
-// The fields a question still lacks, as the row says it.
+// What a question with music still lacks to play it.
+export function musicMissing(q: FormQuestion): string {
+  if (q.source === "youtube" && !isVideoId(youtubeId(q.youtube))) return "lenke";
+  return q.source === "audio" && !q.audio.trim() ? "fil" : "";
+}
+
+// What a question still lacks, as the board preview says it.
 export function missing(q: FormQuestion): string[] {
   const out: string[] = [];
   if (!positive(q.value)) out.push("poeng");
   if (!q.question.trim()) out.push("spørsmål");
   if (!q.answer.trim()) out.push("svar");
-  if (q.source === "youtube" && !isVideoId(youtubeId(q.youtube))) out.push("YouTube-lenke");
-  if (q.source === "audio" && !q.audio.trim()) out.push("lydfil");
+  const music = musicMissing(q);
+  if (music) out.push(music === "fil" ? "lydfil" : "YouTube-lenke");
   return out;
 }
 
@@ -88,7 +94,6 @@ export function check(form: Form): Problem[] {
 export function placeOf(form: Form, location: Location): string {
   const [kind, ci, , qi] = location;
   if (kind === "title") return "Tittel";
-  if (kind === "players") return "Deltakere";
   if (kind === "final") return "Finale";
   if (kind !== "categories" || typeof ci !== "number") return "";
   const cat = form.categories[ci];
@@ -97,5 +102,3 @@ export function placeOf(form: Form, location: Location): string {
   const q = cat?.questions[qi];
   return `${name}, ${q && positive(q.value) ? q.value.trim() : `spørsmål ${qi + 1}`}`;
 }
-
-export const sameSpot = (location: Location, path: string): boolean => location.join(".") === path;
