@@ -119,7 +119,7 @@ docker cp kviss:/data/backup.db .
 - **Stopping.** `docker stop` waits 10 seconds, then kills the app. Every save is a single SQLite transaction, so
   this can't corrupt the database. At worst the tap made during the stop is lost.
 - **Updates** come from rebuilding the image (or pulling a new release). `docker compose build --pull` also picks
-  up Python and Debian security fixes. The image runs Python 3.14 on Debian 13, which is what CI tests.
+  up Python and Debian security fixes. The image runs Python 3.15 on Debian 13, which is what CI tests.
 - **Files the app reads** must be inside the container. `KVISS_CONFIG`, audio files and pictures must be under
   `/data`; host paths mean nothing in the container. `quiz.json` and `quiz-example.json` come from
   the image, and are only read when the database is empty.

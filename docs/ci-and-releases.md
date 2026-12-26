@@ -6,7 +6,7 @@
   `kviss/game`), hadolint on the `Dockerfile`, shellcheck on `scripts/`.
 - **Frontend:** the TypeScript in `frontend/`, type-checked by `tsc` (strict, settings in `tsconfig.json`) and
   bundled by esbuild (`npm run typecheck`, `npm run build`).
-- **Test:** the unit tests on Python 3.14, the Docker image's.
+- **Test:** the unit tests on Python 3.15, the Docker image's.
 - **Browser tests:** `tests/browser`, the quiz builder in headless Chromium with Playwright
   (`requirements-dev.txt`), after building the bundle. The unit test jobs skip them.
 - **Docker build:** builds the image and starts it with the same hardening as `compose.yaml` (read-only root

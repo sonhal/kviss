@@ -54,7 +54,7 @@ jobs:
       # requirements-dev.txt, like ruff above, so a new release can't turn main red on its own.
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
@@ -91,10 +91,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The Docker image's Python (python:3.14-slim), the one way kviss is deployed.
+      # The Docker image's Python (python:3.15-slim), the one way kviss is deployed.
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: requirements.txt
 
@@ -125,7 +125,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           cache: pip
           cache-dependency-path: requirements-dev.txt
 

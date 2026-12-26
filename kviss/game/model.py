@@ -17,16 +17,16 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
-Player: TypeAlias = int
+type Player = int
 """A player's index in the game's list of names."""
 
-Quiz: TypeAlias = dict[str, Any]
+type Quiz = dict[str, Any]
 """A validated quiz (schemas.parse_quiz), frozen for the game. quiz["players"] is the game's list of names."""
 
-FinalPhase: TypeAlias = Literal["category", "question", "bets", "answer", "done"]
-Verdict: TypeAlias = Literal["correct", "wrong", "nobody"]
+type FinalPhase = Literal["category", "question", "bets", "answer", "done"]
+type Verdict = Literal["correct", "wrong", "nobody"]
 
 
 @dataclass(frozen=True, order=True)
@@ -129,7 +129,7 @@ class Room:
         return data
 
 
-Actor: TypeAlias = str
+type Actor = str
 """Who did something: "host", "player:<index>", or (later) "agent". Recorded with each undo step."""
 
 HOST: Actor = "host"

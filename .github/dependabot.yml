@@ -18,7 +18,8 @@ updates:
         patterns: ["*"]
 
   # The base images: python:3.x-slim, and node:x-slim for the frontend stage. A new Python
-  # here also needs the CI jobs' python-version, and a new Node their node-version.
+  # here also needs the CI jobs' python-version, ruff.toml, mypy.ini, README.md, docs/deploy.md
+  # and docs/ci-and-releases.md, and a new Node the CI jobs' node-version.
   - package-ecosystem: docker
     directory: /
     schedule:

@@ -10,7 +10,7 @@ exported (`command_schema`): for the API in a later step, and for tool definitio
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -173,7 +173,7 @@ class FinishFinal(_Command):
     kind: Literal["finish_final"] = "finish_final"
 
 
-Command: TypeAlias = Annotated[
+type Command = Annotated[
     Register | InviteDevice | ConnectDevice | CloseLobby | Show | Buzz | PlaceWager | Judge | AdjustScore | Undo | Reset
     | ShowFinalQuestion | SubmitFinal | StartFinalBets | SetFinalWagers | RevealFinal | JudgeFinal | FinishFinal,
     Field(discriminator="kind"),

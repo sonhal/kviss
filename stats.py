@@ -44,7 +44,7 @@ class Answer:
 @dataclass
 class PlayerGame:
     """One player's part in one game."""
-    game: "GameFacts"
+    game: GameFacts
     key: str
     name: str
     score: int

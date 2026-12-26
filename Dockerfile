@@ -11,7 +11,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend ./frontend
 RUN npm run check
 
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

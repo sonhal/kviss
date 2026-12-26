@@ -235,8 +235,8 @@ lines, with the same behaviour and the same page (`templates/builder.html`). `ts
   bundle first. The `Dockerfile` has a `node:24-slim` stage that runs `npm ci` and `npm run check`, and only
   `static/build/` is copied into the Python image. The stage runs on the build machine's platform, so the arm64
   image doesn't build JavaScript under emulation.
-- **Only Docker is deployed.** `deploy/kviss.service` is gone, [deploy.md](../deploy.md) is Docker-only, and CI tests Python 3.14 only. `ruff.toml` still checks for
-  3.11 syntax: raising it turns `kviss/game`'s `TypeAlias` annotations into `type` statements, a change of its own.
+- **Only Docker is deployed.** `deploy/kviss.service` is gone, [deploy.md](../deploy.md) is Docker-only, and CI,
+  ruff and mypy use the image's Python (3.15) only.
 - **Still to do:** the other pages' JavaScript (`app.js`, `buzz.js`, the host panel) is unchanged, and moves to
   TypeScript with step 3, when those pages move to the snapshot and command API.
 
