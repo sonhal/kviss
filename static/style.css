@@ -676,6 +676,10 @@ a.cell:active { transform: scale(0.96); }
   font-size: clamp(13px, 3.2vmin, 28px);
   animation: pulse-btn 1.6s ease-in-out infinite;
 }
+a.next-btn { text-decoration: none; }
+/* The way on to the awards takes the button's place once the winner is revealed. */
+.awards-btn { animation: fade-up 0.6s ease-out calc(var(--t1) + 2s) both; }
+.manual:not(.done) .awards-btn { visibility: hidden; animation-play-state: paused; }
 /* During the drumroll the stage shakes ever so slightly. */
 .drumroll .podium { animation: rumble 0.12s linear infinite; }
 .drumroll .next-btn { animation: none; opacity: 0.8; }
@@ -683,6 +687,67 @@ a.cell:active { transform: scale(0.96); }
 @media (prefers-reduced-motion: reduce) { .drumroll .podium { animation: none; } }
 
 @keyframes pulse-btn { 50% { box-shadow: 0 0 0 1vmin rgba(255, 204, 0, 0.25); } }
+
+/* --- the awards after the podium ------------------------------------------ */
+
+.awards {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding: 0 3vmin 2vmin;
+}
+.awards:has(form) { cursor: pointer; }
+.awards h2 {
+  margin: 0 0 2vmin;
+  color: var(--gold);
+  font-size: clamp(20px, 6.5vmin, 64px);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.awards-list {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, 26vw)), 1fr));
+  grid-auto-rows: 1fr;
+  gap: 2vmin;
+  width: min(100%, 1700px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.award {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5vmin;
+  min-width: 0;
+  padding: 1vmin 1.5vmin;
+  border-radius: 1.2vmin;
+  background: var(--tile);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.award .award-icon { font-size: clamp(32px, 7.5vmin, 90px); }
+.award .award-title { font-size: clamp(14px, 3vmin, 32px); font-weight: 800; }
+.award-who { font-size: clamp(18px, 4.2vmin, 48px); line-height: 1.1; }
+.award-detail { font-size: clamp(14px, 2.6vmin, 28px); }
+.award.secret { background: none; border: 2px dashed var(--tile); color: var(--muted); font-size: clamp(24px, 8vmin, 90px); }
+/* The one just revealed: first which award, then who gets it. */
+.award.latest { outline: 2px solid var(--gold); animation: pop-in 0.5s ease-out both; }
+.award.latest .award-who, .awards .award.latest .award-detail { animation: fade-up 0.6s ease-out 1.4s both; }
+/* Below the awards, and in view where they don't all fit. */
+.awards-next { position: sticky; bottom: max(2vmin, env(safe-area-inset-bottom)); margin-top: 2vmin; }
+.awards .next-btn { position: static; animation-delay: 2s; }
+/* On the winner's phone, a moment after the TV. */
+.handset .award { margin-bottom: 1rem; padding: 1.2rem; border-radius: 8px; }
+.handset .award.latest { animation-delay: 1.6s; }
+@media (prefers-reduced-motion: reduce) {
+  .page-awards *, .handset .award { animation: none !important; }
+}
 
 /* Respect "reduce motion": show the finished podium straight away, no confetti. */
 @media (prefers-reduced-motion: reduce) {

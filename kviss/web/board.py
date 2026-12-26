@@ -14,7 +14,7 @@ from flask import (
     url_for,
 )
 
-from schemas import FinalEntryForm, FinalJudgeForm, FormError, JudgeForm, WagerForm, parse_form
+from schemas import AwardForm, FinalEntryForm, FinalJudgeForm, FormError, JudgeForm, WagerForm, parse_form
 
 from ..game import (
     CloseLobby,
@@ -23,6 +23,7 @@ from ..game import (
     JudgeFinal,
     PlaceWager,
     Refused,
+    RevealAward,
     RevealFinal,
     SetFinalWagers,
     Show,
@@ -88,7 +89,7 @@ def board():
         return render_template("lobby.html", link=link, qr=qr)
     run(game, Show())
     if game.is_over():
-        return render_template("final.html", ranking=game.standings())
+        return render_template("final.html", ranking=game.standings(), has_awards=bool(game.awards()))
     if game.final_on():
         return render_template("final_round.html")
     cats = game.quiz["categories"]
@@ -255,3 +256,22 @@ def final_judge():
 def final_done():
     run(current_game(), FinishFinal())
     return redirect(url_for("board.board"))
+
+
+# --- the awards, after the podium. Revealed one at a time; the players' phones show their own once the TV has. ---
+
+
+@bp.get("/brett/<code>/utmerkelser")
+def awards():
+    game = current_game()
+    with game.lock:
+        found, shown = game.awards(), game.state.awards_shown
+    if not found:  # not over (any more), or a game without awards
+        return redirect(url_for("board.board"))
+    return render_template("awards.html", awards=found, shown=shown)
+
+
+@bp.post("/brett/<code>/utmerkelser")
+def reveal_award():
+    run(current_game(), RevealAward(number=form(AwardForm).number))
+    return redirect(url_for("board.awards"))

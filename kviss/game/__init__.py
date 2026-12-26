@@ -4,6 +4,7 @@ A game is a `GameData` (quiz, saved `State`, `Live` state). Every change is a `C
 returns a new game or raises a `CommandError`. `allowed_actions` lists what may be done next.
 """
 
+from .awards import MAX_AWARDS, Award
 from .commands import (
     KINDS,
     AdjustScore,
@@ -18,6 +19,7 @@ from .commands import (
     PlaceWager,
     Register,
     Reset,
+    RevealAward,
     RevealFinal,
     SetFinalWagers,
     Show,
@@ -31,6 +33,7 @@ from .commands import (
 from .model import (
     HOST,
     Actor,
+    BuzzTime,
     Final,
     Invite,
     Live,
@@ -63,9 +66,10 @@ from .rules import (
 )
 
 __all__ = [
-    "GUEST", "HOST", "INVITE_MINUTES", "KINDS", "UNDO_LIMIT", "Actor", "AdjustScore", "Buzz", "CloseLobby", "Command", "CommandError",
+    "GUEST", "HOST", "INVITE_MINUTES", "KINDS", "MAX_AWARDS", "UNDO_LIMIT", "Actor", "AdjustScore",
+    "Award", "Buzz", "BuzzTime", "CloseLobby", "Command", "CommandError",
     "ConnectDevice", "Context", "Final", "FinishFinal", "Forbidden", "GameData", "Invite", "InviteDevice", "Judge",
-    "JudgeFinal", "Live", "PlaceWager", "Player", "Queries", "Quiz", "Refused", "Register", "Reset", "RevealFinal",
+    "JudgeFinal", "Live", "PlaceWager", "Player", "Queries", "Quiz", "Refused", "Register", "Reset", "RevealAward", "RevealFinal",
     "Room", "SetFinalWagers", "Show", "ShowFinalQuestion", "Shown", "Snapshot", "Stale", "StartFinalBets", "State",
     "SubmitFinal", "Tile", "Undo", "Wager", "allowed_actions", "apply", "command_schema", "game_over", "new_state",
     "parse_command", "pick_daily_doubles", "player_actor",

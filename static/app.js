@@ -585,6 +585,18 @@
     try { sessionStorage.setItem("kviss-scores", JSON.stringify(current)); } catch (_) {}
   }
 
+  // A tap anywhere on the stage, or a key a presenter's remote sends, moves on.
+  const onAdvance = (stage, advance) => {
+    stage.addEventListener("click", (e) => {
+      if (!e.target.closest("a, form")) advance();
+    });
+    document.addEventListener("keydown", (e) => {
+      // A focused button already turns Space/Enter into a click; don't count it twice.
+      if (e.repeat || e.target.closest("button, a")) return;
+      if ([" ", "Enter", "ArrowRight"].includes(e.key)) { e.preventDefault(); advance(); }
+    });
+  };
+
   // Podium: the host reveals one place per tap (3rd, 2nd, then the winner). Teams that
   // share a place rise together, so a tie for 1st celebrates every winner at once.
   // Without this script the CSS plays the same reveal automatically instead.
@@ -650,13 +662,18 @@
     label();
 
     // Tap anywhere on the stage (or press Space / Enter / →) to reveal the next place.
-    final.addEventListener("click", (e) => {
-      if (!e.target.closest("a, form")) advance();
+    onAdvance(final, advance);
+  }
+
+  // The awards after the podium: the same taps and keys send the form that reveals the next one.
+  const awardsForm = document.querySelector("form.awards-next");
+  document.querySelector(".award.latest")?.scrollIntoView({ block: "nearest" });
+  if (awardsForm) {
+    // A double tap must not skip past an award before the winner's name has appeared (style.css: after 1.4 s).
+    const readyAt = Date.now() + (document.querySelector(".award.latest") ? 1500 : 0);
+    awardsForm.addEventListener("submit", (e) => {
+      if (Date.now() < readyAt) { e.preventDefault(); e.stopPropagation(); }
     });
-    document.addEventListener("keydown", (e) => {
-      // A focused button already turns Space/Enter into a click; don't count it twice.
-      if (e.target.closest("button, a")) return;
-      if ([" ", "Enter", "ArrowRight"].includes(e.key)) { e.preventDefault(); advance(); }
-    });
+    onAdvance(document.querySelector(".awards"), () => awardsForm.requestSubmit());
   }
 })();

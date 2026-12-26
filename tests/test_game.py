@@ -13,6 +13,7 @@ from kviss.game import (
     HOST,
     INVITE_MINUTES,
     KINDS,
+    MAX_AWARDS,
     UNDO_LIMIT,
     AdjustScore,
     Buzz,
@@ -30,6 +31,7 @@ from kviss.game import (
     Refused,
     Register,
     Reset,
+    RevealAward,
     RevealFinal,
     SetFinalWagers,
     Show,
@@ -481,6 +483,7 @@ class AllowedActionsTest(unittest.TestCase):
             "reveal_final": lambda: [RevealFinal(player=p) for p in players],
             "judge_final": lambda: [JudgeFinal(player=p, correct=c) for p in players for c in (True, False)],
             "finish_final": lambda: [FinishFinal()],
+            "reveal_award": lambda: [RevealAward(number=n) for n in range(MAX_AWARDS + 2)],
         }
         return make[kind]()
 
@@ -503,9 +506,10 @@ class AllowedActionsTest(unittest.TestCase):
     def play(self, seed, room, final_seconds, daily_doubles):
         rng = random.Random(seed)
         if room:
-            game = GameData({**QUIZ, "players": []}, new_state(QUIZ, 0, daily_doubles, final_seconds, dynamic=True))
+            game = GameData({**QUIZ, "players": []}, new_state(QUIZ, 0, daily_doubles, final_seconds, dynamic=True, awards=True))
         else:
-            game = GameData({**QUIZ, "players": ["Ada", "Bo", "Cy"]}, new_state(QUIZ, 3, daily_doubles, final_seconds))
+            game = GameData({**QUIZ, "players": ["Ada", "Bo", "Cy"]}, new_state(QUIZ, 3, daily_doubles, final_seconds,
+                                                                                         awards=True))
         now = NOW
         for _ in range(30):
             self.check(game, now)

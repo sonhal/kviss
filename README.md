@@ -30,6 +30,8 @@ the question. The screens are in Norwegian; the code and docs are in English.
 - 🤖 **Claude as a quiz writer** (optional): connect kviss to Claude, signed in through your own Authelia,
   and ask it to write or fix quizzes.
 - 🏆 **A podium** with confetti, and a history of every game played.
+- 🏅 **Awards** after the podium (optional): the comeback, the gambler, the most expensive miss and more, revealed one
+  by one, on the winners' phones too.
 - 📊 **Statistikk**: pick players and compare them across every game, with a leaderboard,
   trend charts, best categories, head-to-head records and fun awards.
 - 💾 **Nothing gets lost**: every action is saved, and **Angre** undoes up to 50 steps.

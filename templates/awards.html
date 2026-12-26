@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Spillets utmerkelser · {{ game_name }}{% endblock %}
+{% block body_class %}page-awards{% endblock %}
+{% block content %}
+{% include "_topbar.html" %}
+
+{# The host reveals one award per tap (app.js: anywhere on the page, or a key). The server remembers how many, so the
+   players' phones can show their own once the TV has. The one just revealed is animated: the award, then the winner. #}
+<main class="awards">
+  <h2>Spillets utmerkelser</h2>
+  <ol class="awards-list" aria-live="polite">
+    {% for a in awards %}
+    {% if loop.index <= shown %}
+    <li class="award{% if loop.index == shown %} latest{% endif %}">
+      <span class="award-icon" aria-hidden="true">{{ a.icon }}</span>
+      <span class="award-title">{{ a.title }}</span>
+      <strong class="award-who">{% for p in a.players %}{{ quiz.players[p] }}{% if not loop.last %} og {% endif %}{% endfor %}</strong>
+      <span class="award-detail">{{ a.detail }}</span>
+    </li>
+    {% else %}
+    <li class="award secret"><span aria-hidden="true">?</span><span class="visually-hidden">Ikke avslørt ennå</span></li>
+    {% endif %}
+    {% endfor %}
+  </ol>
+  {% if shown < awards|length %}
+  <form method="post" class="awards-next" action="{{ url_for('board.reveal_award') }}">
+    <input type="hidden" name="number" value="{{ shown + 1 }}">
+    <button class="next-btn">{% if not shown %}Avslør første utmerkelse{% elif shown + 1 == awards|length %}Avslør siste utmerkelse{% else %}Avslør neste utmerkelse{% endif %}</button>
+  </form>
+  {% else %}
+  <p class="awards-next"><a class="tool" href="{{ url_for('board.board') }}">← Sluttresultat</a></p>
+  {% endif %}
+</main>
+{% endblock %}

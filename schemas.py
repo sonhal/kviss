@@ -334,6 +334,7 @@ class NewGameForm(_Form):
     dynamic: Checkbox = False
     players: Annotated[list[str], BeforeValidator(_lines)] = Field(default_factory=list, validate_default=True)
     draw_starter: Checkbox = False  # the game draws who chooses the first question
+    awards: Checkbox = False  # the game ends with awards, after the podium
     # Daily Doubles: hidden on this many tiles, picked at random when the game starts.
     daily_double: Checkbox = False
     daily_doubles: int = 0  # 0 when daily_double is off
@@ -464,6 +465,11 @@ class FinalJudgeForm(_Form):
     """Whether one team's Final Jeopardy answer was right."""
     player: PlayerIndex
     result: Literal["correct", "wrong"]
+
+
+class AwardForm(_Form):
+    """Which award the host reveals next, from 1."""
+    number: Annotated[int, Field(ge=1, le=100)]
 
 
 class AdjustForm(_Form):

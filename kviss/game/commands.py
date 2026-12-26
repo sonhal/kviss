@@ -173,9 +173,21 @@ class FinishFinal(_Command):
     kind: Literal["finish_final"] = "finish_final"
 
 
+# --- the awards ---------------------------------------------------------------------
+
+
+class RevealAward(_Command):
+    """After the podium: show the next award on the TV, and to the players who won it on their devices. number: which
+    one (from 1), so a double tap doesn't reveal two. Not an undo step."""
+
+    kind: Literal["reveal_award"] = "reveal_award"
+    number: int
+
+
 type Command = Annotated[
     Register | InviteDevice | ConnectDevice | CloseLobby | Show | Buzz | PlaceWager | Judge | AdjustScore | Undo | Reset
-    | ShowFinalQuestion | SubmitFinal | StartFinalBets | SetFinalWagers | RevealFinal | JudgeFinal | FinishFinal,
+    | ShowFinalQuestion | SubmitFinal | StartFinalBets | SetFinalWagers | RevealFinal | JudgeFinal | FinishFinal
+    | RevealAward,
     Field(discriminator="kind"),
 ]
 
@@ -184,7 +196,7 @@ _adapter: TypeAdapter[Command] = TypeAdapter(Command)
 KINDS: tuple[str, ...] = (
     "register", "invite_device", "connect_device", "close_lobby", "show", "buzz", "place_wager", "judge", "adjust_score", "undo", "reset",
     "show_final_question", "submit_final", "start_final_bets", "set_final_wagers", "reveal_final", "judge_final",
-    "finish_final",
+    "finish_final", "reveal_award",
 )
 
 
