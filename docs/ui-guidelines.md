@@ -32,12 +32,15 @@ statistics are in between: they share the top bar, and should move to `.workspac
 |---|---|---|
 | pick one of 2–4 short, fixed things | Joined buttons (radio buttons) | `.choices` > `.choice`; `choice()` in `frontend/builder/dom.ts` |
 | pick one of a list that varies (up to about 12) | Chips in a row that scrolls sideways | `.choices.choices-row`; the builder's category list |
-| pick one of many (files) | A field that searches, with a list under it | `filePicker()` in `frontend/builder/picker.ts` |
+| pick one of many files by name | A field that searches, with a list under it | `audioPicker()` in `frontend/builder/picker.ts` |
+| pick one of many pictures | Thumbnails in a grid, with a search field above | `.builder-pick`; `frontend/builder/pictures.ts` |
 | pick one of many, each with details | A list of cards, with search if it can get long | `.quiz-list` > `.quiz-pick` |
 | get an overview of a long list and pick from it | A table with one line each, with search and filters above, and headings that sort. On a phone, only the columns needed to choose, and chips for the order | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `quizzes.js` (Nytt spill, and Tidligere spill on the start page) |
 | turn something on or off | A checkbox where the whole line can be tapped | `.check` |
 | see something most people don't need | A fold-out section with an arrow | `<details class="disclosure">` |
-| do something rare | The **⋯ Mer** menu | `.builder-more` |
+| fill in many things of the same kind | Rows of fields that are always open, with an empty dashed row at the end that becomes the next one | `.builder-question`, `.ghost` |
+| set up something a row has no room for | A popup from a button in the row, which shows what was chosen. A sheet from the bottom on a phone | `<dialog class="builder-dialog">`; `openPart()` in `frontend/builder/part.ts` |
+| do something rare | The **⋯ Mer** menu; **⋯** alone, with an `aria-label`, at the end of a row | `.builder-more` |
 
 **Don't use `<select>` or `<datalist>`.** The browser draws them, so they look out of place and different on every
 device, and they hide the choices. The options above cover what they were used for.
@@ -63,15 +66,15 @@ A menu or list that opens on top of the page closes on Escape and on a tap outsi
 
 ## Layout
 
-- One centred column of at most 760 px. The quiz builder may use 1100 px for its two columns,
-  and a page with a wide table too (`.workspace-wide`). The start page takes the whole width.
+- One centred column of at most 760 px. The quiz builder may use 1280 px for its rows of fields,
+  and a page with a wide table 1100 px (`.workspace-wide`). The start page takes the whole width.
 - Each topic is a card: a `<section>` directly in `.workspace`, starting with an `<h2>`. Don't put cards in cards
   more than one level deep.
 - Lists of small things are `.rows`, with a thin line between, not bullets.
 - A row of buttons is `.actions`, which wraps with even gaps.
 - Labels stand above their fields. Short fields that belong together (Poeng and Spørsmål, Start and Slutt) can share a row.
 - The page never scrolls sideways. Only a chip row, a code block or a wide table does, inside its own box.
-- On long forms, the save button and the status stay in view at the bottom.
+- On long forms, the save button and the status stay in view, in a bar at the top (`.builder-head`).
 
 ## Colour and text
 
@@ -96,7 +99,7 @@ A menu or list that opens on top of the page closes on Escape and on a tap outsi
 - The screens are in Norwegian (bokmål): short, friendly and direct, and they say "du". Jokes belong in the game, not in
   error messages.
 - An emoji goes **before** a word and helps people find it again: 📺 Se brettet, 📁 Last opp. It never replaces the word.
-  Only signs everyone knows can stand alone (✕, ↑, ↓), and they need an `aria-label`.
+  Only signs everyone knows can stand alone (✕, ↑, ↓, ⋯), and they need an `aria-label`.
 - One emoji per label, the same one for the same thing everywhere, and none on most buttons. If everything has one,
   none of them helps.
 - Use real emoji rather than rare technical symbols (⤒, ⇲, ⊞), which many fonts lack.

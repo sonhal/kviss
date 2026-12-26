@@ -15,7 +15,7 @@ bp = Blueprint("api", __name__)
 
 def downloadable(q):
     """A stored quiz as it can be uploaded again."""
-    return {k: q[k] for k in ("slug", "title", "players", "categories", "final") if k in q}
+    return {k: q[k] for k in ("slug", "title", "categories", "final") if k in q}
 
 
 def api_error(message, status):
@@ -24,7 +24,7 @@ def api_error(message, status):
 
 def summary(q):
     return {"slug": q["slug"], "title": q["title"], "categories": len(q["categories"]),
-            "questions": q["questions"], "music": q["music"], "pictures": q["pictures"], "players": q["players"],
+            "questions": q["questions"], "music": q["music"], "pictures": q["pictures"],
             "updated_at": q["updated_at"], "plays": q["plays"], "last_played": q["last_played"]}
 
 

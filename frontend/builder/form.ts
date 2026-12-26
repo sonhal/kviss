@@ -26,7 +26,6 @@ export function fromQuiz(quiz: QuizIn): Form {
   return {
     title: text(quiz.title),
     slug: text(quiz.slug),
-    players: (quiz.players ?? []).join("\n"),
     categories: (quiz.categories ?? [blankCategory()]).map((c) => ({
       name: text(c.name),
       questions: (c.questions ?? []).map((q) => ({
@@ -46,8 +45,9 @@ export function fromQuiz(quiz: QuizIn): Form {
 
 export const blankForm = (): Form => fromQuiz({});
 
-// Drafts from before pictures existed lack their fields.
-export function upgradeForm(form: Form): Form {
+// Drafts from before pictures existed lack their fields, and older ones have players, which quizzes no longer do.
+export function upgradeForm(form: Form & { players?: string }): Form {
+  delete form.players;
   const parts: Partial<Pictures>[] = [...form.categories.flatMap((c) => c.questions), form.final];
   for (const part of parts) {
     part.image ??= "";
@@ -107,9 +107,8 @@ export function youtubeId(value: string): string {
 }
 
 export function toQuiz(form: Form): Quiz {
-  const quiz: Quiz = { title: form.title, players: [], categories: [] };
+  const quiz: Quiz = { title: form.title, categories: [] };
   if (form.slug) quiz.slug = form.slug;
-  quiz.players = form.players.split("\n").map((p) => p.trim()).filter(Boolean);
   quiz.categories = form.categories.map((c) => ({
     name: c.name,
     questions: c.questions.map((q) => {

@@ -84,8 +84,7 @@ class AudioPickerTest(BrowserTest):
 
     def music_question(self):
         self.put_draft(QUIZ, origin="kilde")  # an edit of the stored quiz, so saving replaces it
-        self.open_question(1)  # Sport, 200: plays 80s/take on me.mp3
-        question = self.page.locator(".builder-question.open")
+        question = self.open_part(1, "music")  # Sport, 200: plays 80s/take on me.mp3
         field = question.locator('.builder-field-audio [role="combobox"]')
         return question, field
 
@@ -145,6 +144,9 @@ class AudioPickerTest(BrowserTest):
         field.press("Escape")
         self.assertEqual(field.input_value(), "finnes ikke")
         self.assertTrue(question.locator('.builder-field-audio [role="listbox"]').is_hidden())
+        self.assertTrue(question.is_visible())  # Escape closed the list, not the popup
+        field.press("Escape")
+        self.assertTrue(question.is_hidden())
 
     def test_without_the_list_the_field_still_works(self):
         self.page.route("**/lag/lyd", lambda route: route.fulfill(status=500, body="nei"))
@@ -152,13 +154,14 @@ class AudioPickerTest(BrowserTest):
         field.focus()
         self.page.wait_for_selector(".builder-combo-list >> text=Fant ikke lydfilene")
         field.fill("80s/take on me.mp3")
+        self.close_part()
         self.page.click("button[type=submit]")
         self.page.wait_for_selector("#builder-saved:not([hidden])")
         self.assertEqual(self.api_quiz("kilde")["categories"][0]["questions"][1]["audio"], "80s/take on me.mp3")
 
 
 class EditorTest(BrowserTest):
-    """One category at a time, questions as rows, and a save bar that is always there."""
+    """One category at a time, questions as rows of fields, and a save button that is always there."""
 
     def setUp(self):
         super().setUp()
@@ -181,62 +184,101 @@ class EditorTest(BrowserTest):
         self.page.reload()  # the same category after a reload
         self.page.wait_for_selector('[data-path="categories.1.name"]')
 
-    def test_questions_are_rows_until_opened(self):
-        self.assertEqual(self.page.locator(".builder-q-row").count(), 2)
-        self.assertEqual(self.page.locator('.builder-categories [data-path$=".question"]').count(), 0)
-        self.open_question(0)
-        self.assertEqual(self.page.get_attribute('.builder-q-row[data-index="0"]', "aria-expanded"), "true")
-        self.page.fill('[data-path="categories.0.questions.0.answer"]', "")
-        row = self.page.inner_text('.builder-q-row[data-index="0"]')
-        self.assertIn("mangler svar", row)
-        self.assertEqual(self.page.inner_text(".builder-progress"), "4 av 5 spørsmål utfylt")
-        self.open_question(1)  # opening another closes the first
-        self.assertEqual(self.page.locator(".builder-question.open").count(), 1)
+    def questions(self):
+        return self.page.locator(".builder-question:not(.ghost) .builder-q-question").evaluate_all("els => els.map(e => e.value)")
 
-    def test_moving_keeps_the_focus_on_the_button(self):
+    def test_a_question_is_edited_in_its_row(self):
+        self.assertEqual(self.questions(), ["Fotball?", "Tennis?"])
+        self.page.fill('[data-path="categories.0.questions.0.answer"]', "")
+        self.assertEqual(self.page.inner_text(".builder-progress"), "4 av 5 spørsmål utfylt")
+        self.assertIn("1/2", self.page.inner_text('[data-action="cat-show"][data-index="0"]'))
+        self.page.fill('[data-path="categories.0.questions.0.answer"]', "Nei")
+        self.page.fill('[data-path="categories.0.questions.0.value"]', "150")
+        self.wait_saved()
+        question = self.drafts()[0]["quiz"]["categories"][0]["questions"][0]
+        self.assertEqual((question["value"], question["question"], question["answer"]), ("150", "Fotball?", "Nei"))
+
+    def test_writing_in_the_empty_row_makes_a_question(self):
+        sent = []
+        self.page.on("request", lambda r: sent.append(r) if r.method == "POST" else None)
+        self.wait_saved()
+        self.assertEqual(len(self.drafts()[0]["quiz"]["categories"][0]["questions"]), 2)  # the empty row isn't one
+        self.page.focus('[data-path="categories.0.questions.1.answer"]')
+        self.page.keyboard.press("Enter")  # on to the empty row
+        self.page.keyboard.type("Sjakk?")
+        self.page.keyboard.press("Shift+Enter")
+        self.page.keyboard.type("Eller dam?")
+        self.page.keyboard.press("Enter")
+        self.page.keyboard.type("Begge")
+        self.page.keyboard.press("Enter")
+        self.assertEqual(self.focused()[1], "categories.0.questions.3.question")  # the next empty row
+        self.assertEqual(self.page.locator(".builder-question.ghost").count(), 1)
+        self.wait_saved()
+        questions = self.drafts()[0]["quiz"]["categories"][0]["questions"]
+        self.assertEqual([(q["value"], q["question"], q["answer"]) for q in questions[2:]],
+                         [("300", "Sjakk?\nEller dam?", "Begge")])
+        self.assertEqual(sent, [])  # Enter never saves the quiz
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector("#builder-saved:not([hidden])")
+        self.assertEqual(len(self.api_quiz("kilde")["categories"][0]["questions"]), 3)
+
+    def test_the_popup_gives_the_focus_back(self):
+        part = self.open_part(0, "music")
+        self.assertIn("Sport · 100: Fotball?", part.inner_text())
+        part.get_by_role("radio", name="YouTube").check()
+        self.page.keyboard.press("Escape")
+        self.assertTrue(part.is_hidden())
+        self.assertEqual(self.focused(), ["BUTTON", "q-music", "0"])
+        self.assertEqual(self.page.inner_text('[data-action="q-music"][data-index="0"]'), "♪ Mangler lenke")
+        self.open_part(0, "image")
+        self.page.go_back()  # leaves the editor, and doesn't leave the page locked behind the popup
+        self.page.wait_for_function("!document.querySelector('#builder-part').open")
+
+    def test_moving_keeps_the_menu_open(self):
+        self.page.click('.builder-question[data-qi="0"] .builder-more summary')
         self.page.focus('[data-action="q-down"][data-index="0"]')
         self.page.keyboard.press("Enter")
-        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Tennis?", "Fotball?"])
+        self.assertEqual(self.questions(), ["Tennis?", "Fotball?"])
         # On the last place ↓ is disabled, so the focus goes to ↑ of the question it moved.
         self.assertEqual(self.focused(), ["BUTTON", "q-up", "1"])
         self.page.keyboard.press("Enter")
-        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Tennis?"])
+        self.assertEqual(self.questions(), ["Fotball?", "Tennis?"])
         self.assertEqual(self.focused(), ["BUTTON", "q-down", "0"])
 
     def test_undo_a_delete(self):
-        self.open_question(1)
         self.page.on("dialog", lambda d: d.accept())
-        self.page.click(".builder-q-delete")
-        self.assertEqual(self.page.locator(".builder-q-row").count(), 1)
+        self.page.click('.builder-question[data-qi="1"] .builder-more summary')
+        self.page.click('[data-action="q-delete"][data-index="1"]')
+        self.assertEqual(self.questions(), ["Fotball?"])
         self.assertIn("Slettet spørsmålet «Tennis?»", self.page.inner_text(".builder-announce"))
         self.page.click('.builder-announce [data-action="undo"]')
-        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Tennis?"])
+        self.assertEqual(self.questions(), ["Fotball?", "Tennis?"])
         self.wait_saved()
         self.assertEqual(len(self.drafts()[0]["quiz"]["categories"][0]["questions"]), 2)
         # Ctrl+Z outside the fields undoes too.
         self.page.click('[data-action="cat-dup"]')
-        self.assertEqual(self.page.locator(".builder-cat-pick").count(), 3)
+        self.assertEqual(self.page.locator('[data-action="cat-show"]').count(), 3)
         self.page.focus('[data-action="cat-show"][data-index="0"]')
         self.page.keyboard.press("Control+z")
-        self.assertEqual(self.page.locator(".builder-cat-pick").count(), 2)
+        self.assertEqual(self.page.locator('[data-action="cat-show"]').count(), 2)
 
     def test_copies_and_limits(self):
         self.page.click('[data-action="cat-dup"]')
         self.assertEqual(self.page.input_value('[data-path="categories.1.name"]'), "Sport (kopi)")
         self.assertEqual(self.focused(), ["INPUT", "categories.1.name", None])
-        self.open_question(0)
-        self.page.click('[data-action="q-dup"]')
-        self.assertEqual(self.page.locator(".builder-q-text").all_inner_texts(), ["Fotball?", "Fotball?", "Tennis?"])
-        for _ in range(17):
-            self.page.click('[data-action="q-add"]')
-        self.assertTrue(self.page.is_disabled('[data-action="q-add"]'))  # 20 questions
-        self.assertTrue(self.page.is_disabled('[data-action="q-dup"]'))
+        self.page.click('.builder-question[data-qi="0"] .builder-more summary')
+        self.page.click('[data-action="q-dup"][data-index="0"]')
+        self.assertEqual(self.questions(), ["Fotball?", "Fotball?", "Tennis?"])
+        for i in range(17):
+            self.page.fill(".ghost .builder-q-question", f"Nr. {i}")
+        self.assertEqual(self.page.locator(".builder-question").count(), 20)  # full: no empty row
+        self.assertIn("full (maks 20 spørsmål)", self.page.inner_text(".builder-hint"))
+        self.assertTrue(self.page.locator('[data-action="q-dup"]').first.is_disabled())
 
     def test_problems_in_norwegian_before_sending(self):
         sent = []
         self.page.on("request", lambda r: sent.append(r) if r.method == "POST" else None)
         self.page.click('[data-action="cat-show"][data-index="1"]')
-        self.open_question(2)
         self.page.fill('[data-path="categories.1.questions.2.answer"]', " ")
         self.page.click('[data-action="cat-show"][data-index="0"]')
         self.page.click("button[type=submit]")
@@ -246,8 +288,8 @@ class EditorTest(BrowserTest):
         self.assertIn("has-problem", self.page.get_attribute('[data-action="cat-show"][data-index="1"]', "class"))
         self.assertEqual(sent, [])  # never sent to the server
 
-        self.page.click(".builder-problems li a")  # opens Geografi, question 300, and focuses the answer
-        self.assertEqual(self.focused(), ["INPUT", "categories.1.questions.2.answer", None])
+        self.page.click(".builder-problems li a")  # goes to Geografi, question 300, and focuses the answer
+        self.assertEqual(self.focused(), ["TEXTAREA", "categories.1.questions.2.answer", None])
         self.assertEqual(self.page.get_attribute('[data-path="categories.1.questions.2.answer"]', "aria-invalid"), "true")
         self.page.fill('[data-path="categories.1.questions.2.answer"]', "Galdhøpiggen")
         self.assertTrue(self.page.is_hidden(".builder-problems"))
@@ -261,24 +303,31 @@ class EditorTest(BrowserTest):
         self.page.wait_for_selector(".builder-problems:not([hidden])")
         self.assertIn("question #2, 'audio': audio file not found", self.page.inner_text(".builder-problems"))
         self.page.click(".builder-problems li a")
-        self.assertEqual(self.focused(), ["INPUT", "categories.0.questions.1.audio", None])
+        self.assertEqual(self.focused(), ["INPUT", "categories.0.questions.1.audio", None])  # in the popup
+        self.page.locator("#builder-part").get_by_role("radio", name="Ingen").check()
+        self.close_part()
+        self.assertTrue(self.page.is_hidden(".builder-problems"))
 
     def test_final_only_when_wanted(self):
+        self.page.click('[data-action="final-show"]')
+        self.assertTrue(self.page.url.endswith("/finale"))
         self.assertTrue(self.page.is_hidden(".builder-final"))
         self.page.check('[data-path="finalOn"]')
         self.assertTrue(self.page.is_visible('[data-path="final.question"]'))
+        self.page.reload()
+        self.page.wait_for_selector('[data-path="final.question"]')
 
 
 class MenuTest(BrowserTest):
     def test_the_menu_closes_on_escape_and_outside(self):
         self.put_draft(QUIZ, origin="kilde")
-        menu = self.page.locator(".builder-more-menu")
-        self.page.click(".builder-more summary")
+        menu = self.page.locator(".builder-head .builder-more-menu")
+        self.page.click(".builder-head .builder-more summary")
         self.assertTrue(menu.is_visible())
         self.page.keyboard.press("Escape")
         self.assertTrue(menu.is_hidden())
         self.assertEqual(self.page.evaluate("document.activeElement.tagName"), "SUMMARY")
-        self.page.click(".builder-more summary")
+        self.page.click(".builder-head .builder-more summary")
         self.page.click("#b-title")
         self.assertTrue(menu.is_hidden())
 
@@ -304,17 +353,23 @@ class PhoneTest(BrowserTest):
         # Only the row scrolls sideways, never the page.
         self.assertEqual(self.page.evaluate("document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth"), 0)
 
-    def test_save_bar_and_buttons_are_in_reach(self):
-        self.open_question(1)
+    def test_save_button_and_buttons_are_in_reach(self):
         self.page.evaluate("document.querySelector('main').scrollTo(0, 99999)")
-        self.page.evaluate("document.querySelector('main').scrollTo(0, 0)")
-        box = self.page.locator(".builder-savebar").bounding_box()
-        self.assertLessEqual(box["y"] + box["height"], 844 + 1)  # on screen at the top…
-        self.assertTrue(self.page.locator("button[type=submit]").is_visible())
-        for button in self.page.locator(".builder-form .tool:visible, .builder-q-row, .builder-form .start").all():
+        box = self.page.locator("button[type=submit]").bounding_box()
+        self.assertGreaterEqual(box["y"], 0)  # still there at the end of the page
+        self.assertLessEqual(box["x"] + box["width"], 390)
+        for button in self.page.locator(".builder-form .tool:visible, .builder-q-picture:visible, .builder-form .start").all():
             size = button.bounding_box()
             self.assertGreaterEqual(min(size["width"], size["height"]), 44, button.inner_text())
         self.assertEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)  # no sideways scroll
+        # The popup is a sheet from the bottom, with one of the two pictures at a time.
+        part = self.open_part(0, "answer-image")
+        box = part.bounding_box()
+        self.assertEqual((box["x"], box["width"], round(box["y"] + box["height"])), (0, 390, 844))
+        self.assertTrue(part.locator('[data-key="answer_image"]').is_visible())
+        self.assertTrue(part.locator('[data-key="image"]').is_hidden())
+        part.get_by_role("radio", name="Spørsmålet").check()
+        self.assertTrue(part.locator('[data-key="image"]').is_visible())
 
 
 class ImportTest(BrowserTest):
@@ -421,7 +476,6 @@ class ImportTest(BrowserTest):
         self.page.check("#b-import-0-0")
         self.page.check('[name="builder-import-target"][value="1"]')
         self.page.click('[data-import="add-selected"]')
-        self.open_question(3)
         self.page.fill('[data-path="categories.1.questions.3.answer"]', "Steven Spielberg")
         self.wait_saved()
         self.page.reload()
@@ -500,61 +554,89 @@ class PictureTest(BrowserTest):
         return path
 
     def test_upload_pick_and_remove(self):
-        self.open_question(0)
-        question = self.page.locator('.builder-question[data-qi="0"]')
-        question.locator(".builder-pictures summary").click()
-        image = question.locator('[data-path="categories.0.questions.0.image"]')
-        box = question.locator(".builder-picture").first
+        part = self.open_part(0, "image")
+        box = part.locator('[data-key="image"]')
+        name = box.locator(".builder-picture-name span")
         box.locator(".builder-picture-input").set_input_files(str(self.photo("Måke på taket.JPG")))
-        self.page.wait_for_function("document.querySelector('.builder-picture-status').textContent.includes('Lastet opp')")
-        self.assertEqual(image.input_value(), "make-pa-taket.jpg")
+        box.locator(".builder-picture-status", has_text="Lastet opp").wait_for()
+        self.assertEqual(name.inner_text(), "make-pa-taket.jpg")
         self.assertIn("JPEG, 1920 × 1280", box.locator(".builder-picture-status").inner_text())
         box.locator(".builder-picture-preview:not([hidden])").wait_for()
         self.assertNotIn(b"PhoneCo", (self.media / "make-pa-taket.jpg").read_bytes())
-        self.assertIn("🖼", question.locator(".builder-q-row").inner_text())
 
-        # The answer's picture: one already on the server, picked by its name.
-        answer = question.locator('[data-path="categories.0.questions.0.answer_image"]')
-        answer.focus()
-        options = question.locator(".builder-picture").nth(1).locator('[role="option"]')
-        options.first.wait_for()
-        self.assertEqual(options.count(), 2)
-        answer.press_sequentially("kra")
-        options.filter(has_text="kraake.jpg").click()
-        self.assertEqual(answer.input_value(), "kraake.jpg")
-        question.locator(".builder-picture").nth(1).locator(".builder-picture-preview:not([hidden])").wait_for()
+        # Until the answer has its own picture, the TV keeps the question's.
+        answer = part.locator('[data-key="answer_image"]')
+        self.assertIn("Spørsmålsbildet blir stående", answer.inner_text())
+        self.assertTrue(answer.locator(".builder-picture-preview").get_attribute("src").endswith("make-pa-taket.jpg"))
+        answer.locator('[data-action="picture-pick"]').click()  # one already on the server, picked by sight
+        files = part.locator(".builder-pick-file")
+        files.first.wait_for()
+        self.assertEqual(files.count(), 2)
+        self.page.keyboard.type("kra")
+        files.filter(has_text="make-pa-taket").wait_for(state="detached")
+        files.click()
+        self.assertTrue(part.locator(".builder-pick").is_hidden())
+        self.assertEqual(answer.locator(".builder-picture-name span").inner_text(), "kraake.jpg")
+        self.close_part()
+        row = self.page.locator('.builder-question[data-qi="0"]')
+        self.assertEqual(row.locator(".builder-q-picture img").count(), 2)
+        self.assertIn("🖼", self.page.inner_text('[data-action="cat-show"][data-index="0"]'))
 
-        # A name that isn't on the server is caught before saving.
-        image.fill("finnes-ikke.jpg")
-        self.page.click("button[type=submit]")
-        self.page.wait_for_selector(".builder-problems:not([hidden])")
-        self.assertIn("Finner ikke bildet «finnes-ikke.jpg»", self.page.inner_text(".builder-problems"))
+        # A picture that is gone from the server is caught before saving.
+        self.open_part(0, "image")
         box.locator('[data-action="picture-clear"]').click()
-        self.assertEqual(image.input_value(), "")
+        self.assertEqual(name.inner_text(), "Ingen")
+        self.close_part()
         self.wait_saved()
         self.assertEqual(self.drafts()[0]["quiz"]["categories"][0]["questions"][0]["image"], "")
+        self.page.evaluate("""() => {
+            const list = JSON.parse(localStorage.getItem('kviss.utkast'));
+            list[0].quiz.categories[0].questions[0].image = 'finnes-ikke.jpg';
+            localStorage.setItem('kviss.utkast', JSON.stringify(list));
+        }""")
+        self.page.reload()
+        self.page.wait_for_selector("#builder-editor:not([hidden])")
+        self.page.click("button[type=submit]")
+        self.page.wait_for_selector(".builder-problems:not([hidden])")
+        self.page.click(".builder-problems li a")  # opens the popup at that picture
+        self.assertTrue(part.is_visible())
+        box.locator('[data-action="picture-clear"]').click()
+        self.close_part()
+        self.assertTrue(self.page.is_hidden(".builder-problems"))
 
         self.page.click("button[type=submit]")
         self.page.wait_for_selector("#builder-saved:not([hidden])")
         saved = self.api_quiz("kilde")["categories"][0]["questions"][0]
         self.assertEqual(saved, {"value": 100, "question": "Fotball?", "answer": "Ja", "answer_image": "kraake.jpg"})
 
+    def test_an_upload_finishes_after_the_popup_is_closed(self):
+        held = []
+        self.page.route("**/lag/bilde", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
+        part = self.open_part(0, "image")
+        part.locator('[data-key="image"] .builder-picture-input').set_input_files(str(self.photo("sen.jpg")))
+        part.locator(".builder-picture-status", has_text="Laster opp").wait_for()
+        self.close_part()
+        held[0].continue_()
+        self.page.wait_for_selector('.builder-question[data-qi="0"] .builder-q-picture img')
+        self.wait_saved()
+        self.assertEqual(self.drafts()[0]["quiz"]["categories"][0]["questions"][0]["image"], "sen.jpg")
+
     def test_final_pictures(self):
+        self.page.click('[data-action="final-show"]')
         self.page.check('[data-path="finalOn"]')
         self.page.fill('[data-path="final.category"]', "Fugler")
         self.page.fill('[data-path="final.question"]', "Hvilken fugl?")
         self.page.fill('[data-path="final.answer"]', "Kråke")
         final = self.page.locator(".builder-final")
-        final.locator(".builder-pictures summary").click()
         self.assertIn("bare på TV-en", final.inner_text())
-        final.locator(".builder-picture").first.locator(".builder-picture-input").set_input_files(str(self.photo("flagg.png")))
-        self.page.wait_for_function(
-            "document.querySelector('.builder-final [data-path=\"final.image\"]').value === 'flagg.jpg'")
+        self.assertEqual(final.locator(".builder-tv-answer").inner_text(), "Kråke")  # follows what is typed
+        final.locator(".builder-picture-input").first.set_input_files(str(self.photo("flagg.png")))
+        name = final.locator(".builder-picture-name span").first
+        final.locator(".builder-picture-status", has_text="Lastet opp").wait_for()
         self.wait_saved()
         self.page.reload()  # kept in the draft, and shown again
-        self.page.wait_for_selector("#builder-editor:not([hidden])")
-        self.assertEqual(self.page.input_value('[data-path="final.image"]'), "flagg.jpg")
-        self.assertTrue(self.page.locator(".builder-final .builder-pictures").get_attribute("open") is not None)
+        self.page.wait_for_selector(".builder-final")
+        self.assertEqual(name.inner_text(), "flagg.jpg")
         self.page.click("button[type=submit]")
         self.page.wait_for_selector("#builder-saved:not([hidden])")
         self.assertEqual(self.api_quiz("kilde")["final"],

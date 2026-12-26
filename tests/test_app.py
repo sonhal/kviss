@@ -497,8 +497,8 @@ class KvissTest(unittest.TestCase):
 
     def test_bad_config_message(self):
         bad = self.tmp / "bad.json"
-        bad.write_text(json.dumps({**QUIZ, "players": ["A", "A"]}))
-        with self.assertRaisesRegex(ConfigError, "unique"):
+        bad.write_text(json.dumps({**QUIZ, "title": ""}))
+        with self.assertRaisesRegex(ConfigError, "title"):
             load_quiz(bad)
         bad.write_text("{nope")
         with self.assertRaisesRegex(ConfigError, "invalid JSON"):
@@ -618,16 +618,14 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(client.get("/resultat/ABCD").status_code, 404)
 
     def test_new_game_screen_lists_quizzes(self):
-        self.upload({**QUIZ, "title": "Fredagskviss på Bærum", "players": ["Rød", "Blå"]})
+        self.upload({**QUIZ, "title": "Fredagskviss på Bærum"})
         page = self.client.get("/nytt").get_data(as_text=True)
         self.assertIn('href="/nytt/fredagskviss-pa-baerum"', page)
         self.assertIn('<td class="wide number">3</td>', page)  # questions
         self.assertEqual(page.count("Aldri spilt</span></td>"), 1)  # not the quiz started in setUp, which has a date:
         self.assertRegex(page, r'<td class="date">\d{1,2}\. [a-z]+\.? \d{4}\s+<small>1 gang</small></td>')
-        # Suggested players from the quiz are pre-filled; otherwise the last game's players.
-        self.assertIn(">Rød\nBlå</textarea>", self.client.get("/nytt/fredagskviss-pa-baerum").get_data(as_text=True))
-        self.upload({**QUIZ, "title": "Uten lag"})
-        self.assertIn(">A\nB</textarea>", self.client.get("/nytt/uten-lag").get_data(as_text=True))
+        # The last game's players are pre-filled.
+        self.assertIn(">A\nB</textarea>", self.client.get("/nytt/fredagskviss-pa-baerum").get_data(as_text=True))
         self.assertEqual(self.client.get("/nytt/nope").status_code, 404)
 
     def test_rerun_quiz_with_other_players_keeps_history(self):
@@ -824,8 +822,30 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.game.name, "Test")
         self.assertIn("<h1>Test</h1>", client.get(f"/brett/{self.code}").get_data(as_text=True))
         with sqlite3.connect(self.db) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
         self.make_client()  # opening it again doesn't try to add the column twice
+
+    def test_quizzes_lose_their_suggested_players_and_games_keep_theirs(self):
+        self.judge(0, 0, "correct", 0)
+        code = self.code
+        with sqlite3.connect(self.db) as db:  # as version 5 stored them
+            old = json.dumps({**QUIZ, "title": "Blåbær", "players": ["Rød", "Blå"]}, ensure_ascii=False)
+            db.execute("UPDATE quizzes SET title = 'Blåbær', data = ?", (old,))
+            db.execute("INSERT INTO games (quiz, players, state, started_at, ended_at, code) "
+                       "SELECT ?, players, state, started_at, started_at, 'GAML' FROM games", (old,))
+            db.execute("PRAGMA user_version = 5")
+            games = db.execute("SELECT * FROM games ORDER BY id").fetchall()
+        for _ in range(2):  # opening it again changes nothing more
+            client = self.make_client()
+            quiz = client.get("/api/quizzes/test").get_json()
+            self.assertEqual((quiz["title"], quiz["categories"]), ("Blåbær", QUIZ["categories"]))
+            self.assertNotIn("players", quiz)
+            with sqlite3.connect(self.db) as db:
+                self.assertNotIn("players", json.loads(db.execute("SELECT data FROM quizzes").fetchone()[0]))
+                self.assertEqual(db.execute("SELECT * FROM games ORDER BY id").fetchall(), games)
+        for game in ("GAML", code):  # over, and in progress: both with their own players
+            found = client.application.config["KVISS"].get(game)
+            self.assertEqual((found.quiz["players"], found.state.scores), (["A", "B"], [100, 0]))
 
     def test_database_from_before_finished_games(self):
         self.db.unlink()
@@ -848,7 +868,7 @@ class KvissTest(unittest.TestCase):
                            (quiz, '["A", "B"]', json.dumps(state), "2026-01-01T20:00:00+00:00", ended))
         self.make_client()
         with sqlite3.connect(self.db) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
             rows = db.execute("SELECT finished_at FROM games ORDER BY id").fetchall()
         self.assertEqual(rows[:3], [("2026-01-01T22:00:00+00:00",), (None,), (None,)])
         self.assertIsNotNone(rows[3][0])  # the current game, played to the end
@@ -1054,6 +1074,7 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(listing[1]["plays"], 1)
         self.assertEqual(listing[1]["questions"], 3)
         quiz = self.client.get("/api/quizzes/ny-1").get_json()
+        self.assertNotIn("players", quiz)  # QUIZ has them, as older files do: accepted, but not kept
         self.assertEqual(quiz["categories"], QUIZ["categories"])
         self.assertEqual(self.upload(quiz).status_code, 200)  # round trip: same slug, replaced
         self.assertEqual(self.client.get("/api/quizzes/nope").status_code, 404)
@@ -1066,7 +1087,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn("invalid JSON", resp.get_json()["error"])
         for quiz, message in [([], "object"), ({**QUIZ, "title": ""}, "'title'"),
                               ({**QUIZ, "title": "!!"}, "slug"), ({**QUIZ, "slug": "Bad Slug"}, "'slug'"),
-                              ({**QUIZ, "categories": []}, "categories"), ({**QUIZ, "players": "A"}, "players")]:
+                              ({**QUIZ, "categories": []}, "categories")]:
             resp = self.upload(quiz)
             self.assertEqual(resp.status_code, 400, quiz)
             self.assertIn(message, resp.get_json()["error"])
@@ -1217,10 +1238,11 @@ class KvissTest(unittest.TestCase):
         resp = self.build({**QUIZ, "title": "Test"})  # a new draft that happens to get the slug "test"
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(resp.get_json()["conflict"], {"slug": "test", "title": "Test"})
-        self.assertEqual(self.client.get("/api/quizzes/test").get_json()["players"], ["A", "B"])  # unchanged
-        resp = self.build({**QUIZ, "title": "Test", "players": ["C"]}, replaces="annen", overwrite=True)
+        self.assertNotIn("final", self.client.get("/api/quizzes/test").get_json())  # unchanged
+        final = {"category": "K", "question": "Q", "answer": "A"}
+        resp = self.build({**QUIZ, "title": "Test", "final": final}, replaces="annen", overwrite=True)
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(self.client.get("/api/quizzes/test").get_json()["players"], ["C"])
+        self.assertEqual(self.client.get("/api/quizzes/test").get_json()["final"], final)
 
     def test_builder_lists_problems_with_where_they_are(self):
         quiz = {"title": "", "categories": [{"name": "Sport", "questions": [

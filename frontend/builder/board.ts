@@ -3,7 +3,7 @@
 import { missing } from "./check";
 import { h, must, targetOf } from "./dom";
 import { editing, page } from "./page";
-import { focusFirst, showCategory } from "./render";
+import { focusFirst, showView } from "./render";
 import { listing } from "./text";
 
 export function openBoard(): void {
@@ -52,11 +52,11 @@ export function setupBoard(): void {
     if (!button) return;
     dialog.close();
     if (button.dataset.board === "cell") {
-      const qi = Number(button.dataset.qi);
-      showCategory(Number(button.dataset.ci), qi);
-      focusFirst(`.builder-q-row[data-index="${qi}"]`);
+      const ci = Number(button.dataset.ci);
+      showView("cat", ci);
+      focusFirst(`[data-path="categories.${ci}.questions.${Number(button.dataset.qi)}.question"]`);
     } else {
-      focusFirst('[data-action="preview"]');
+      focusFirst('[data-action="preview"]', ".builder-head .builder-more summary");
     }
   });
 }

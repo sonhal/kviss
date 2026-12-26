@@ -28,7 +28,7 @@ from urllib.parse import urlsplit
 import jwt
 
 from audio import MediaError, MediaInUse
-from schemas import MAX_CATEGORIES, MAX_PLAYERS, MAX_QUESTIONS, ConfigError, Quiz
+from schemas import MAX_CATEGORIES, MAX_QUESTIONS, ConfigError, Quiz
 
 from . import download
 
@@ -202,7 +202,6 @@ final question. The screens are in Norwegian, so write quizzes in Norwegian unle
   To use a picture or an audio file from the internet, add it first with add_media_from_url, then use the file
   name it returns. For music, a YouTube video ID needs no download.
 - `final` (optional): `category`, `question`, `answer`, and optionally `image` and `answer_image`.
-- `players` (optional, up to {MAX_PLAYERS} unique names): only suggests names on the new-game screen.
 - The checks are strict: numbers must be JSON numbers (100, not "100"), unknown fields are refused, and text
   can't be empty. A refused quiz changes nothing and every problem is listed at once.
 """

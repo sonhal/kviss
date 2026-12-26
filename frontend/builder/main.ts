@@ -2,7 +2,7 @@
 // Drafts live in localStorage while they are being written (drafts.ts); the editor shows one
 // at a time (render.ts, actions.ts), and saving sends it to the server (save.ts).
 //
-// Routing: #utkast/<id>[/k/<category>] opens a draft, no hash lists them.
+// Routing: #utkast/<id>[/k/<category>|/finale] opens a draft, no hash lists them.
 
 import { setupActions } from "./actions";
 import { setupAudio } from "./audio";
@@ -13,9 +13,10 @@ import { draftHref, drafts, findDraft, KEY, newId, putDraft, reloadDrafts, stora
 import { fromQuiz } from "./form";
 import { setupImport } from "./importer";
 import { page, readPage, state } from "./page";
+import { closePart, setupPart } from "./part";
 import { setupPicker } from "./picker";
 import { setupPictures } from "./pictures";
-import { showCategory } from "./render";
+import { showView } from "./render";
 import { setupSave } from "./save";
 import { openEditor, renderDrafts, setupStart, showStart } from "./start";
 import type { Draft } from "./types";
@@ -23,11 +24,13 @@ import type { Draft } from "./types";
 function route(): void {
   flushDraft(); // before re-reading storage, or a pending edit is lost
   reloadDrafts();
-  const [, id, ci] = /^#utkast\/([\w-]+)(?:\/k\/(\d+))?$/.exec(location.hash) ?? [];
+  closePart(); // a modal dialog would keep the rest of the page out of reach
+  const [, id, ci, other] = /^#utkast\/([\w-]+)(?:\/k\/(\d+)|\/(finale))?$/.exec(location.hash) ?? [];
+  const view = other ? "final" : "cat";
   const draft = id ? findDraft(id) : undefined;
   if (!draft) showStart();
-  else if (state.current?.id === id && !page.views.editor.hidden) showCategory(Number(ci ?? 0));
-  else openEditor(draft, Number(ci ?? 0));
+  else if (state.current?.id === id && !page.views.editor.hidden) showView(view, Number(ci ?? 0));
+  else openEditor(draft, view, Number(ci ?? 0));
 }
 
 function start(root: HTMLElement): void {
@@ -40,6 +43,7 @@ function start(root: HTMLElement): void {
   setupPicker();
   setupAudio();
   setupPictures();
+  setupPart();
   setupImport();
   setupBoard();
   setupStart();

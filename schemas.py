@@ -183,8 +183,6 @@ class Final(_Strict):
 class Quiz(_Strict):
     title: Text(100)
     slug: Annotated[str, Field(max_length=60)] | None = None  # made from the title when left out
-    # Names suggested on the new-game screen. The host can change them there.
-    players: Annotated[list[Text(MAX_NAME)], Field(max_length=MAX_PLAYERS)] = []
     categories: Annotated[list[Category], Field(min_length=1, max_length=MAX_CATEGORIES)]
     final: Final | None = None
 
@@ -195,12 +193,11 @@ class Quiz(_Strict):
             raise _fail(f"must be lowercase letters, digits and dashes, like 'fredagskviss-2', got {slug!r}")
         return slug
 
-    @field_validator("players")
+    @model_validator(mode="before")
     @classmethod
-    def _unique_players(cls, players):
-        if len({p.casefold() for p in players}) < len(players):
-            raise _fail("player names must be unique")
-        return players
+    def _without_players(cls, data):
+        """Quizzes used to suggest names in "players". Files from then are still accepted, without them."""
+        return {k: v for k, v in data.items() if k != "players"} if isinstance(data, dict) else data
 
     @model_validator(mode="after")
     def _default_slug(self):
@@ -223,7 +220,7 @@ _FRIENDLY = {
     "float_type": "must be a number",
     "finite_number": "must be a number",
 }
-_LIST_LABELS = {"categories": "category", "questions": "question", "players": "player"}
+_LIST_LABELS = {"categories": "category", "questions": "question"}
 
 
 def _where(loc, data):
