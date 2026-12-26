@@ -1139,6 +1139,50 @@ a.cell:active { transform: scale(0.96); }
 .choices-row .choice { flex: none; }
 .choices-row .choice span { border: 1px solid var(--muted); }
 
+/* --- choosing a quiz (/nytt): one line per quiz ---------------------------- */
+
+.workspace-wide > * { max-width: 1100px; }
+.quiz-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.6rem; }
+.search {
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  background: var(--used);
+  color: var(--text);
+  font: inherit;
+}
+.quiz-choices { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.5rem; margin-bottom: 0.6rem; }
+.quiz-choices fieldset { align-items: center; min-width: 0; }
+.quiz-choices legend { float: left; padding: 0; font-size: 14px; } /* float: in line with its choices */
+.quiz-table-box { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.quiz-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.quiz-table th, .quiz-table td { padding: 0 0.8rem; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.quiz-table thead { background: var(--used); }
+.quiz-table thead th { height: 40px; font-size: 14px; font-weight: 600; }
+.quiz-table thead th:first-child { width: 27%; } /* the categories get what is left */
+.quiz-table thead .number, .quiz-table thead th:nth-child(6) { width: 5rem; }
+.quiz-table thead th:nth-child(3) { width: 5.9rem; }
+.quiz-table .number { text-align: right; }
+.quiz-table .date { width: 8.1rem; }
+.quiz-table td { font-size: 15px; }
+.quiz-table tbody tr { border-top: 1px solid var(--line); cursor: pointer; }
+.quiz-table tbody tr:hover { background: var(--tile); }
+.quiz-table .narrow { display: none; }
+.quiz-table tbody a { display: flex; flex-direction: column; justify-content: center; min-height: 46px; color: var(--gold); }
+.quiz-table tbody a:focus-visible { outline-offset: -3px; } /* inside the cell, which clips it */
+.quiz-table tbody a span { overflow: hidden; text-overflow: ellipsis; }
+.quiz-none { margin: 0; padding: 1.2rem; }
+@media (max-width: 1000px) {
+  .quiz-table thead th:first-child { width: auto; }
+  .quiz-table .wide { display: none; }
+  .quiz-table .narrow { display: block; color: var(--text); font-size: 14px; font-weight: 400; }
+  .quiz-table tbody a { min-height: 56px; }
+  .quiz-table .date { text-align: right; }
+}
+
 /* Something that folds out, with an arrow that turns. */
 .disclosure > summary { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; list-style: none; font-weight: 700; cursor: pointer; }
 .disclosure > summary::-webkit-details-marker { display: none; }

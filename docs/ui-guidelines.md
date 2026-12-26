@@ -34,6 +34,7 @@ statistics are in between: they share the top bar, and should move to `.workspac
 | pick one of a list that varies (up to about 12) | Chips in a row that scrolls sideways | `.choices.choices-row`; the builder's category list |
 | pick one of many (files) | A field that searches, with a list under it | `filePicker()` in `builder.js` |
 | pick one of many, each with details | A list of cards, with search if it can get long | `.quiz-list` > `.quiz-pick` |
+| get an overview of a long list and pick from it | A table with one line each, with search, filters and sorting above. On a phone, only the columns needed to choose | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `quizzes.js` |
 | turn something on or off | A checkbox where the whole line can be tapped | `.check` |
 | see something most people don't need | A fold-out section with an arrow | `<details class="disclosure">` |
 | do something rare | The **⋯ Mer** menu | `.builder-more` |
@@ -62,7 +63,8 @@ A menu or list that opens on top of the page closes on Escape and on a tap outsi
 
 ## Layout
 
-- One centred column of at most 760 px. The quiz builder may use 1100 px for its two columns.
+- One centred column of at most 760 px. The quiz builder may use 1100 px for its two columns,
+  and a page with a wide table too (`.workspace-wide`).
 - Each topic is a card: a `<section>` directly in `.workspace`, starting with an `<h2>`. Don't put cards in cards
   more than one level deep.
 - Lists of small things are `.rows`, with a thin line between, not bullets.
