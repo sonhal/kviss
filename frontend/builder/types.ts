@@ -140,19 +140,11 @@ export interface MediaFile {
   quizzes: string[];
 }
 
-// GET /api/quizzes
-export interface QuizSummary {
-  slug: string;
-  title: string;
-  categories: number;
-  questions: number;
-  music: number;
-}
-
 // GET /api/questions
 export interface BankQuestion {
   quiz: { slug: string; title: string };
   category: string;
+  category_index: number | null; // null: the final
   final: boolean;
   question: QuizQuestionIn;
 }

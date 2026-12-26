@@ -37,13 +37,11 @@ the title, categories and questions with their pictures and music, and the final
   row keeps its own points. The same question in several quizzes is listed once. The button goes away when something
   is written in the row, so nothing is replaced, and **Angre** takes the question out again. Like the ones below,
   it is an independent copy.
-- **📥 Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
-  quizzes by title (drafts in other browsers aren't there), pick one, and either **Legg til hele kategorien** or
-  tick questions, choose where they go (a category of the draft, or a new one) and **Legg til**. A ticked question
-  keeps its points unless you change them first, and copies its music: the YouTube video or the audio file's name,
-  with Start and Slutt (the file itself is not copied). A question the draft already has is pointed out, but can
-  still be copied. The limits are checked first, so nothing is cut off, and **Angre** takes the copy back out. The
-  copies are independent: editing them doesn't change the quiz they came from, and the other way around.
+- **📥 Hent kategori** copies a whole category from a stored quiz into the draft, after the ones it has. Search all the
+  stored quizzes (not drafts) by category, quiz title or what is in the questions, look through the questions, and
+  tap **Legg til**. The points, pictures and music come along (the YouTube video, or the file's name; the file itself
+  is not copied). Questions the draft already has are pointed out. The copy is independent: editing it doesn't change
+  the quiz it came from, and the other way around. **Angre** takes it out again.
 - **The bar at the top** stays in view: "18 av 25 spørsmål utfylt", whether the draft is stored, **📺 Se brettet**,
   **⋯ Mer** and **Lagre kvissen**. A question counts as filled in when it has points, a question and an answer, and its
   video or audio file if it has music. That is not the full check: the server also checks e.g. that the audio file

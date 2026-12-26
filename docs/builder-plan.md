@@ -215,6 +215,9 @@ save bar stays visible while scrolling. Check touch target sizes at 390 × 844.
 
 ## Step 4: Hent fra annen kviss
 
+*Since changed: the popup is now **Hent kategori**, for whole categories, and single questions are fetched from
+**Spørsmålsbanken** (🔍 in an empty row). See [quizzes.md](quizzes.md#building-a-quiz-in-the-browser).*
+
 Today there is no way to reuse a category or question except retyping it. Opening a stored quiz makes a draft that
 **replaces** that quiz, and changing the title doesn't make a copy.
 

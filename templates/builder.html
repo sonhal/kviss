@@ -104,7 +104,7 @@
           <ol class="builder-cat-list"></ol>
           <div class="builder-nav-tools">
             <button type="button" class="tool" data-action="cat-add">＋ Ny kategori</button>
-            <button type="button" class="tool" data-action="import">📥 Hent fra annen kviss</button>
+            <button type="button" class="tool" data-action="import">📥 Hent kategori</button>
           </div>
           <div class="builder-nav-rest">
             <button type="button" class="builder-cat-pick" data-action="final-show">
@@ -144,35 +144,19 @@
       </dialog>
     </form>
 
-    {# --- copying categories and questions from a stored quiz --- #}
-    <dialog id="builder-import" class="builder-dialog" aria-labelledby="b-import-title">
+    {# --- copying a whole category from a stored quiz --- #}
+    <dialog id="builder-import" class="builder-dialog builder-bank-dialog" aria-labelledby="b-import-title">
       <div class="builder-dialog-head">
-        <h2 id="b-import-title">Hent fra annen kviss</h2>
+        <h2 id="b-import-title">Hent kategori</h2>
         <button type="button" class="tool" data-import="close" aria-label="Lukk">✕</button>
       </div>
-      <div class="builder-dialog-body">
-        <div class="builder-import-pick">
-          <label class="builder-field"><span>Søk etter en lagret kviss</span>
-            <input type="search" class="builder-import-search" autocomplete="off" placeholder="Tittel"></label>
-          <p class="muted">Bare kviss som er lagret på serveren. Utkast i nettleseren er ikke med.</p>
-          <p class="muted builder-import-note" aria-live="polite"></p>
-          <ul class="quiz-list builder-import-quizzes"></ul>
-        </div>
-        <div class="builder-import-browse" hidden>
-          <p><button type="button" class="tool" data-import="back">← Velg en annen kviss</button></p>
-          <h3 class="builder-import-title"></h3>
-          <label class="builder-field"><span>Søk i spørsmål og svar</span>
-            <input type="search" class="builder-import-filter" autocomplete="off"></label>
-          <p class="muted builder-import-count" aria-live="polite"></p>
-          <div class="builder-import-cats"></div>
-        </div>
+      <div class="builder-bank-search">
+        <label class="builder-field"><span>Søk i alle lagrede kvisser</span>
+          <input type="search" class="builder-import-search" autocomplete="off" placeholder="Kategori, kviss eller spørsmål"></label>
+        <p class="muted builder-bank-note builder-import-note" aria-live="polite"></p>
+        <p class="builder-import-limit" hidden></p>
       </div>
-      <div class="builder-dialog-foot builder-import-foot" hidden>
-        <fieldset class="builder-import-where"><legend>Legg de valgte spørsmålene i</legend>
-          <div class="builder-import-target choices choices-row"></div></fieldset>
-        <button type="button" class="start" data-import="add-selected" disabled>Legg til spørsmål</button>
-        <p class="builder-import-limit" aria-live="polite"></p>
-      </div>
+      <div class="builder-dialog-body builder-import-cats"></div>
     </dialog>
 
     {# --- the question bank: one question from any stored quiz, into an empty row --- #}

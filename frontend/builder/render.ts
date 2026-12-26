@@ -84,8 +84,8 @@ export function renderEditor(): void {
   renderNav();
   inEditor(".builder-categories").replaceChildren(cat ? categoryEl(cat, state.activeCat)
     : h("div", { class: "builder-empty" },
-      h("p", { class: "muted", text: "Ingen kategorier ennå. Lag en ny, eller hent en fra en annen kviss." }),
-      h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "📥 Hent fra annen kviss" }))));
+      h("p", { class: "muted", text: "Ingen kategorier ennå. Lag en ny, eller hent en du har brukt før." }),
+      h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "📥 Hent kategori" }))));
   markProblems();
   renderProgress();
 }

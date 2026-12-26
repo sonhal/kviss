@@ -1,6 +1,6 @@
 // Spørsmålsbanken: every question in the stored quizzes (GET /api/questions), searched as you type. Opened with 🔍 in a
 // row with nothing in it, which the chosen question fills: its text, answer, pictures and music, with the row's own
-// points. It is a copy, like those from "Hent fra annen kviss" (importer.ts), and can be undone.
+// points. It is a copy, like the whole categories from "Hent kategori" (importer.ts), and can be undone.
 //
 // The search field is a combobox (as in picker.ts): it keeps the focus, ↓/↑ move through the list, and Enter or a tap picks.
 
@@ -72,8 +72,11 @@ function find(words: string[]): Entry[] {
     .sort((a, b) => a.rank - b.rank).map((m) => m.e);
 }
 
+// What is typed, as the folded words to look for.
+export const wordsOf = (query: string): string[] => folded(query).text.split(/\s+/).filter(Boolean);
+
 // The text with the words searched for marked.
-function marked(value: string, words: string[]): (Node | string)[] {
+export function marked(value: string, words: string[]): (Node | string)[] {
   const { text, from, chars } = folded(value);
   const hit = new Set<number>();
   for (const word of words) {
@@ -124,7 +127,7 @@ function setActive(i: number): void {
 
 function renderBank(): void {
   if (!bank) return;
-  const words = folded(search().value).text.split(/\s+/).filter(Boolean);
+  const words = wordsOf(search().value);
   const found = find(words);
   const filtered = Boolean(filters.music || filters.picture);
   shown = found.slice(0, MAX_OPTIONS);

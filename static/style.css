@@ -1463,7 +1463,6 @@ a.next-btn { text-decoration: none; }
   border-radius: 8px;
   background: var(--panel);
 }
-.builder-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.4rem; }
 .builder-empty { margin: 0; padding: 1rem; border-radius: 6px; background: var(--used); }
 
 .builder-cat-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.8rem; }
@@ -1629,7 +1628,7 @@ a.next-btn { text-decoration: none; }
 .builder-combo-name mark { background: none; color: var(--gold); font-weight: 700; }
 .builder-combo-note { color: var(--muted); font-size: 14px; }
 
-/* "Hent fra annen kviss": a modal dialog, the whole screen on a phone. */
+/* "Hent kategori" and the other popups: a modal dialog, the whole screen on a phone. */
 .builder-dialog {
   width: min(52rem, 100vw - 2rem);
   max-height: calc(100dvh - 2rem);
@@ -1665,32 +1664,17 @@ a.next-btn { text-decoration: none; }
   font-size: 18px;
 }
 .builder-dialog .builder-field { margin-bottom: 0.6rem; }
-.builder-dialog .quiz-pick { width: 100%; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.builder-import-title { margin: 0 0 0.6rem; color: var(--gold); }
 .admin .builder-import-cat { max-width: none; margin-bottom: 1rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-.builder-import-cat h4 { flex: 1; margin: 0; color: var(--gold); text-transform: uppercase; }
-.builder-import-list { list-style: none; margin: 0; padding: 0; }
-.builder-import-q {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.2rem 0.6rem;
-  align-items: start;
-  margin-top: 0.4rem;
-  padding: 0.5rem 0.6rem;
-  border-radius: 6px;
-  background: var(--used);
-}
-.builder-import-q.chosen { outline: 2px solid var(--gold); }
-.workspace .builder-import-q > input[type=checkbox] { margin: 10px; cursor: pointer; }
-.builder-import-text { display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; min-height: 44px; align-items: center; cursor: pointer; }
-.builder-import-answer { flex-basis: 100%; font-size: 14px; }
-.builder-import-dup { flex-basis: 100%; color: #ffd27f; font-size: 14px; }
-.builder-import-points { grid-column: 2; display: flex; align-items: center; gap: 0.5rem; }
-.builder-import-points input[type=number] { width: 7em; }
-.builder-import-where { flex: 1 1 20rem; min-width: 0; margin: 0; padding: 0; border: 0; }
-.builder-import-where legend { padding: 0; margin-bottom: 0.3rem; color: var(--muted); font-size: 14px; }
-.builder-import-limit { flex-basis: 100%; margin: 0; color: #ff8a80; font-size: 14px; }
-.builder-import-limit:empty { display: none; }
+.builder-import-head { display: flex; align-items: center; gap: 0.8rem; }
+.builder-import-head > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.builder-import-head h3 { margin: 0; color: var(--gold); font-size: 1.1rem; }
+.builder-import-head p { margin: 0; font-size: 14px; }
+.workspace .builder-import-head .tool { flex: none; }
+.builder-import-list { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.builder-import-list li { display: flex; gap: 0.6rem; padding: 0.3rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.builder-import-list mark, .builder-import-head mark { background: none; color: var(--gold); font-weight: 700; text-decoration: underline; }
+.builder-import-dup { display: block; color: #ffd27f; font-size: 14px; }
+.builder-import-limit { margin: 0 0 0.4rem; color: #ff8a80; font-size: 14px; }
 @media (max-width: 560px) {
   .builder-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
 }

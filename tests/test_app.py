@@ -1087,9 +1087,10 @@ class KvissTest(unittest.TestCase):
         found = [q for q in self.client.get("/api/questions").get_json() if q["quiz"]["slug"] == "andre"]
         source = {"slug": "andre", "title": "Andre"}
         self.assertEqual(found, [
-            {"quiz": source, "category": "Musikk", "final": False, "question": {
+            {"quiz": source, "category": "Musikk", "category_index": 0, "final": False, "question": {
                 "value": 300, "question": "Artist?", "answer": "a-ha", "youtube": "dQw4w9WgXcQ", "start": 5}},
-            {"quiz": source, "category": "Elver", "final": True, "question": {"question": "Lengst?", "answer": "Nilen"}}])
+            {"quiz": source, "category": "Elver", "category_index": None, "final": True,
+             "question": {"question": "Lengst?", "answer": "Nilen"}}])
         everything = self.client.get("/api/questions").get_json()
         self.assertEqual({q["quiz"]["slug"] for q in everything}, {"andre", "test"})
 
