@@ -26,8 +26,8 @@ the title, categories and questions with their pictures and music, and the final
 - **Pictures and music open in a popup** from the row: **＋ Bilde** beside the question and beside the answer, and
   **＋ Musikk**. When there is one, the button shows a thumbnail or the song. What you choose is kept in the draft as
   you go; **Ferdig**, ✕ or Escape closes the popup.
-- **Move, copy and delete.** **⋯** at the end of a row has ↑ ↓, **Lag en kopi** (to just under it) and **Slett
-  spørsmålet**; the category has the same beside its name. The limits (12 categories, 20 questions in each) turn
+- **Move, copy and delete.** **Slett** at the end of a row deletes the question, and **⋯** beside it has ↑ ↓ and
+  **Lag en kopi** (to just under it). The category has the same beside its name. The limits (12 categories, 20 questions in each) turn
   the buttons off. **Angre** in the message that comes up (or Ctrl/⌘+Z outside a text field) undoes these, up to 20
   steps back, while the draft is open.
 - **📥 Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
