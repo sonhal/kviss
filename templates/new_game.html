@@ -35,12 +35,12 @@
       {% if quizzes|selectattr("pictures")|list %}{{ chip("show", "pictures", "🖼️ Bilder") }}{% endif %}
       {% if quizzes|selectattr("final")|list %}{{ chip("show", "final", "🏁 Finale") }}{% endif %}
     </fieldset>
-    <fieldset class="choices choices-row">
+    <fieldset class="choices choices-row quiz-sort">{# wide screens sort with the column headings #}
       <legend>Sorter</legend>
       {{ chip("sort", "title", "A–Å", true) }}
-      {{ chip("sort", "created", "Nyeste") }}
-      {{ chip("sort", "oldest", "Lengst siden") }}
-      {{ chip("sort", "newest", "Nylig spilt") }}
+      {{ chip("sort", "created-desc", "Nyeste") }}
+      {{ chip("sort", "played", "Lengst siden") }}
+      {{ chip("sort", "played-desc", "Nylig spilt") }}
     </fieldset>
   </div>
 
@@ -48,20 +48,23 @@
     <table class="quiz-table" id="quiz-table">
       <thead>
         <tr>
-          <th scope="col">Kviss</th>
-          <th scope="col" class="wide">Kategorier</th>
-          <th scope="col" class="wide number">Spørsmål</th>
-          <th scope="col" class="wide number">Musikk</th>
-          <th scope="col" class="wide number">Bilder</th>
-          <th scope="col" class="wide">Finale</th>
-          <th scope="col" class="wide date">Laget</th>
-          <th scope="col" class="date">Sist spilt</th>
+          <th scope="col" data-key="title">Kviss</th>
+          <th scope="col" class="wide" data-key="categories">Kategorier</th>
+          <th scope="col" class="wide number" data-key="questions">Spørsmål</th>
+          <th scope="col" class="wide number" data-key="music">Musikk</th>
+          <th scope="col" class="wide number" data-key="pictures">Bilder</th>
+          <th scope="col" class="wide" data-key="final">Finale</th>
+          <th scope="col" class="wide date" data-key="created">Laget</th>
+          <th scope="col" class="date" data-key="played">Sist spilt</th>
         </tr>
       </thead>
       <tbody>
         {% for q in quizzes %}
         {% set categories = q.categories|map(attribute="name")|join(" · ") %}
-        <tr data-title="{{ q.title }}" data-search="{{ q.title }} {{ categories }}" data-created="{{ q.created_at }}" data-played="{{ q.last_played or '' }}"
+        {% set values = {"title": q.title, "categories": categories, "questions": q.questions, "music": q.music,
+                         "pictures": q.pictures, "final": 1 if q.final else 0, "created": q.created_at,
+                         "played": q.last_played or ""} %}
+        <tr data-values='{{ values|tojson }}'
             data-tags="{% if not q.plays %}unplayed {% endif %}{% if q.music %}music {% endif %}{% if q.pictures %}pictures {% endif %}{% if q.final %}final{% endif %}">
           <th scope="row"><a href="{{ url_for('library.new_game_players', slug=q.slug) }}" title="{{ q.title }}"><span>{{ q.title }}</span>
             <small class="narrow">Laget {{ q.created_at|day }}</small></a></th>
@@ -71,7 +74,8 @@
           <td class="wide number">{{ q.pictures or "–" }}</td>
           <td class="wide">{{ "Ja" if q.final else "–" }}</td>
           <td class="wide date">{{ q.created_at|day }}</td>
-          <td class="date">{% if q.plays %}{{ q.last_played|day }}{% else %}<span class="gold">Aldri spilt</span>{% endif %}</td>
+          <td class="date">{% if q.plays %}{{ q.last_played|day }}
+            <small>{{ q.plays }} {{ "gang" if q.plays == 1 else "ganger" }}</small>{% else %}<span class="gold">Aldri spilt</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>

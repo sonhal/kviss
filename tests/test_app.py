@@ -584,7 +584,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn('href="/nytt/fredagskviss-pa-baerum"', page)
         self.assertIn('<td class="wide number">3</td>', page)  # questions
         self.assertEqual(page.count("Aldri spilt</span></td>"), 1)  # not the quiz started in setUp, which has a date:
-        self.assertRegex(page, r'<td class="date">\d{1,2}\. [a-z]+\.? \d{4}</td>')
+        self.assertRegex(page, r'<td class="date">\d{1,2}\. [a-z]+\.? \d{4}\s+<small>1 gang</small></td>')
         # Suggested players from the quiz are pre-filled; otherwise the last game's players.
         self.assertIn(">Rød\nBlå</textarea>", self.client.get("/nytt/fredagskviss-pa-baerum").get_data(as_text=True))
         self.upload({**QUIZ, "title": "Uten lag"})
