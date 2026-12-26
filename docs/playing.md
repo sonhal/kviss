@@ -65,8 +65,8 @@ game's board, questions, host view and admin page get a yellow **Nytt spill star
 new game. They don't switch by themselves, so a question on the screen isn't pulled away.
 
 - **Landing page** (`/`, where the home-screen icon opens): the games in progress (usually one), each with its
-  standings and a **Fortsett** button back to its board, a **Nytt spill** button, and **Tidligere spill**, the last 50 games that
-  are over, with their date, winner and how far they got. A game is over once its winner is announced (every
+  standings, a **Fortsett** button back to its board and **Vertsvisning**, which opens the host view in a new tab, a **Nytt spill** button, and **Tidligere spill**, the last 50 games that
+  are over, with their date, winner and how far they got (search by game, quiz or player, show only some of them, or sort by any column). A game is over once its winner is announced (every
   question played, and the final's podium if it has one), or when it was ended early with **Avslutt spill** on
   the admin page. A game you leave halfway stays in progress until then. **Angre** or **Nullstill spill** on a finished game makes it a game in
   progress again. Pages that need a game send you here when there is no such game.

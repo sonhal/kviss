@@ -1,10 +1,11 @@
-// /nytt: search, filters and sorting for the list of quizzes. The list itself comes from the server and works
-// without this file.
+// Search, filters and sorting for a .quiz-table: the quizzes on /nytt and the past games on the start page. The list
+// itself comes from the server and works without this file. The table says how it starts (data-sort) and what it lists
+// (data-noun), a heading with data-text sorts from A, and each row has its values, tags and the text to search.
 "use strict";
 
 (() => {
   const table = document.getElementById("quiz-table");
-  if (!table) return; // no quizzes yet
+  if (!table) return; // nothing in the list yet
 
   const search = document.getElementById("quiz-search");
   const choices = document.getElementById("quiz-choices");
@@ -18,13 +19,18 @@
   // values: what each column sorts by. Times are ISO texts in UTC, which sort as text; "" is never played.
   const quizzes = [...body.rows].map((row) => {
     const values = JSON.parse(row.dataset.values);
-    return { row, values, text: folded(`${values.title} ${values.categories}`), tags: row.dataset.tags.split(" ") };
+    return { row, values, text: folded(row.dataset.search), tags: row.dataset.tags.split(" ") };
   });
 
   // Names start at A, while numbers and dates start with the most and the newest. Another click turns it around.
-  const startsDescending = (key) => key !== "title" && key !== "categories";
+  const startsDescending = (key) => !table.querySelector(`th[data-key="${key}"]`).hasAttribute("data-text");
+  // "started-desc" is the newest first.
+  const parsed = (value) => {
+    const [key, desc] = value.split("-");
+    return { key, descending: Boolean(desc) };
+  };
   // The browser keeps history.state for Back and reload.
-  let sort = history.state?.quizSort ?? { key: "title", descending: false };
+  let sort = history.state?.quizSort ?? parsed(table.dataset.sort);
 
   const collator = new Intl.Collator("nb", { numeric: true });
   const compare = (a, b) => (typeof a === "string" ? collator.compare(a, b) : a - b);
@@ -43,7 +49,7 @@
     body.append(...quizzes.sort(inOrder).map((quiz) => quiz.row));
     table.hidden = shown === 0;
     document.getElementById("quiz-none").hidden = shown > 0;
-    count.textContent = `${shown} av ${quizzes.length} kviss vises`;
+    count.textContent = `${shown} av ${quizzes.length} ${table.dataset.noun} vises`;
 
     // The headings and the phone's choices show the same order; some orders have no choice of their own.
     for (const th of table.tHead.rows[0].cells) {
@@ -72,11 +78,11 @@
   search.addEventListener("input", update);
   choices.addEventListener("change", (e) => {
     if (e.target.name !== "sort") return update();
-    const [key, desc] = e.target.value.split("-");
-    sortBy(key, Boolean(desc));
+    const { key, descending } = parsed(e.target.value);
+    sortBy(key, descending);
   });
 
-  // The whole line opens the quiz, not just its title. The title is the real link, for the keyboard and new tabs.
+  // The whole line opens the quiz or game, not just its title. The title is the real link, for the keyboard and new tabs.
   body.addEventListener("click", (e) => {
     const row = e.target.closest("tr");
     if (!row || e.target.closest("a") || String(getSelection())) return;

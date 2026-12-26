@@ -1,0 +1,4 @@
+{# One choice in a .choices row: {% from "_chip.html" import chip %}. #}
+{% macro chip(name, value, label, checked=false) -%}
+<label class="choice"><input type="radio" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}><span>{{ label }}</span></label>
+{%- endmacro %}
