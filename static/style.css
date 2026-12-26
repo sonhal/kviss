@@ -967,7 +967,7 @@ a.cell:active { transform: scale(0.96); }
 
 /* --- landing page and results ------------------------------------------ */
 
-.home-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; max-width: 900px; margin-bottom: 1rem; }
+.home-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
 .home-card {
   flex: 1 1 260px;
   display: flex;
@@ -997,7 +997,7 @@ a.cell:active { transform: scale(0.96); }
 .home-btn:hover, .home-btn:active { background: var(--tile-hover); }
 .home-btn.start { background: var(--ok); }
 .home-btn.start:hover, .home-btn.start:active { filter: brightness(1.15); }
-.admin section.home-past { max-width: 900px; } /* as wide as the cards above */
+.admin section.home-card, .admin section.home-past { max-width: none; }
 .home-version { margin-top: 2rem; font-size: 12px; opacity: 0.6; }
 
 .results-ranking { list-style: none; padding: 0; margin: 0; font-size: 1.15em; line-height: 1.7; }
@@ -1172,6 +1172,7 @@ a.cell:active { transform: scale(0.96); }
 .quiz-table [aria-sort=ascending] button::after { content: "↑"; }
 .quiz-table [aria-sort=descending] button::after { content: "↓"; }
 .quiz-table thead th:first-child { width: 27%; } /* the categories get what is left */
+.home-past .quiz-table thead th:first-child { width: auto; } /* shares what is left with the winner */
 .quiz-table thead .number, .quiz-table .col-final { width: 5.4rem; }
 .quiz-table thead .col-questions { width: 6.3rem; }
 .quiz-table thead .col-players { width: 6.8rem; }
