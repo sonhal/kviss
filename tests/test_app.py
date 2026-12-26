@@ -632,7 +632,7 @@ class KvissTest(unittest.TestCase):
         self.assertNotIn(f'href="/vert/{first}"', home)
         self.assertIn(f'href="/resultat/{first}"', home)
         self.assertIn("🏆 B", home)
-        self.assertIn("avsluttet etter 1 av 3 spørsmål", home)
+        self.assertIn("1 av 3 spørsmål</td>", home)
         for c, r in [(0, 0), (0, 1), (1, 0)]:
             self.judge(c, r, "nobody")
         # Played to the end: no longer ongoing, listed with the past games, its podium still a click away.
@@ -640,7 +640,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn("Ingen spill pågår", home)
         self.assertIn(f'href="/brett/{self.code}">Se sluttresultat for Test →', home)
         self.assertIn(f'href="/resultat/{self.code}"', home)
-        self.assertIn("alle 3 spørsmål spilt", home)
+        self.assertIn("Hele spillet</td>", home)
 
     def finished_at(self, game_id=None):
         with sqlite3.connect(self.db) as db:
@@ -906,7 +906,7 @@ class KvissTest(unittest.TestCase):
         self.assertNotIn("Avslutt spill", self.client.get(f"/admin/{code}").get_data(as_text=True))
         home = self.client.get("/").get_data(as_text=True)
         self.assertIn("Ingen spill pågår", home)
-        self.assertIn("avsluttet etter 1 av 3 spørsmål", home)
+        self.assertIn("1 av 3 spørsmål</td>", home)
         # Nothing to cut short any more, so a new game starts without the checkbox.
         self.assertEqual(self.start("test", ["C", "D"]).status_code, 302)
         self.assertNotEqual(self.code, code)

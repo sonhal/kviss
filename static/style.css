@@ -997,6 +997,7 @@ a.cell:active { transform: scale(0.96); }
 .home-btn:hover, .home-btn:active { background: var(--tile-hover); }
 .home-btn.start { background: var(--ok); }
 .home-btn.start:hover, .home-btn.start:active { filter: brightness(1.15); }
+.admin section.home-past { max-width: 900px; } /* as wide as the cards above */
 .home-version { margin-top: 2rem; font-size: 12px; opacity: 0.6; }
 
 .results-ranking { list-style: none; padding: 0; margin: 0; font-size: 1.15em; line-height: 1.7; }
@@ -1139,7 +1140,7 @@ a.cell:active { transform: scale(0.96); }
 .choices-row .choice { flex: none; }
 .choices-row .choice span { border: 1px solid var(--muted); }
 
-/* --- choosing a quiz (/nytt): one line per quiz ---------------------------- */
+/* --- one line per quiz (/nytt) or past game (the start page) ---------------- */
 
 .workspace-wide > * { max-width: 1100px; }
 .quiz-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.6rem; }
@@ -1171,8 +1172,10 @@ a.cell:active { transform: scale(0.96); }
 .quiz-table [aria-sort=ascending] button::after { content: "↑"; }
 .quiz-table [aria-sort=descending] button::after { content: "↓"; }
 .quiz-table thead th:first-child { width: 27%; } /* the categories get what is left */
-.quiz-table thead .number, .quiz-table thead th:nth-child(6) { width: 5.4rem; }
-.quiz-table thead th:nth-child(3) { width: 6.3rem; }
+.quiz-table thead .number, .quiz-table .col-final { width: 5.4rem; }
+.quiz-table thead .col-questions { width: 6.3rem; }
+.quiz-table thead .col-players { width: 6.8rem; }
+.quiz-table .col-status { width: 9.6rem; }
 .quiz-table .number { text-align: right; }
 .quiz-table .date { width: 7.8rem; }
 .quiz-table td { font-size: 15px; }
@@ -1181,13 +1184,14 @@ a.cell:active { transform: scale(0.96); }
 .quiz-table tbody tr:hover { background: var(--tile); }
 .quiz-table .narrow { display: none; }
 .quiz-table tbody a { display: flex; flex-direction: column; justify-content: center; min-height: 46px; color: var(--gold); }
+.quiz-table tbody a small { overflow: hidden; color: var(--text); font-size: 14px; font-weight: 400; text-overflow: ellipsis; }
 .quiz-table tbody a:focus-visible { outline-offset: -3px; } /* inside the cell, which clips it */
 .quiz-table tbody a span { overflow: hidden; text-overflow: ellipsis; }
 .quiz-none { margin: 0; padding: 1.2rem; }
 @media (max-width: 1000px) {
   .quiz-table thead th:first-child { width: auto; }
   .quiz-table .wide { display: none; }
-  .quiz-table .narrow { display: block; color: var(--text); font-size: 14px; font-weight: 400; }
+  .quiz-table .narrow { display: block; }
   .quiz-table tbody a { min-height: 56px; }
   .quiz-table .date { text-align: right; }
 }

@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% from "_chip.html" import chip %}
 {% block title %}Kviss{% endblock %}
 {% block body_class %}page-admin page-home{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='quizzes.js') }}" defer></script>{% endblock %}
 {% block content %}
 <header class="topbar">
   <h1>Kviss</h1>
@@ -25,7 +27,8 @@
       </ol>
       <div class="actions">
         <a class="home-btn" href="{{ url_for('board.board', code=game.code) }}">Fortsett →</a>
-        <a class="tool" href="{{ url_for('host.host', code=game.code) }}" aria-label="Vertsvisning for {{ game.name }}">Vertsvisning</a>
+        <a class="tool" href="{{ url_for('host.host', code=game.code) }}" target="_blank" rel="noopener"
+           aria-label="Vertsvisning for {{ game.name }} (åpnes i ny fane)">Vertsvisning</a>
       </div>
       </div>
       {% else %}
@@ -48,29 +51,71 @@
     </section>
   </div>
 
-  <section>
+  <section class="home-past">
     <h2>Tidligere spill</h2>
     {% if past %}
-    <ul class="quiz-list">
-      {% for g in past %}
-      {% set played = g.state.used|length %}
-      {% set total = g.total_questions() %}
-      <li>
-        <a class="quiz-pick" href="{{ url_for('pages.results', code=g.code) }}">
-          <strong>{{ g.name }}</strong>
-          {% if g.name != g.quiz.title %}<span class="muted">{{ g.quiz.title }}</span>{% endif %}
-          {% if g.quiz.players %}{# a lobby can be ended before anyone joined #}
-          <span>🏆 {{ g.standings()|selectattr('place', 'equalto', 1)|map(attribute='name')|names }}
-            <span class="gold">{{ g.standings()[0].score }}</span></span>
-          {% endif %}
-          <span class="muted">{{ g.started_at|when }} · {{ g.quiz.players|length }} deltakere ·
-            {% if g.finished_at %}alle {{ total }} spørsmål spilt
-            {%- elif played < total %}avsluttet etter {{ played }} av {{ total }} spørsmål
-            {%- else %}avsluttet før finalen{% endif %}</span>
-        </a>
-      </li>
-      {% endfor %}
-    </ul>
+    {# The same list as on Nytt spill. quizzes.js shows the search, filters and sorting, which do nothing without it. #}
+    <div class="quiz-tools">
+      <input type="search" class="search" id="quiz-search" aria-label="Søk etter spill, kviss eller deltaker"
+             placeholder="Søk etter spill, kviss eller deltaker" hidden>
+    </div>
+    <div class="quiz-choices" id="quiz-choices" hidden>
+      <fieldset class="choices choices-row">
+        <legend>Vis</legend>
+        {{ chip("show", "all", "Alle", true) }}
+        {% if past|selectattr("finished_at")|list %}{{ chip("show", "finished", "Ferdigspilt") }}{% endif %}
+        {% if past|rejectattr("finished_at")|list %}{{ chip("show", "stopped", "Avbrutt") }}{% endif %}
+      </fieldset>
+      <fieldset class="choices choices-row quiz-sort">{# wide screens sort with the column headings #}
+        <legend>Sorter</legend>
+        {{ chip("sort", "started-desc", "Nyeste", true) }}
+        {{ chip("sort", "started", "Eldste") }}
+        {{ chip("sort", "title", "A–Å") }}
+      </fieldset>
+    </div>
+
+    <div class="quiz-table-box">
+      <table class="quiz-table" id="quiz-table" data-sort="started-desc" data-noun="spill">
+        <thead>
+          <tr>
+            <th scope="col" data-key="title" data-text>Spill</th>
+            <th scope="col" class="wide" data-key="winner" data-text>Vinner</th>
+            <th scope="col" class="wide number" data-key="score">Poeng</th>
+            <th scope="col" class="wide number col-players" data-key="players">Deltakere</th>
+            <th scope="col" class="wide col-status" data-key="played">Spilt</th>
+            <th scope="col" class="date" data-key="started">Startet</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for g in past %}
+          {% set played = g.state.used|length %}
+          {% set total = g.total_questions() %}
+          {% set standings = g.standings() %}{# empty when a lobby was ended before anyone joined #}
+          {% set winner = standings|selectattr("place", "equalto", 1)|map(attribute="name")|names if standings else "" %}
+          {% set score = standings[0].score if standings else none %}
+          {# all questions and the final sorts above all questions without it #}
+          {% set values = {"title": g.name, "winner": winner, "score": score if standings else -1000000000,
+                           "players": standings|length, "played": 2 if g.finished_at else played / (total or 1),
+                           "started": g.started_at} %}
+          <tr data-values='{{ values|tojson }}' data-tags="{{ "finished" if g.finished_at else "stopped" }}"
+              data-search="{{ g.name }} {{ g.quiz.title }} {{ standings|map(attribute="name")|join(" ") }}">
+            <th scope="row"><a href="{{ url_for('pages.results', code=g.code) }}" title="{{ g.name }}"><span>{{ g.name }}</span>
+              {% if g.quiz.title not in g.name %}<small class="wide">{{ g.quiz.title }}</small>{% endif %}
+              {% if standings %}<small class="narrow">🏆 {{ winner }} <strong>{{ score }}</strong></small>{% endif %}</a></th>
+            <td class="wide" title="{{ winner }}">{{ winner or "–" }}</td>
+            <td class="wide number">{{ score if standings else "–" }}</td>
+            <td class="wide number">{{ standings|length or "–" }}</td>
+            <td class="wide">{% if g.finished_at %}Hele spillet
+              {%- elif played < total %}{{ played }} av {{ total }} spørsmål
+              {%- else %}Alt før finalen{% endif %}</td>
+            <td class="date" title="{{ g.started_at|when }}">{{ g.started_at|day }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="quiz-none" id="quiz-none" hidden>Ingen treff. Prøv et annet ord, eller velg «Alle».</p>
+    </div>
+    <p class="visually-hidden" id="quiz-count" aria-live="polite"></p>
     {% else %}
     <p class="muted">Ingen ferdige spill ennå.</p>
     {% endif %}
