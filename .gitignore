@@ -9,3 +9,5 @@ kviss.db
 kviss.db-*
 .env
 .ruff_cache/
+node_modules/
+static/build/

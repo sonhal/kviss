@@ -4,6 +4,10 @@ kviss runs in production as a Docker container: [build it](#run-with-docker) fro
 [pull a released image](#using-a-released-image). Put HTTPS in front ([Caddy](#https-with-caddy)) and set
 `KVISS_PASSWORD`; see [security.md](security.md).
 
+The image is built in two stages: Node type-checks and bundles the browser code in `frontend/` (TypeScript, see
+[ADR 0001](adr/0001-architecture-direction.md)), and only the bundle is copied into the Python image. The server
+needs no Node, and nothing is built when the container starts.
+
 ## Run with Docker
 
 The image holds the app only. Everything that changes lives in **`/data`** inside the container, so mount a

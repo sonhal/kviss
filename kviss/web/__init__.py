@@ -42,7 +42,8 @@ MAX_UPLOAD = 1024 * 1024  # bytes; a big quiz is well under 100 kB
 PLAYER_STATIC = {"style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "manifest.webmanifest"}
 
 # Host pages show a banner when a newer game has started, so nobody keeps scoring last game's board.
-NEWER_GAME_PAGES = {"board.board", "board.question", "board.rules", "host.host", "admin.admin"}
+MONTHS = ("jan.", "feb.", "mars", "apr.", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des.")
+NEWER_GAME_PAGES = {"board.board", "board.question", "board.rules", "board.host_qr", "host.host", "admin.admin"}
 
 
 def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max_mb=None, join_key=None, mcp=None):
@@ -131,6 +132,12 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     @app.template_filter("when")
     def when(stamp):
         return datetime.fromisoformat(stamp).astimezone(tz).strftime("%d.%m.%Y %H:%M") if stamp else ""
+
+    @app.template_filter("day")
+    def day(stamp):
+        """A date without the time, for lists: 14. nov. 2026."""
+        date = datetime.fromisoformat(stamp).astimezone(tz)
+        return f"{date.day}. {MONTHS[date.month - 1]} {date.year}"
 
     app.add_template_filter(join_names, "names")  # A, B og C
     app.jinja_env.globals["tile"] = Tile  # a board position in templates: game.is_used(tile(c, r))

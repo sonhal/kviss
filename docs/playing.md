@@ -70,7 +70,7 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   question played, and the final's podium if it has one), or when it was ended early with **Avslutt spill** on
   the admin page. A game you leave halfway stays in progress until then. **Angre** or **Nullstill spill** on a finished game makes it a game in
   progress again. Pages that need a game send you here when there is no such game.
-- **Nytt spill** (`/nytt`): pick a stored quiz, then name the game and type the teams or players, one per line,
+- **Nytt spill** (`/nytt`): pick a stored quiz (search by title or category, show only some of them, or sort by any column), then name the game and type the teams or players, one per line,
   or open registration as described above.
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
   results. Leave it empty to name the game after the quiz. The list shows how
@@ -147,7 +147,9 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   live, updating about a second after you open a question. It shows the question, the answer in large text, their
   pictures (small), who
   has answered wrong and the scores. Its only game controls are for [missing wagers and answers](#final-jeopardy-on-player-devices) in a dynamic final.
-  Log in with the same password. The link is also on the admin page.
+  Log in with the same password. **Vertsvisning** in the top bar of the board and the lobby shows a QR code to scan with
+  that device (not on a narrow screen; without a password, anyone who scans it sees the answers). Each game under
+  **Pågående spill** on the landing page has a **Vertsvisning** button, and the link is also on the admin page.
 - **Music questions**: the question screen gets **▶ Spill av** / **❚❚ Pause** and **↺ Fra start** buttons
   (the space bar also plays and pauses) and plays a clip from a YouTube video or a local audio file. The YouTube
   video is never shown, only heard: the player is invisible because its title is often the answer.

@@ -10,6 +10,9 @@
     {% if game.is_over() %}
     <a class="tool" href="{{ url_for('library.new_game') }}">Nytt spill</a>
     {% endif %}
+    {% if not game.is_over() %}
+    <a class="tool host-qr" href="{{ url_for('board.host_qr') }}">Vertsvisning</a>
+    {% endif %}
     <a class="tool" href="{{ url_for('board.rules') }}">Regler</a>
     <a class="tool" href="{{ url_for('pages.home') }}" aria-label="Hjem">⌂</a>
     <a class="tool" href="{{ url_for('admin.admin') }}">⚙</a>

@@ -1,38 +1,90 @@
 {% extends "base.html" %}
-{% block title %}Nytt spill{% endblock %}
+{% block title %}Nytt spill · Velg kviss{% endblock %}
 {% block body_class %}page-admin{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='quizzes.js') }}" defer></script>{% endblock %}
 {% block content %}
 <header class="topbar">
-  <h1>Nytt spill</h1>
+  <h1>Velg kviss</h1>
   <nav>
     <a class="tool" href="{{ url_for('pages.home') }}">⌂ Hjem</a>
     <a class="tool" href="{{ url_for('admin.latest_admin') }}">⚙ Admin</a>
   </nav>
 </header>
 
-<main class="admin workspace">
-  <section>
-    <h2>Velg kviss</h2>
+<main class="admin workspace workspace-wide">
+  <div class="quiz-tools">
     {% if quizzes %}
-    <ul class="quiz-list">
-      {% for q in quizzes %}
-      <li>
-        <a class="quiz-pick" href="{{ url_for('library.new_game_players', slug=q.slug) }}">
-          <strong>{{ q.title }}</strong>
-          <span class="muted">{{ q.categories|length }} {{ "kategori" if q.categories|length == 1 else "kategorier" }} · {{ q.questions }} spørsmål
-            {%- if q.music %} · {{ q.music }} med musikk{% endif %}
-            {%- if q.pictures %} · {{ q.pictures }} med bilde{% endif %}
-            {%- if q.final %} · finale{% endif %}
-            · {% if q.plays %}spilt {{ q.plays }} {{ 'gang' if q.plays == 1 else 'ganger' }}, sist {{ q.last_played|when }}{% else %}aldri spilt{% endif %}</span>
-        </a>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p>Ingen kviss er lagt inn ennå.</p>
+    <input type="search" class="search" id="quiz-search" aria-label="Søk etter tittel eller kategori"
+           placeholder="Søk etter tittel eller kategori" hidden>
     {% endif %}
     <div class="actions"><a class="tool" href="{{ url_for('library.build_quiz') }}">✏️ Lag en kviss</a>
       <a class="tool" href="{{ url_for('library.upload_quiz') }}">📁 Last opp en kviss</a></div>
-  </section>
+  </div>
+
+  {% if quizzes %}
+  {# quizzes.js shows the search, filters and sorting, which do nothing without it. #}
+  <div class="quiz-choices" id="quiz-choices" hidden>
+    {% macro chip(name, value, label, checked=false) %}
+    <label class="choice"><input type="radio" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}><span>{{ label }}</span></label>
+    {%- endmacro %}
+    <fieldset class="choices choices-row">
+      <legend>Vis</legend>
+      {{ chip("show", "all", "Alle", true) }}
+      {% if quizzes|rejectattr("plays")|list %}{{ chip("show", "unplayed", "Aldri spilt") }}{% endif %}
+      {% if quizzes|selectattr("music")|list %}{{ chip("show", "music", "🎵 Musikk") }}{% endif %}
+      {% if quizzes|selectattr("pictures")|list %}{{ chip("show", "pictures", "🖼️ Bilder") }}{% endif %}
+      {% if quizzes|selectattr("final")|list %}{{ chip("show", "final", "🏁 Finale") }}{% endif %}
+    </fieldset>
+    <fieldset class="choices choices-row quiz-sort">{# wide screens sort with the column headings #}
+      <legend>Sorter</legend>
+      {{ chip("sort", "title", "A–Å", true) }}
+      {{ chip("sort", "created-desc", "Nyeste") }}
+      {{ chip("sort", "played", "Lengst siden") }}
+      {{ chip("sort", "played-desc", "Nylig spilt") }}
+    </fieldset>
+  </div>
+
+  <div class="quiz-table-box">
+    <table class="quiz-table" id="quiz-table">
+      <thead>
+        <tr>
+          <th scope="col" data-key="title">Kviss</th>
+          <th scope="col" class="wide" data-key="categories">Kategorier</th>
+          <th scope="col" class="wide number" data-key="questions">Spørsmål</th>
+          <th scope="col" class="wide number" data-key="music">Musikk</th>
+          <th scope="col" class="wide number" data-key="pictures">Bilder</th>
+          <th scope="col" class="wide" data-key="final">Finale</th>
+          <th scope="col" class="wide date" data-key="created">Laget</th>
+          <th scope="col" class="date" data-key="played">Sist spilt</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for q in quizzes %}
+        {% set categories = q.categories|map(attribute="name")|join(" · ") %}
+        {% set values = {"title": q.title, "categories": categories, "questions": q.questions, "music": q.music,
+                         "pictures": q.pictures, "final": 1 if q.final else 0, "created": q.created_at,
+                         "played": q.last_played or ""} %}
+        <tr data-values='{{ values|tojson }}'
+            data-tags="{% if not q.plays %}unplayed {% endif %}{% if q.music %}music {% endif %}{% if q.pictures %}pictures {% endif %}{% if q.final %}final{% endif %}">
+          <th scope="row"><a href="{{ url_for('library.new_game_players', slug=q.slug) }}" title="{{ q.title }}"><span>{{ q.title }}</span>
+            <small class="narrow">Laget {{ q.created_at|day }}</small></a></th>
+          <td class="wide" title="{{ categories }}">{{ categories }}</td>
+          <td class="wide number">{{ q.questions }}</td>
+          <td class="wide number">{{ q.music or "–" }}</td>
+          <td class="wide number">{{ q.pictures or "–" }}</td>
+          <td class="wide">{{ "Ja" if q.final else "–" }}</td>
+          <td class="wide date">{{ q.created_at|day }}</td>
+          <td class="date">{% if q.plays %}{{ q.last_played|day }}
+            <small>{{ q.plays }} {{ "gang" if q.plays == 1 else "ganger" }}</small>{% else %}<span class="gold">Aldri spilt</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="quiz-none" id="quiz-none" hidden>Ingen treff. Prøv et annet ord, eller velg «Alle».</p>
+  </div>
+  <p class="visually-hidden" id="quiz-count" aria-live="polite"></p>
+  {% else %}
+  <section><p>Ingen kviss er lagt inn ennå. Lag en, eller last opp en fil.</p></section>
+  {% endif %}
 </main>
 {% endblock %}

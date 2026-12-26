@@ -87,6 +87,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .playlist-controls { display: flex; align-items: center; gap: 0.5rem; }
 .playlist-controls input { width: 6em; accent-color: var(--gold); }
 @media (max-width: 600px) { .playlist-controls input { display: none; } } /* no room, and a phone has volume keys */
+@media (max-width: 600px) { .host-qr { display: none; } } /* no room, and a phone cannot scan itself */
 
 /* --- board -------------------------------------------------------------- */
 
@@ -192,6 +193,11 @@ a.cell:active { transform: scale(0.96); }
 }
 .clue:has(> .clue-image) .clue-text { font-size: clamp(18px, 5.5vmin, 64px); }
 .clue-answer .clue-image { margin: 2vmin auto 0; }
+/* The answer's picture is inside the answer, so the answer has to pass on the space it gets. Pictures shrink to
+   make room, but stay big enough to see. What still doesn't fit is scrolled to, never drawn over the buttons. */
+.page-question .clue { overflow-y: auto; justify-content: safe center; }
+.page-question .clue-answer { display: flex; flex-direction: column; align-items: center; min-height: 0; max-width: 100%; }
+.page-question .clue-image { min-height: 20vmin; }
 .clue-image-small { max-height: 30vh; }
 /* The answer's picture takes the question's picture's place. */
 .clue:has(> .clue-answer:not([hidden]) .clue-image) > .clue-image { display: none; }
@@ -974,6 +980,8 @@ a.cell:active { transform: scale(0.96); }
 }
 .home-card p { margin-top: 0; }
 .home-game + .home-game { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--tile); }
+.home-game .actions > * { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.home-game .tool { color: inherit; font-size: 1em; }
 .home-standings { list-style: none; padding: 0; margin: 0 0 1rem; line-height: 1.6; }
 .home-standings strong { color: var(--gold); }
 .home-standings strong.negative { color: #ff6b6b; }
@@ -1130,6 +1138,61 @@ a.cell:active { transform: scale(0.96); }
 .choices-row { gap: 0.5rem; padding: 5px; margin: 0 -5px; border: 0; background: none; overflow-x: auto; scrollbar-width: thin; }
 .choices-row .choice { flex: none; }
 .choices-row .choice span { border: 1px solid var(--muted); }
+
+/* --- choosing a quiz (/nytt): one line per quiz ---------------------------- */
+
+.workspace-wide > * { max-width: 1100px; }
+.quiz-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.6rem; }
+.search {
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  background: var(--used);
+  color: var(--text);
+  font: inherit;
+}
+.quiz-choices { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.5rem; margin-bottom: 0.6rem; }
+.quiz-choices fieldset { align-items: center; min-width: 0; }
+.quiz-choices legend { float: left; padding: 0; font-size: 14px; } /* float: in line with its choices */
+.quiz-table-box { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.quiz-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.quiz-table th, .quiz-table td { padding: 0 0.6rem; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.quiz-table thead { background: var(--used); }
+.quiz-table thead th { height: 44px; font-size: 14px; font-weight: 600; }
+.quiz-table thead th:has(button) { padding: 0; }
+.quiz-table thead button { width: 100%; min-height: 44px; padding: 0 0.6rem; border: 0; background: none; font-weight: inherit; text-align: inherit; white-space: nowrap; }
+.quiz-table thead button:hover, .quiz-table [aria-sort] { color: var(--gold); }
+.quiz-table thead button:focus-visible { outline-offset: -3px; }
+.quiz-table thead button::after { content: "↕\FE0E"; display: inline-block; width: 1em; opacity: 0.6; text-align: right; } /* FE0E: text, not emoji */
+.quiz-table [aria-sort] button::after { opacity: 1; }
+.quiz-table [aria-sort=ascending] button::after { content: "↑"; }
+.quiz-table [aria-sort=descending] button::after { content: "↓"; }
+.quiz-table thead th:first-child { width: 27%; } /* the categories get what is left */
+.quiz-table thead .number, .quiz-table thead th:nth-child(6) { width: 5.4rem; }
+.quiz-table thead th:nth-child(3) { width: 6.3rem; }
+.quiz-table .number { text-align: right; }
+.quiz-table .date { width: 7.8rem; }
+.quiz-table td { font-size: 15px; }
+.quiz-table td small { display: block; font-size: 14px; }
+.quiz-table tbody tr { border-top: 1px solid var(--line); cursor: pointer; }
+.quiz-table tbody tr:hover { background: var(--tile); }
+.quiz-table .narrow { display: none; }
+.quiz-table tbody a { display: flex; flex-direction: column; justify-content: center; min-height: 46px; color: var(--gold); }
+.quiz-table tbody a:focus-visible { outline-offset: -3px; } /* inside the cell, which clips it */
+.quiz-table tbody a span { overflow: hidden; text-overflow: ellipsis; }
+.quiz-none { margin: 0; padding: 1.2rem; }
+@media (max-width: 1000px) {
+  .quiz-table thead th:first-child { width: auto; }
+  .quiz-table .wide { display: none; }
+  .quiz-table .narrow { display: block; color: var(--text); font-size: 14px; font-weight: 400; }
+  .quiz-table tbody a { min-height: 56px; }
+  .quiz-table .date { text-align: right; }
+}
+
+@media (min-width: 1001px) { .quiz-choices .quiz-sort { display: none; } }
 
 /* Something that folds out, with an arrow that turns. */
 .disclosure > summary { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; list-style: none; font-weight: 700; cursor: pointer; }

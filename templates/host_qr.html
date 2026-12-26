@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Vertsvisning · {{ game_name }}{% endblock %}
+{% block body_class %}page-admin{% endblock %}
+{% block content %}
+<header class="topbar">
+  <h1>Vertsvisning</h1>
+  <nav><a class="tool" href="{{ url_for('board.board') }}">← {{ "Påmelding" if game.waiting else "Brett" }}</a></nav>
+</header>
+<main class="admin lobby">
+  <section>
+    <img class="join-qr" src="{{ qr }}" alt="Skann for å åpne vertsvisningen">
+    <p>Skann QR-koden med telefonen din, eller åpne</p>
+    {# Not a link: a tap here would show the answers on the TV. #}
+    <p><strong>{{ link }}</strong></p>
+    <p>Bare for verten: der ser du svarene mens du styrer spillet herfra.</p>
+    {% include "_localhost_warning.html" %}
+  </section>
+</main>
+{% endblock %}

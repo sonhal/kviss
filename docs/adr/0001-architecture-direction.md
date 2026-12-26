@@ -1,6 +1,6 @@
 # ADR 0001: Architecture direction: a typed game core, a command API and TypeScript clients
 
-- **Status:** Accepted. Step 1 is done (see [Step 1 as built](#step-1-as-built)).
+- **Status:** Accepted. Steps 1 and 2 are done (see [Step 1 as built](#step-1-as-built) and [Step 2 as built](#step-2-as-built)).
 - **Date:** 2026-12-13
 - **Scope:** How the code is organised and how screens talk to the server. No behaviour changes are decided here;
   each step below is its own pull request.
@@ -141,7 +141,7 @@ Each step is a pull request that can be released on its own; the earlier steps d
 | Step | What | Commit type |
 |---|---|---|
 | 1 | Pull the game core out of `app.py` with typed state, commands as data, `apply`, `allowed_actions` and the actor in the undo history. Split the routes into blueprints. No behaviour changes. Type-check Python in CI. | `refactor:` |
-| 2 | Add a TypeScript toolchain (Node in CI, esbuild, multi-stage `Dockerfile`). Port `builder.js` to TypeScript and split it into modules. | `build:` and `refactor:` |
+| 2 | Add a TypeScript toolchain (Node in CI, esbuild, multi-stage `Dockerfile`, a decision for the systemd deploy). Port `builder.js` to TypeScript and split it into modules. | `build:` and `refactor:` |
 | 3 | The snapshot, events and command endpoints, with the generated types. Move the player's phone and the host panel onto them. | `feat:` |
 | 4 | Decide, after step 3, whether the TV views should be drawn by the client too. | |
 | Later | The AI gamemaster, as a client of the command API (tool definitions or an MCP server built from the same schemas). | `feat:` |
@@ -162,8 +162,9 @@ Each step is a pull request that can be released on its own; the earlier steps d
   `Dockerfile` gets a build stage that compiles the TypeScript, and only its output is copied into the
   Python image, so the runtime image stays without Node.
 - **Only the Docker image is deployed.** The TypeScript is compiled in the image's build stage, so nothing else needs
-  Node. The systemd deploy, which ran from a git checkout with no build step, was never used and has been removed
-  ahead of step 2, together with the Python 3.11 job in CI that was kept for it.
+  Node. The systemd deploy, which runs from a git checkout with no build step, is retired in step 2 rather than given
+  a build of its own; [deploy.md](../deploy.md) and the Python 3.11 job in CI (kept for Debian 12's `python3`) change
+  with it.
 - **The player files behind Authelia.** [kviss-authelia.caddy](../../deploy/kviss-authelia.caddy) lists the exact
   static files players may load without logging in (`/static/app.js`, `/static/buzz.js`, …), and the app's
   `guard()` must match it. Bundles with hashed names (`player.3f9a1c.js`) would break that rule. The player's
@@ -214,6 +215,30 @@ The game's rules are in `kviss/game` (`model.py` the typed state, `commands.py` 
   final entries), or a device that hasn't joined (`guest`, which may only join).
 - **Still to do:** `stats.py` reads the stored JSON itself rather than through `State.from_json`, and `schemas.py`,
   `audio.py`, `images.py` and `stats.py` are still next to `app.py` and untyped.
+
+## Step 2 as built
+
+The quiz builder is TypeScript in `frontend/builder/`: 21 modules where `static/builder.js` was one file of 2,100
+lines, with the same behaviour and the same page (`templates/builder.html`). `tsc` checks it with `strict`,
+`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `noUnusedLocals`, and esbuild bundles it into
+`static/build/builder.js` (not in git). Pinned in `package.json`: TypeScript 7 and esbuild; Dependabot bumps them.
+
+- **Layout.** `main.ts` starts it and routes; `page.ts` holds the page's elements, its URLs and the editor's state
+  (the open draft, the category shown, the undo stack), so the other modules share one place instead of globals.
+  `types.ts` names every shape: the form, a draft, the quiz JSON in and out, the server's replies. `form.ts` and
+  `check.ts` are pure (the form's conversions and the check before saving); `render.ts`, `actions.ts`,
+  `autosave.ts`, `save.ts`, `start.ts`, `picker.ts`, `audio.ts`, `pictures.ts`, `clip.ts`, `importer.ts` and `board.ts` each
+  own one part of the page, and set up their own listeners from `main.ts`. No module touches the page when it loads.
+- **The server's JSON is typed by hand** in `types.ts` for now. Step 3 replaces those types with ones generated
+  from the Pydantic models.
+- **The build.** CI has a Frontend job (`npm run typecheck`, `npm run build`), and the browser tests build the
+  bundle first. The `Dockerfile` has a `node:24-slim` stage that runs `npm ci` and `npm run check`, and only
+  `static/build/` is copied into the Python image. The stage runs on the build machine's platform, so the arm64
+  image doesn't build JavaScript under emulation.
+- **Only Docker is deployed.** `deploy/kviss.service` is gone, [deploy.md](../deploy.md) is Docker-only, and CI,
+  ruff and mypy use the image's Python (3.15) only.
+- **Still to do:** the other pages' JavaScript (`app.js`, `buzz.js`, the host panel) is unchanged, and moves to
+  TypeScript with step 3, when those pages move to the snapshot and command API.
 
 ## Open questions
 

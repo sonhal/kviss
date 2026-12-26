@@ -115,7 +115,7 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
         resp.close()
         self.assertEqual(self.client.get(f"/media/{self.code}/annen.jpg").status_code, 404)
-        self.assertIn("1 med bilde", self.client.get("/nytt").text)
+        self.assertRegex(self.client.get("/nytt").text, r'data-tags="[^"]*pictures')
 
     def test_standings_share_place_on_tie(self):
         self.judge(0, 0, "correct", 0)
@@ -420,6 +420,27 @@ class KvissTest(unittest.TestCase):
         self.assertIn("2 kategorier · 3 spørsmål", page)
         self.assertIn(f'href="/brett/{self.code}/regler"', self.client.get(f"/brett/{self.code}").get_data(as_text=True))
 
+    def test_host_view_qr_code(self):
+        url = f"/brett/{self.code}/vertsvisning"
+        self.assertIn(f'href="{url}"', self.client.get(f"/brett/{self.code}").text)
+        page = self.client.get(url, headers={"X-Forwarded-Proto": "https"}).text
+        self.assertIn(f"<strong>https://localhost/vert/{self.code}</strong>", page)
+        self.assertIn('src="data:image/png;base64,', page)
+        self.assertNotIn(f'href="/vert/{self.code}"', page)  # a tap would show the answers on the TV
+        self.assertIn(f'href="/brett/{self.code}">← Brett', page)
+        for c, r in [(0, 0), (0, 1), (1, 0)]:
+            self.judge(c, r, "nobody")
+        self.assertNotIn(f'href="{url}"', self.client.get(f"/brett/{self.code}").text)  # the podium
+        self.lobby()
+        url = f"/brett/{self.code}/vertsvisning"
+        self.assertIn(f'href="{url}"', self.client.get(f"/brett/{self.code}").text)
+        self.assertIn("← Påmelding", self.client.get(url).text)
+
+    def test_host_view_qr_code_needs_the_password(self):
+        client = self.make_client(password="hemmelig")
+        for path in (f"/brett/{self.code}/vertsvisning", f"/vert/{self.code}"):
+            self.assertEqual(client.get(path).status_code, 401)
+
     def test_host_view_follows_tv(self):
         self.assertIn("Brettet vises", self.client.get(f"/vert/{self.code}").get_data(as_text=True))
         self.client.get(f"/brett/{self.code}/q/0/1")  # TV opens a question
@@ -561,9 +582,9 @@ class KvissTest(unittest.TestCase):
         self.upload({**QUIZ, "title": "Fredagskviss på Bærum", "players": ["Rød", "Blå"]})
         page = self.client.get("/nytt").get_data(as_text=True)
         self.assertIn('href="/nytt/fredagskviss-pa-baerum"', page)
-        self.assertIn("2 kategorier · 3 spørsmål", page)
-        self.assertIn("spilt 1 gang", page)  # the quiz started in setUp
-        self.assertIn("aldri spilt", page)
+        self.assertIn('<td class="wide number">3</td>', page)  # questions
+        self.assertEqual(page.count("Aldri spilt</span></td>"), 1)  # not the quiz started in setUp, which has a date:
+        self.assertRegex(page, r'<td class="date">\d{1,2}\. [a-z]+\.? \d{4}\s+<small>1 gang</small></td>')
         # Suggested players from the quiz are pre-filled; otherwise the last game's players.
         self.assertIn(">Rød\nBlå</textarea>", self.client.get("/nytt/fredagskviss-pa-baerum").get_data(as_text=True))
         self.upload({**QUIZ, "title": "Uten lag"})
@@ -595,6 +616,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn("Pågående spill", home)
         self.assertIn("0 av 3 spørsmål spilt", home)
         self.assertIn(f'href="/brett/{self.code}">Fortsett →', home)
+        self.assertIn(f'href="/vert/{self.code}"', home)
         self.assertIn('href="/nytt"', home)
         self.assertIn("Ingen ferdige spill", home)  # the current game isn't listed as a past one
         self.judge(0, 0, "correct", 1)
@@ -607,6 +629,7 @@ class KvissTest(unittest.TestCase):
         self.client.post(f"/brett/{first}/avslutt", data={"confirm": "yes"})
         home = self.client.get("/").get_data(as_text=True)
         self.assertNotIn(f'href="/brett/{first}">Fortsett →', home)
+        self.assertNotIn(f'href="/vert/{first}"', home)
         self.assertIn(f'href="/resultat/{first}"', home)
         self.assertIn("🏆 B", home)
         self.assertIn("avsluttet etter 1 av 3 spørsmål", home)
@@ -1121,10 +1144,10 @@ class KvissTest(unittest.TestCase):
     def test_builder_page(self):
         page = self.client.get("/lag").get_data(as_text=True)
         self.assertIn('id="builder"', page)
-        self.assertIn("/static/builder.js", page)
+        self.assertIn("/static/build/builder.js", page)
         self.assertIn('href="/lag/test"', page)  # stored quizzes can be opened for editing
         self.assertNotIn('id="builder-source"', page)
-        self.assertNotIn("/static/builder.js", self.client.get("/nytt").get_data(as_text=True))
+        self.assertNotIn("/static/build/builder.js", self.client.get("/nytt").get_data(as_text=True))
         for path in ("/", "/nytt", f"/admin/{self.code}", "/last-opp"):
             self.assertIn('href="/lag"', self.client.get(path).get_data(as_text=True), path)
 
@@ -1428,9 +1451,9 @@ class KvissTest(unittest.TestCase):
         page = self.client.get("/nytt/test").get_data(as_text=True)
         self.assertIn('name="final" value="yes" disabled>', page)  # greyed out, with the reason
         self.assertIn("har ikke et finalespørsmål", page)
-        self.assertNotIn("· finale", self.client.get("/nytt").get_data(as_text=True))
+        self.assertNotIn("<td class=\"wide\">Ja</td>", self.client.get("/nytt").get_data(as_text=True))
         self.upload({**QUIZ, "slug": "finale", "final": self.FINAL})
-        self.assertIn("· finale", self.client.get("/nytt").get_data(as_text=True))
+        self.assertIn("<td class=\"wide\">Ja</td>", self.client.get("/nytt").get_data(as_text=True))
         page = self.client.get("/nytt/finale").get_data(as_text=True)
         self.assertIn('name="final" value="yes">', page)  # offered, but the host opts in
         self.assertIn("«Norsk historie»", page)

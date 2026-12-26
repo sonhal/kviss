@@ -1,5 +1,16 @@
 # Kviss as a container. All state lives in /data: the SQLite database (kviss.db plus its
 # -wal/-shm files) and the media/ folder with audio and pictures for the questions. Mount a volume there.
+
+# The browser code: the TypeScript in frontend/, type-checked and bundled by esbuild into static/build/.
+# Only the bundle reaches the image, not Node. $BUILDPLATFORM: the bundle is the same JavaScript on every
+# platform, so it is built once, natively, also for the arm64 image.
+FROM --platform=$BUILDPLATFORM node:24-slim AS frontend
+WORKDIR /src
+COPY package.json package-lock.json tsconfig.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend ./frontend
+RUN npm run check
+
 FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -22,6 +33,7 @@ WORKDIR /app
 COPY app.py audio.py images.py schemas.py stats.py quiz.json quiz-example.json /app/
 COPY kviss /app/kviss
 COPY static /app/static
+COPY --from=frontend /src/static/build /app/static/build
 COPY templates /app/templates
 
 # The version shown on the start page. CI's Release job passes the tag (v0.5.0); a local build says "dev".
