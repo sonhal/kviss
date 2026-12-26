@@ -963,7 +963,6 @@ a.cell:active { transform: scale(0.96); }
 }
 .upload-guide code { color: var(--gold); }
 .upload-prompt { margin: 0 0 0.6rem; padding: 0.6rem 1rem; border-left: 3px solid var(--gold); background: var(--used); }
-.home-upload { margin: 0.6rem 0 0; text-align: center; }
 .history strong { color: var(--gold); }
 
 /* --- landing page and results ------------------------------------------ */
@@ -980,8 +979,10 @@ a.cell:active { transform: scale(0.96); }
 }
 .home-card p { margin-top: 0; }
 .home-game + .home-game { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--tile); }
-.home-game .actions > * { display: flex; align-items: center; justify-content: center; min-height: 44px; }
-.home-game .tool { color: inherit; font-size: 1em; }
+.home-card .actions > * { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.home-card .tool { color: inherit; font-size: 1em; }
+.home-create { margin-top: 0.75rem; }
+.home-create > * { flex: 1 1 auto; }
 .home-standings { list-style: none; padding: 0; margin: 0 0 1rem; line-height: 1.6; }
 .home-standings strong { color: var(--gold); }
 .home-standings strong.negative { color: #ff6b6b; }

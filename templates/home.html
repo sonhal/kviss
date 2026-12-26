@@ -41,8 +41,10 @@
       <p class="muted">Velg en kviss og hvordan deltakerne skal bli med.
 </p>
       <a class="home-btn start" href="{{ url_for('library.new_game') }}">Nytt spill →</a>
-      <p class="home-upload muted"><a href="{{ url_for('library.build_quiz') }}">＋ Lag en kviss</a> ·
-        <a href="{{ url_for('library.upload_quiz') }}">Last opp en kviss</a></p>
+      <div class="actions home-create">
+        <a class="tool" href="{{ url_for('library.build_quiz') }}">✏️ Lag en kviss</a>
+        <a class="tool" href="{{ url_for('library.upload_quiz') }}">📁 Last opp en kviss</a>
+      </div>
     </section>
   </div>
 
