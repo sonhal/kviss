@@ -968,7 +968,7 @@ a.cell:active { transform: scale(0.96); }
 
 /* --- landing page and results ------------------------------------------ */
 
-.home-actions { display: flex; flex-wrap: wrap; gap: 1rem; max-width: 900px; margin-bottom: 1rem; }
+.home-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; max-width: 900px; margin-bottom: 1rem; }
 .home-card {
   flex: 1 1 260px;
   display: flex;
@@ -986,7 +986,6 @@ a.cell:active { transform: scale(0.96); }
 .home-standings strong { color: var(--gold); }
 .home-standings strong.negative { color: #ff6b6b; }
 .home-btn {
-  margin-top: auto;
   padding: 0.7em 1em;
   border-radius: 6px;
   background: var(--tile);
