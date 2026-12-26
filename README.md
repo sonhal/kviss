@@ -38,7 +38,7 @@ See [docs/playing.md](docs/playing.md) for every screen and rule.
 
 ## Getting started
 
-You need Python 3.15 or newer and Node 24 (for the quiz builder's TypeScript).
+You need Python 3.15 or newer and Node 26 (for the quiz builder's TypeScript).
 
 ```bash
 git clone https://github.com/sonhal/kviss.git && cd kviss
