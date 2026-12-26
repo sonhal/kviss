@@ -118,6 +118,32 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   the podium. If nobody is above 0, the final is skipped. The countdown carries on if the page is reloaded, the host
   view shows the answer and the bets, **Angre** steps back one step at a time, and the results page lists each
   team's bet.
+- **Utmerkelser**: **Med utmerkelser** on **Nytt spill** (on unless you untick it) ends the game with up to six awards.
+  Once the winner is revealed, the podium gets a **Vis utmerkelser** button. It opens **Spillets utmerkelser**, where
+  you reveal one award per tap (or Space, Enter or →), the best one last. With players' devices, a player's phone
+  shows their own awards just after the TV has. The awards are spread on as many players as possible, but not everyone
+  is sure to get one. An award is left out when nobody qualifies, or when three or more (or all) players share it:
+
+  | Award | Goes to |
+  |---|---|
+  | 🚀 Tidenes comeback | the biggest climb from below 0 to a score above 0 |
+  | 👑 Lengst i ledelsen | led alone after the most questions, at least 3 |
+  | 🎲 Gambleren | the biggest bet, on a Daily Double or in the final |
+  | 🧊 Iskald i finalen | right in the final with the biggest share of their points at stake |
+  | 🔥 På hugget | the most right answers without a miss between them, at least 3 |
+  | ⚡ Kjappest på knappen | the lowest average time to buzz, at least 3 times (players' devices only) |
+  | 🎯 Skarpskytter | the best hit rate, at least 5 answers |
+  | 🐢 Sterk avslutning | the most points in the last third of the board |
+  | 🦅 Redningsmannen | the most right answers after someone else was wrong, at least 2 |
+  | 💎 Storviltjeger | the most right answers among the most expensive questions, at least 2 |
+  | 🧠 Kategorikonge | the most points in one category, with at least 2 right answers |
+  | 💥 Dyreste bom | the most points lost on one answer |
+  | 🌍 Allrounder | right answers in the most categories, at least 3 |
+  | 🙈 Modigste forsøk | the most wrong answers, at least 3 |
+
+  Buzz times run from when the question shows until the server gets the tap, so a slow network counts against a player.
+  Only the first buzz on each question counts. Scores changed by hand on the admin page don't count towards the comeback
+  and the lead. Changing a score or using **Angre** starts the reveal again.
 - **Resultat** (`/resultat/<code>`): one game's final ranking, when it started and when it was finished (or
   ended early), and a grid of every
   question showing who answered it right (✓), wrong (✗), nobody, or that it was never played. Opened from the

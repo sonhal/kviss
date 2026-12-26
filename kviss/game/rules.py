@@ -19,6 +19,7 @@ from typing import Any
 
 from schemas import MAX_PLAYERS, MIN_WAGER
 
+from .awards import Award, awards
 from .commands import (
     AdjustScore,
     Buzz,
@@ -32,6 +33,7 @@ from .commands import (
     PlaceWager,
     Register,
     Reset,
+    RevealAward,
     RevealFinal,
     SetFinalWagers,
     Show,
@@ -43,6 +45,7 @@ from .commands import (
 from .model import (
     HOST,
     Actor,
+    BuzzTime,
     Final,
     FinalPhase,
     Invite,
@@ -129,13 +132,16 @@ def pick_daily_doubles(quiz: Quiz, count: int, rng: random.Random | None = None)
 
 
 def new_state(quiz: Quiz, n_players: int, daily_doubles: int = 0, final_seconds: int = 0,
-              dynamic: bool = False, draw_starter: bool = False, rng: random.Random | None = None) -> State:
+              dynamic: bool = False, draw_starter: bool = False, rng: random.Random | None = None,
+              awards: bool = False) -> State:
     """The state of a game that is about to start. The final is only played if the quiz has a final question.
     dynamic: players join on their own devices, in a lobby that opens now.
-    draw_starter: the game draws who chooses the first question, once it knows who plays."""
+    draw_starter: the game draws who chooses the first question, once it knows who plays.
+    awards: the game ends with awards, after the podium."""
     state = State.fresh(n_players, pick_daily_doubles(quiz, daily_doubles),
                         final_seconds if quiz.get("final") else 0)
     state.draw_starter = draw_starter
+    state.awards = awards
     if dynamic:
         state.room = Room(open=True)
     else:
@@ -286,7 +292,19 @@ class Queries:
             }
             if phase == "question":
                 status["final"].update(question=self.quiz["final"]["question"], left=self.final_seconds_left(now))
+        if won := [a for a in self.awards_revealed() if player in a.players]:
+            status["awards"] = [{"icon": a.icon, "title": a.title, "detail": a.detail} for a in won]
         return status
+
+    # The awards
+
+    def awards(self) -> list[Award]:
+        """The game's awards in the order they are revealed. Empty until the game is over, or without awards."""
+        return awards(self)
+
+    def awards_revealed(self) -> list[Award]:
+        """Those the TV has shown. Only these may be shown on the players' devices."""
+        return self.awards()[:self.state.awards_shown] if self.state.awards_shown else []
 
     # Final Jeopardy
 
@@ -420,10 +438,12 @@ def _new_turn(game: GameData, ctx: Context) -> None:
     live = game.live
     live.buzzer = None
     live.turn = None
+    live.turn_at = None
     if game.room and live.current and not game.waiting:
         tile = live.current.tile
         if not live.current.test and not game.is_daily_double(tile) and not game.is_used(tile):
             live.turn = ctx.token()
+            live.turn_at = ctx.now
 
 
 def _register(game: GameData, cmd: Register, ctx: Context) -> None:
@@ -482,6 +502,8 @@ def _buzz(game: GameData, cmd: Buzz, ctx: Context) -> None:
     if not cmd.turn or cmd.turn != game.available_turn(cmd.player):
         raise Stale("not this player's turn to buzz")
     game.live.buzzer = cmd.player
+    if game.live.turn_at:
+        game.live.buzz_ms = max(0, round((ctx.now - game.live.turn_at).total_seconds() * 1000))
 
 
 def _place_wager(game: GameData, cmd: PlaceWager, ctx: Context) -> None:
@@ -519,6 +541,8 @@ def _judge(game: GameData, cmd: Judge, ctx: Context) -> None:
         if player is None or not 0 <= player < len(state.scores) or player in game.wrong_players(tile):
             raise Stale("no such player, or already answered wrong")
         _checkpoint(game, ctx)
+        if game.room and tile not in state.wrong:  # the first one to buzz: a retry isn't about being quick
+            state.buzzes[tile] = BuzzTime(player, live.buzz_ms)
         if cmd.result == "correct":
             state.scores[player] += q["value"]
             state.used[tile] = player
@@ -551,6 +575,7 @@ def _adjust_score(game: GameData, cmd: AdjustScore, ctx: Context) -> None:
         raise Stale("no such player, or no change")
     _checkpoint(game, ctx)
     state.scores[cmd.player] += cmd.delta
+    state.awards_shown = 0  # the awards can be others now
     if game.device_final() and game.final_phase() == "category" and state.final is not None:
         # A wager sent before the change may no longer be allowed: the device sends a new one.
         score = state.scores[cmd.player]
@@ -562,6 +587,7 @@ def _undo(game: GameData, cmd: Undo, ctx: Context) -> None:
     if not game.state.history:
         raise Stale("nothing to undo")
     game.state.restore(game.state.history.pop())
+    game.state.awards_shown = 0
     game.live.current = None
     _new_turn(game, ctx)
 
@@ -573,6 +599,7 @@ def _reset(game: GameData, cmd: Reset, ctx: Context) -> None:
     game.state = State.fresh(len(game.players), hidden, old.final.seconds if old.final else 0)
     game.state.room = old.room
     game.state.draw_starter = old.draw_starter
+    game.state.awards = old.awards
     _draw_starter(game.state, ctx.rng)
     game.live.current = None
     _new_turn(game, ctx)
@@ -683,12 +710,18 @@ def _finish_final(game: GameData, cmd: FinishFinal, ctx: Context) -> None:
         raise Stale("not every team is judged")
 
 
+def _reveal_award(game: GameData, cmd: RevealAward, ctx: Context) -> None:
+    if cmd.number != game.state.awards_shown + 1 or cmd.number > len(game.awards()):
+        raise Stale("not the next award")
+    game.state.awards_shown = cmd.number
+
+
 _HANDLERS: dict[type, Callable[[GameData, Any, Context], None]] = {
     Register: _register, InviteDevice: _invite_device, ConnectDevice: _connect_device, CloseLobby: _close_lobby, Show: _show, Buzz: _buzz, PlaceWager: _place_wager,
     Judge: _judge, AdjustScore: _adjust_score, Undo: _undo, Reset: _reset,
     ShowFinalQuestion: _show_final_question, SubmitFinal: _submit_final, StartFinalBets: _start_final_bets,
     SetFinalWagers: _set_final_wagers, RevealFinal: _reveal_final, JudgeFinal: _judge_final,
-    FinishFinal: _finish_final,
+    FinishFinal: _finish_final, RevealAward: _reveal_award,
 }
 
 
@@ -737,6 +770,8 @@ def _host_actions(game: GameData, now: datetime) -> Iterator[str]:
         yield "adjust_score"
     if state.history:
         yield "undo"
+    if state.awards_shown < len(game.awards()):
+        yield "reveal_award"
     # A Daily Double's bet and its verdict don't depend on what the TV shows, and neither does a verdict in a game
     # without the players' devices. With devices, a verdict needs the open buzzer turn of the question on the TV.
     unused = [t for t in game.tiles() if not game.is_used(t)]

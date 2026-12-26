@@ -48,6 +48,7 @@
   {% endif %}
 
   <button class="next-btn" type="button" hidden>Avslør</button>
+  {% if has_awards %}<a class="next-btn awards-btn" href="{{ url_for('board.awards') }}">Vis utmerkelser</a>{% endif %}
 </main>
 
 <div class="confetti" aria-hidden="true">

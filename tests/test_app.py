@@ -201,6 +201,45 @@ class KvissTest(unittest.TestCase):
         page = self.start("test", [], draw_starter="yes").text
         self.assertRegex(page, r'name="draw_starter" value="yes" checked')
 
+    def play_with_awards(self):
+        """Every question to Ada, except one Bo misses: Ada answers 3 in a row, and led all the way."""
+        self.judge(0, 1, "correct", 0)
+        self.judge(0, 0, "correct", 0)
+        self.judge(1, 0, "wrong", 1)
+        self.judge(1, 0, "correct", 0)
+
+    def test_awards_after_the_podium(self):
+        self.start("test", ["Ada", "Bo"], awards="yes")
+        page = f"/brett/{self.code}/utmerkelser"
+        self.assertEqual(self.client.get(page).location, f"/brett/{self.code}")  # not over yet
+        self.play_with_awards()
+        self.assertIn(f'href="{page}"', self.client.get(f"/brett/{self.code}").text)
+        first = self.client.get(page).text
+        self.assertNotIn("Lengst i ledelsen", first)  # nothing on the page gives an award away
+        total = first.count("Ikke avslørt")
+        self.assertGreater(total, 1)
+        for _ in range(2):  # a double tap
+            self.assertEqual(self.client.post(page, data={"number": "1"}).location, page)
+        self.assertEqual(self.client.get(page).text.count("Ikke avslørt"), total - 1)
+        for n in range(2, total + 1):
+            self.client.post(page, data={"number": str(n)})
+        last = self.client.get(page).text
+        self.assertIn("Lengst i ledelsen", last)
+        self.assertNotIn("Ikke avslørt", last)
+        self.assertEqual(self.client.post(page, data={"number": "x"}).status_code, 400)
+
+    def test_a_game_without_awards(self):
+        self.start("test", ["Ada", "Bo"])
+        self.play_with_awards()
+        self.assertNotIn("utmerkelser", self.client.get(f"/brett/{self.code}").text)
+        self.assertEqual(self.client.get(f"/brett/{self.code}/utmerkelser").location, f"/brett/{self.code}")
+
+    def test_awards_are_on_by_default_and_stay_as_chosen(self):
+        ticked = r'name="awards" value="yes" checked'
+        self.assertRegex(self.client.get("/nytt/test").text, ticked)
+        self.assertNotRegex(self.start("test", []).text, ticked)  # refused: nobody plays
+        self.assertRegex(self.start("test", [], awards="yes").text, ticked)
+
     def test_dynamic_lobby(self):
         self.assertEqual(self.client.post("/nytt/test").status_code, 400)
         self.lobby(players="ignored")

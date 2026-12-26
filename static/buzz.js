@@ -53,6 +53,29 @@
     }
   }
 
+  // The player's own awards, once the TV has revealed them. Built again only when they change, so each animates once.
+  function renderAwards(awards) {
+    const panel = view.querySelector("[data-awards]");
+    const key = JSON.stringify(awards);
+    if (panel.dataset.key === key) return;
+    panel.dataset.key = key;
+    panel.hidden = !awards.length;
+    const line = (tag, className, text) => {
+      const el = document.createElement(tag);
+      el.className = className;
+      el.textContent = text;
+      return el;
+    };
+    panel.replaceChildren(...awards.map((award) => {
+      const card = document.createElement("div");
+      card.className = "award latest";
+      const icon = line("span", "award-icon", award.icon);
+      icon.setAttribute("aria-hidden", "true");
+      card.append(icon, line("strong", "award-title", award.title), line("span", "award-detail", award.detail));
+      return card;
+    }));
+  }
+
   function render(data) {
     if (lobby) {
       if (!data.players) return location.reload();
@@ -78,7 +101,9 @@
     } else if (button) {
       turn = data.turn;
       button.disabled = !turn;
-      button.hidden = !!data.final;
+      const awards = data.awards || [];
+      renderAwards(awards);
+      button.hidden = !!data.final || awards.length > 0;
       finalPanel.hidden = !data.final;
       view.querySelector(".turn-status").hidden = !!data.final;
       if (data.final) return renderFinal(data.final);
@@ -86,6 +111,7 @@
       button.textContent = data.mine ? "Først!" : "Svar";
       const status = view.querySelector(".turn-status");
       const message = data.waiting ? "Du er med! Venter på spillstart …"
+        : awards.length ? "Gratulerer! Du fikk " + (awards.length > 1 ? awards.length + " utmerkelser" : "en utmerkelse")
         : data.over ? "Spillet er ferdig"
         : data.mine ? "Det er din tur til å svare!"
         : data.out ? "Du har svart på dette spørsmålet"

@@ -181,11 +181,12 @@ class Store:
     # --- games -------------------------------------------------------------
 
     def start_game(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False, music=None,
-                   draw_starter=False):
+                   draw_starter=False, awards=False):
         """Start a new game, with `daily_doubles` Daily Doubles hidden on the board, and Final Jeopardy
         with a countdown of `final_seconds` (0 = none) if the quiz has a final question. `music` is the
         background music, {"playlist" or "video": YouTube ID, "shuffle": bool}, or None.
         `draw_starter`: the game draws who chooses the first question.
+        `awards`: the game ends with awards, after the podium.
 
         Other games in progress carry on, also those where nothing is scored yet: that may be a lobby with
         players in it, or a first question, on another TV. They end when they are finished or with Avslutt.
@@ -195,7 +196,7 @@ class Store:
             if quiz is None:
                 return None
             state = new_state(json.loads(quiz["data"]), len(players), daily_doubles, final_seconds, dynamic,
-                              draw_starter)
+                              draw_starter, awards=awards)
             game_id = db.execute(
                 "INSERT INTO games (quiz_id, quiz, name, players, state, started_at, code, music) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

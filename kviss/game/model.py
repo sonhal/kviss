@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 
 type Player = int
@@ -53,6 +54,14 @@ class Wager:
 
     player: Player
     amount: int
+
+
+@dataclass(frozen=True)
+class BuzzTime:
+    """Who buzzed first on a question, and how long after it showed."""
+
+    player: Player
+    ms: int
 
 
 @dataclass
@@ -161,6 +170,7 @@ class Snapshot:
     has_final: bool = False  # whether "final" was recorded (None is a recorded value: no final)
     picker: Player | None = None
     has_picker: bool = False  # whether "picker" was recorded (None is a recorded value: not known)
+    buzzes: dict[Tile, BuzzTime] = field(default_factory=dict)  # not recorded means there were none yet
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Snapshot:
@@ -174,6 +184,7 @@ class Snapshot:
             has_final="final" in data,
             picker=data.get("picker"),
             has_picker="picker" in data,
+            buzzes=_buzzes_from_json(data.get("buzzes", {})),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -190,6 +201,8 @@ class Snapshot:
             data["final"] = self.final.to_json() if self.final else None
         if self.has_picker:
             data["picker"] = self.picker
+        if self.buzzes:
+            data["buzzes"] = _buzzes_to_json(self.buzzes)
         data["actor"] = self.actor
         return data
 
@@ -208,6 +221,9 @@ class State:
     room: Room | None = None  # None: the host typed in the players
     picker: Player | None = None  # who chooses the next question; None: not known (nobody has answered right yet)
     draw_starter: bool = False  # the game draws who chooses first, when it starts and after a reset
+    awards: bool = False  # the game ends with awards (awards.py), after the podium
+    awards_shown: int = 0  # how many of them the TV has revealed
+    buzzes: dict[Tile, BuzzTime] = field(default_factory=dict)  # players' devices: the first buzz on each question
 
     @classmethod
     def fresh(cls, n_players: int, daily_doubles: list[Tile] | None = None, final_seconds: int = 0) -> State:
@@ -229,6 +245,9 @@ class State:
             room=Room.from_json(room) if room else None,
             picker=data.get("picker"),
             draw_starter=data.get("draw_starter", False),
+            awards=data.get("awards", False),
+            awards_shown=data.get("awards_shown", 0),
+            buzzes=_buzzes_from_json(data.get("buzzes", {})),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -247,6 +266,12 @@ class State:
             data["picker"] = self.picker
         if self.draw_starter:
             data["draw_starter"] = True
+        if self.awards:
+            data["awards"] = True
+        if self.awards_shown:
+            data["awards_shown"] = self.awards_shown
+        if self.buzzes:
+            data["buzzes"] = _buzzes_to_json(self.buzzes)
         return data
 
     def snapshot(self, actor: Actor) -> Snapshot:
@@ -254,7 +279,8 @@ class State:
         return Snapshot(actor=actor, scores=list(self.scores), used=dict(self.used),
                         wrong={t: list(ps) for t, ps in self.wrong.items()},
                         wagers={t: Wager(w.player, w.amount) for t, w in self.wagers.items()},
-                        final=copy.deepcopy(self.final), has_final=True, picker=self.picker, has_picker=True)
+                        final=copy.deepcopy(self.final), has_final=True, picker=self.picker, has_picker=True,
+                        buzzes=dict(self.buzzes))
 
     def restore(self, snap: Snapshot) -> None:
         """Go back to a snapshot. Parts it didn't record stay as they are."""
@@ -270,6 +296,7 @@ class State:
             self.final = copy.deepcopy(snap.final)
         if snap.has_picker:
             self.picker = snap.picker
+        self.buzzes = dict(snap.buzzes)
 
 
 @dataclass(frozen=True)
@@ -286,7 +313,9 @@ class Live:
 
     current: Shown | None = None  # None: the board (or the lobby, the final, the podium)
     turn: str | None = None  # the open buzzer turn's token; a tap must name it, so a late tap can't win another one
+    turn_at: datetime | None = None  # when that turn opened
     buzzer: Player | None = None  # who buzzed first in this turn
+    buzz_ms: int = 0  # how long after the turn opened
     revealed: bool = False  # the answer to the current question is showing
 
 
@@ -312,3 +341,11 @@ def _wagers_from_json(data: dict[str, dict[str, int]]) -> dict[Tile, Wager]:
 
 def _wagers_to_json(wagers: dict[Tile, Wager]) -> dict[str, dict[str, int]]:
     return {t.key: {"player": w.player, "amount": w.amount} for t, w in wagers.items()}
+
+
+def _buzzes_from_json(data: dict[str, dict[str, int]]) -> dict[Tile, BuzzTime]:
+    return {Tile.parse(k): BuzzTime(b["player"], b["ms"]) for k, b in data.items()}
+
+
+def _buzzes_to_json(buzzes: dict[Tile, BuzzTime]) -> dict[str, dict[str, int]]:
+    return {t.key: {"player": b.player, "ms": b.ms} for t, b in buzzes.items()}

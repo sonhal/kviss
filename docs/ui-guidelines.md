@@ -7,7 +7,7 @@ How Kviss should look, read and behave. Read this before changing a template, `s
 
 | | Game screens | Workspace pages |
 |---|---|---|
-| Which | Board, question, final, podium, rules | Lag kviss, Admin, Mediefiler, Last opp kviss, Nytt spill |
+| Which | Board, question, final, podium, awards, rules | Lag kviss, Admin, Mediefiler, Last opp kviss, Nytt spill |
 | Seen | On a TV, from the sofa | On a phone or laptop, up close |
 | Goal | Drama, readable from 3 metres | Getting something done quickly and safely |
 | Sizes | Scale with the screen (`vmin`) | Fixed (`px`/`rem`), text at least 14 px, body 16 px |
