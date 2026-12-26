@@ -149,6 +149,14 @@ export interface QuizSummary {
   music: number;
 }
 
+// GET /api/questions
+export interface BankQuestion {
+  quiz: { slug: string; title: string };
+  category: string;
+  final: boolean;
+  question: QuizQuestionIn;
+}
+
 // POST /lag/lyd and POST /lag/bilde
 export interface UploadReply {
   file: string;

@@ -9,11 +9,12 @@ export interface Page {
   views: { start: HTMLElement; editor: HTMLFormElement; saved: HTMLElement };
   editor: HTMLFormElement;
   importDialog: HTMLDialogElement;
+  bankDialog: HTMLDialogElement;
   boardDialog: HTMLDialogElement;
   partDialog: HTMLDialogElement; // the music or pictures of one question (part.ts)
   // The URLs the server put in the root's data attributes.
   urls: {
-    save: string; home: string; audio: string; audioList: string; quizzes: string; upload: string;
+    save: string; home: string; audio: string; audioList: string; quizzes: string; questions: string; upload: string;
     image: string; imageList: string; imageUpload: string;
   };
   maxAudioMb: number;
@@ -37,11 +38,13 @@ export function readPage(root: HTMLElement): void {
     views: { start: must("#builder-start", root), editor, saved: must("#builder-saved", root) },
     editor,
     importDialog: byId<HTMLDialogElement>("builder-import"),
+    bankDialog: byId<HTMLDialogElement>("builder-bank"),
     boardDialog: byId<HTMLDialogElement>("builder-board"),
     partDialog: byId<HTMLDialogElement>("builder-part"),
     urls: {
       save: data(root, "saveUrl"), home: data(root, "homeUrl"), audio: data(root, "audioUrl"),
-      audioList: data(root, "audioListUrl"), quizzes: data(root, "quizzesUrl"), upload: data(root, "uploadUrl"),
+      audioList: data(root, "audioListUrl"), quizzes: data(root, "quizzesUrl"), questions: data(root, "questionsUrl"),
+      upload: data(root, "uploadUrl"),
       image: data(root, "imageUrl"), imageList: data(root, "imageListUrl"), imageUpload: data(root, "imageUploadUrl"),
     },
     maxAudioMb: Number(root.dataset.audioMaxMb) || 25,

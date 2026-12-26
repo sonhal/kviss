@@ -21,7 +21,7 @@ const el = <T extends Element = HTMLElement>(selector: string): T => must<T>(sel
 const setNote = (text: string): void => {
   el(".builder-import-note").textContent = text;
 };
-const sameText = (q: FormQuestion): string => `${q.question.trim().toLowerCase()}\n${q.answer.trim().toLowerCase()}`;
+export const sameText = (q: FormQuestion): string => `${q.question.trim().toLowerCase()}\n${q.answer.trim().toLowerCase()}`;
 
 function looking(): { slug: string; title: string; form: Form } {
   if (!importFrom) throw new Error("kviss: no quiz is being imported from");
@@ -84,7 +84,7 @@ function loadImport(slug: string): void {
 }
 
 // Questions already in the draft, by their text, so copies of them can be pointed out.
-function inDraft(): Map<string, string> {
+export function inDraft(): Map<string, string> {
   const found = new Map<string, string>();
   editing().quiz.categories.forEach((cat, ci) => cat.questions.forEach((q) => {
     if (q.question.trim()) found.set(sameText(q), categoryName(cat, ci));
@@ -162,18 +162,18 @@ function renderImportLimit(): void {
 }
 
 // The copied questions are marked for a moment, so it's clear where they went.
-function markFresh(from: number, to: number): void {
+export function markFresh(from: number, to: number): void {
   for (let qi = from; qi < to; qi++) page.editor.querySelector(`.builder-question[data-qi="${qi}"]`)?.classList.add("fresh");
 }
 
-function noteImport(what: string): void {
+export function noteImport({ slug, title }: { slug: string; title: string }, what: string): void {
   const draft = editing();
-  const { slug, title } = looking();
   draft.imports = [...(draft.imports ?? []), { slug, title, what, at: new Date().toISOString() }].slice(-50);
 }
 
-function finishImport(said: string, focus: string[]): void {
-  page.importDialog.close();
+// After a copy into the draft, also from the question bank (bank.ts).
+export function finishImport(dialog: HTMLDialogElement, said: string, focus: string[]): void {
+  dialog.close();
   history.replaceState(null, "", placeHref());
   renderCategories();
   changed();
@@ -191,8 +191,8 @@ function addCategory(ci: number): void {
   cats.push(cat);
   state.activeCat = cats.length - 1;
   state.view = "cat";
-  noteImport(cat.name);
-  finishImport(`La til kategorien «${cat.name || "uten navn"}» fra «${from.title}».`,
+  noteImport(from, cat.name);
+  finishImport(page.importDialog, `La til kategorien «${cat.name || "uten navn"}» fra «${from.title}».`,
     [`[data-action="cat-show"][data-index="${state.activeCat}"]`]);
   markFresh(0, cat.questions.length);
 }
@@ -229,8 +229,8 @@ function addSelected(): void {
   const start = cat.questions.length;
   cat.questions.push(...copies);
   state.view = "cat";
-  noteImport(`${copies.length} spørsmål`);
-  finishImport(`La til ${count(copies.length, "spørsmål", "spørsmål")} fra «${from.title}» i `
+  noteImport(from, `${copies.length} spørsmål`);
+  finishImport(page.importDialog, `La til ${count(copies.length, "spørsmål", "spørsmål")} fra «${from.title}» i `
     + `«${categoryName(cat, state.activeCat)}».`, [`[data-path="categories.${state.activeCat}.questions.${start}.question"]`]);
   markFresh(start, cat.questions.length);
 }

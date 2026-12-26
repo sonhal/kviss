@@ -1492,7 +1492,8 @@ a.next-btn { text-decoration: none; }
   line-height: 1.4;
   scroll-margin: 7rem 0 5rem; /* clear of the head, and with the next row in view */
 }
-.workspace .builder-question textarea { min-height: 66px; resize: none; field-sizing: content; }
+.builder-q-ask { position: relative; min-width: 0; }
+.workspace .builder-question textarea { display: block; min-height: 66px; resize: none; field-sizing: content; }
 .workspace .builder-question .builder-q-value { min-height: 44px; appearance: textfield; color: var(--gold); font-weight: 700; }
 .builder-q-value::-webkit-inner-spin-button, .builder-q-value::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .workspace .builder-question:not(.ghost) textarea:placeholder-shown { border-color: var(--gold); }
@@ -1525,6 +1526,11 @@ a.next-btn { text-decoration: none; }
 .ghost textarea, .workspace .ghost input.builder-q-value { border-style: dashed !important; background: transparent; }
 .workspace .ghost .builder-q-value:not(:focus) { color: var(--muted); }
 .ghost button, .ghost .builder-more { visibility: hidden; }
+/* 🔍, the question bank: inside the question's field, while the row is empty. */
+.workspace .builder-q-bank { position: absolute; top: 50%; right: 5px; padding: 0; border-color: transparent; background: transparent; visibility: visible; transform: translateY(-50%); }
+.workspace .builder-q-bank:hover { background: var(--tile-hover); }
+.builder-question:not(.unfilled) .builder-q-bank { display: none; }
+.workspace .builder-question.unfilled .builder-q-question { padding-right: 52px; }
 .builder-hint { margin: 0.2rem 0 0; font-size: 14px; }
 .builder-q-points { flex: none; min-width: 3.2em; color: var(--gold); font-weight: 700; }
 .builder-q-music { color: var(--gold); }
@@ -1539,7 +1545,7 @@ a.next-btn { text-decoration: none; }
   .builder-q-labels { display: none; }
   .builder-question { grid-template: "value . music more" auto "question question question picture" auto "answer answer answer second" auto / 4.6rem 1fr auto 60px; }
   .builder-q-value { grid-area: value; }
-  .builder-q-question { grid-area: question; }
+  .builder-q-ask { grid-area: question; }
   .builder-q-answer { grid-area: answer; }
   .builder-question .builder-q-music { grid-area: music; }
   .builder-q-more { grid-area: more; }
@@ -1684,6 +1690,19 @@ a.next-btn { text-decoration: none; }
 @media (max-width: 560px) {
   .builder-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
 }
+/* The question bank: the search stays put, and the list under it scrolls. */
+.builder-bank-dialog { height: min(48rem, 100dvh - 2rem); }
+.builder-bank-about { margin: 0; }
+.builder-bank-search { padding: 0.8rem 1rem 0.2rem; }
+.builder-bank-note { min-height: 1.4em; margin: 0; font-size: 14px; }
+.builder-bank-list { list-style: none; margin: 0; padding: 0; }
+.builder-bank-option { justify-content: space-between; margin-bottom: 0.4rem; padding: 0.6rem 0.8rem; border-radius: 6px; background: var(--used); }
+.builder-bank-option .builder-combo-text { flex: 1; gap: 0.15rem; }
+.builder-bank-question { font-weight: 700; white-space: pre-line; }
+.builder-bank-option .muted, .builder-bank-media { font-size: 14px; overflow-wrap: anywhere; }
+.builder-bank-option:is(:hover, [aria-selected=true]) .muted { color: var(--text); }
+.builder-bank-option img { flex: none; width: 84px; height: 60px; border-radius: 4px; object-fit: cover; }
+@media (max-width: 560px) { .builder-bank-dialog { height: 100dvh; } }
 /* The music or the pictures of a question: a box as big as what is in it, and on a phone a sheet from the bottom. */
 .builder-part-dialog { width: min(54rem, 100vw - 2rem); background: var(--panel); }
 .builder-part-music { width: min(38rem, 100vw - 2rem); }

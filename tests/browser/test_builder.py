@@ -491,6 +491,98 @@ class ImportTest(BrowserTest):
         self.assertEqual((self.api_quiz("kilde"), self.api_quiz("bibliotek")), sources)
 
 
+class BankTest(BrowserTest):
+    """🔍 in an empty row: one question from any stored quiz, with its pictures and music."""
+
+    OTHER: ClassVar[dict] = {"title": "Filmkveld", "categories": [
+        {"name": "Film", "questions": [
+            {"value": 400, "question": "Hvem laget Haisommer?", "answer": "Spielberg", "image": "hai.jpg",
+             "answer_image": "fasit.jpg", "youtube": "dQw4w9WgXcQ", "start": 3, "end": 9},
+            {"value": 200, "question": "Fotball?", "answer": "Ja"}]}],  # also in Kilde
+        "final": {"category": "Elver", "question": "Verdens lengste?", "answer": "Nilen"}}
+
+    def setUp(self):
+        super().setUp()
+        for name in ("hai.jpg", "fasit.jpg"):
+            Image.new("RGB", (60, 40), (10, 120, 200)).save(self.media / name, "JPEG")
+        self.api_save(self.OTHER)
+        self.put_draft({"title": "Ny", "categories": [{"name": "Blandet", "questions": [
+            {"value": 100, "question": "Lengste elv?", "answer": "Glomma"}, {"value": 250}]}]})
+        self.options = self.page.locator("#builder-bank [role=option]")
+
+    def open_bank(self, qi):
+        self.page.click(f'[data-action="q-bank"][data-index="{qi}"]')
+        self.options.first.wait_for()
+
+    def questions(self):
+        self.wait_saved()
+        return self.drafts()[0]["quiz"]["categories"][0]["questions"]
+
+    def test_the_keyboard_finds_and_picks_with_media(self):
+        self.open_bank(1)
+        self.assertIn("Til Blandet · 250 poeng", self.page.inner_text("#builder-bank"))
+        self.assertEqual(self.options.count(), 7)  # five in Kilde, three in Filmkveld, one of them the same
+        self.assertIn("også i «Kilde»", self.options.filter(has_text="Fotball?").inner_text())
+        self.assertIn("Finnes allerede i «Blandet»", self.options.filter(has_text="Glomma").inner_text())
+        self.page.keyboard.press("Enter")  # nothing searched for or chosen: nothing happens
+        self.assertTrue(self.page.is_visible("#builder-bank"))
+        self.page.keyboard.type("film spielb")  # across fields and quizzes
+        self.assertEqual(self.options.count(), 1)
+        self.assertEqual(self.options.locator("mark").all_inner_texts(), ["Spielb"])
+        self.page.keyboard.press("Enter")
+        self.assertTrue(self.page.is_hidden("#builder-bank"))
+        self.assertEqual(self.page.evaluate("document.activeElement.dataset.path"), "categories.0.questions.1.question")
+        self.assertEqual(self.questions()[1], {
+            "value": "250", "question": "Hvem laget Haisommer?", "answer": "Spielberg", "source": "youtube",
+            "youtube": "dQw4w9WgXcQ", "audio": "", "start": "3", "end": "9", "image": "hai.jpg",
+            "answer_image": "fasit.jpg"})
+        self.assertEqual(self.drafts()[0]["imports"][0]["slug"], "filmkveld")
+        self.page.click('.builder-announce [data-action="undo"]')
+        self.assertEqual(self.questions()[1]["question"], "")
+
+    def test_a_tap_fills_the_row_at_the_end(self):
+        self.open_bank(2)
+        self.page.keyboard.type("ELV")  # the final's category, and a question in Kilde
+        self.assertEqual(self.options.count(), 2)
+        self.options.filter(has_text="Nilen").click()
+        self.assertEqual([(q["value"], q["question"]) for q in self.questions()],
+                         [("100", "Lengste elv?"), ("250", ""), ("350", "Verdens lengste?")])
+        self.assertTrue(self.page.is_visible('.ghost [data-action="q-bank"]'))  # a new empty row under it
+
+    def test_only_empty_rows_offer_it(self):
+        button = self.page.locator('[data-action="q-bank"][data-index="1"]')
+        self.assertTrue(self.page.is_hidden('[data-action="q-bank"][data-index="0"]'))
+        self.page.fill('[data-path="categories.0.questions.1.answer"]', "Noe")
+        self.assertTrue(button.is_hidden())
+        self.page.fill('[data-path="categories.0.questions.1.answer"]', "")
+        self.assertTrue(button.is_visible())
+        self.open_bank(1)
+        self.page.keyboard.type("xyzzy")
+        self.assertIn("Ingen treff", self.page.inner_text(".builder-bank-note"))
+        self.page.click('[data-bank="close"]')
+        self.assertEqual(self.page.evaluate("document.activeElement.dataset.action"), "q-bank")
+        self.open_bank(1)
+        self.page.go_back()  # doesn't leave the page locked behind the popup
+        self.page.wait_for_function("!document.querySelector('#builder-bank').open")
+
+    def test_the_bank_cannot_be_fetched(self):
+        self.page.route("**/api/questions", lambda route: route.fulfill(status=500, body="nei"))
+        self.page.click('[data-action="q-bank"][data-index="1"]')
+        self.page.wait_for_selector(".builder-bank-note:has-text('Fikk ikke hentet spørsmålene')")
+
+    def test_a_new_quiz_and_a_new_category_start_with_one_empty_row(self):
+        self.new_draft()
+        rows = self.page.locator(".builder-question")
+        self.assertEqual(rows.count(), 1)
+        self.assertEqual(self.page.input_value(".builder-q-value"), "100")
+        self.assertEqual(self.page.inner_text(".builder-progress"), "Ingen spørsmål ennå")
+        self.page.click('[data-action="cat-add"]')
+        self.assertEqual(rows.count(), 1)
+        self.page.fill(".builder-q-question", "Først?")
+        self.assertEqual(rows.count(), 2)
+        self.assertEqual(self.page.input_value(".ghost .builder-q-value"), "200")
+
+
 class LibraryTest(BrowserTest):
     """The stored quizzes on the start page: searching them, and copying one."""
 

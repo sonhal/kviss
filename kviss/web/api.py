@@ -33,6 +33,20 @@ def api_quizzes():
     return jsonify([summary(q) for q in store().quizzes()])
 
 
+@bp.get("/api/questions")
+def api_questions():
+    """The question bank: every question in the stored quizzes, with where it is. The final has no points or music."""
+    found = []
+    for quiz in store().quizzes():
+        source = {"slug": quiz["slug"], "title": quiz["title"]}
+        found += [{"quiz": source, "category": c["name"], "final": False, "question": q}
+                  for c in quiz["categories"] for q in c["questions"]]
+        if final := quiz.get("final"):
+            found.append({"quiz": source, "category": final["category"], "final": True,
+                          "question": {k: v for k, v in final.items() if k != "category"}})
+    return jsonify(found)
+
+
 @bp.post("/api/quizzes")
 def api_save_quiz():
     try:

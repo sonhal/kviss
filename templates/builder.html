@@ -23,6 +23,7 @@
   <div id="builder" data-save-url="{{ url_for('library.save_built_quiz') }}" data-home-url="{{ url_for('library.build_quiz') }}"
        data-audio-url="{{ url_for('library.build_quiz') }}/lyd/" data-audio-list-url="{{ url_for('media.list_audio') }}"
        data-quizzes-url="{{ url_for('api.api_quizzes') }}"
+       data-questions-url="{{ url_for('api.api_questions') }}"
        data-upload-url="{{ url_for('media.upload_audio') }}"
        data-image-url="{{ url_for('library.build_quiz') }}/bilde/" data-image-list-url="{{ url_for('media.list_images') }}"
        data-image-upload-url="{{ url_for('media.upload_image') }}" data-image-max-mb="{{ image_max_mb }}"
@@ -171,6 +172,23 @@
           <div class="builder-import-target choices choices-row"></div></fieldset>
         <button type="button" class="start" data-import="add-selected" disabled>Legg til spørsmål</button>
         <p class="builder-import-limit" aria-live="polite"></p>
+      </div>
+    </dialog>
+
+    {# --- the question bank: one question from any stored quiz, into an empty row --- #}
+    <dialog id="builder-bank" class="builder-dialog builder-bank-dialog" aria-labelledby="b-bank-title">
+      <div class="builder-dialog-head">
+        <div class="builder-part-name"><h2 id="b-bank-title">Spørsmålsbanken</h2><p class="muted builder-bank-about"></p></div>
+        <button type="button" class="tool" data-bank="close" aria-label="Lukk">✕</button>
+      </div>
+      <div class="builder-bank-search">
+        <label class="builder-field"><span>Søk i alle lagrede kvisser</span>
+          <input type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="b-bank-list"
+                 autocomplete="off" placeholder="Spørsmål, svar, kategori eller kviss"></label>
+        <p class="muted builder-bank-note" aria-live="polite"></p>
+      </div>
+      <div class="builder-dialog-body">
+        <ul id="b-bank-list" class="builder-bank-list" role="listbox" aria-label="Spørsmål i lagrede kvisser"></ul>
       </div>
     </dialog>
 

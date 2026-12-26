@@ -11,7 +11,7 @@ already exists replaces it.** That is how you fix a typo. To keep both, give the
 
 ## Building a quiz in the browser
 
-Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category of five questions (100–500);
+Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category and one empty row (100 points);
 the list under it opens a stored quiz for editing. The form covers everything in [the quiz format](#the-quiz-format):
 the title, categories and questions with their pictures and music, and the final question.
 
@@ -30,6 +30,12 @@ the title, categories and questions with their pictures and music, and the final
   spørsmålet**; the category has the same beside its name. The limits (12 categories, 20 questions in each) turn
   the buttons off. **Angre** in the message that comes up (or Ctrl/⌘+Z outside a text field) undoes these, up to 20
   steps back, while the draft is open.
+- **🔍 in an empty row opens Spørsmålsbanken**: every question in the stored quizzes, the final ones too. Search the
+  questions, answers, categories and quiz titles (each word must be found somewhere), and pick one with a tap, or
+  with ↓ ↑ and Enter. It fills the row with the question, answer, pictures and music (with Start and Slutt), and the
+  row keeps its own points. The same question in several quizzes is listed once. The button goes away when something
+  is written in the row, so nothing is replaced, and **Angre** takes the question out again. Like the ones below,
+  it is an independent copy.
 - **📥 Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
   quizzes by title (drafts in other browsers aren't there), pick one, and either **Legg til hele kategorien** or
   tick questions, choose where they go (a category of the draft, or a new one) and **Legg til**. A ticked question
@@ -101,6 +107,7 @@ curl -u ":$PW" -H 'Content-Type: application/json' --data-binary @fredagskviss.j
 
 curl -u ":$PW" "$URL/api/quizzes"                         # list: slug, title, size, times played
 curl -u ":$PW" "$URL/api/quizzes/fredagskviss" > f.json   # download, edit, upload again
+curl -u ":$PW" "$URL/api/questions"                       # every question in every quiz, with where it is
 curl -u ":$PW" -X DELETE "$URL/api/quizzes/fredagskviss"  # 204; old games keep their copy
 ```
 
