@@ -58,11 +58,13 @@ class HomeTest(BrowserTest):
         self.page.locator(".choice", has_text="Eldste").click()
         self.assertEqual(self.names(), ["Julekviss", "Bølgen", "Årsfest"])
 
-    def test_the_list_fills_a_wide_screen(self):
+    def test_the_page_fills_a_wide_screen(self):
         self.page.set_viewport_size({"width": 2000, "height": 900})
-        table = self.page.locator(".quiz-table-box").bounding_box()
-        # the same margin on both sides, give or take a scrollbar
-        self.assertLess(abs(2000 - table["x"] - table["width"] - table["x"]), 20)
+        for part in (".home-card", ".quiz-table-box"):
+            first = self.page.locator(part).first.bounding_box()
+            last = self.page.locator(part).last.bounding_box()
+            # the same margin on both sides, give or take a scrollbar
+            self.assertLess(abs(2000 - last["x"] - last["width"] - first["x"]), 20, part)
 
     def test_the_host_view_opens_in_a_new_tab(self):
         with self.context.expect_page() as opened:
