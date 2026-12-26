@@ -1,5 +1,6 @@
 # ruff check (CI's Lint job). Run locally: pip install ruff && ruff check .
-# The Debian 12 deploy runs Python 3.11, so don't suggest newer syntax.
+# The image runs Python 3.14, but the code is still checked as 3.11: raising this is its own change, as
+# it turns the TypeAlias annotations in kviss/game into `type` statements, which Pydantic treats differently.
 # No `select`: Ruff's default rules apply, a much larger set since 0.16. A new ruff version (pinned in
 # .github/workflows/ci.yml) can change them, so bump it in its own PR.
 target-version = "py311"

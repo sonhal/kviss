@@ -38,14 +38,17 @@ See [docs/playing.md](docs/playing.md) for every screen and rule.
 
 ## Getting started
 
-You need Python 3.11 or newer.
+You need Python 3.14 and Node 24 (for the quiz builder's TypeScript).
 
 ```bash
 git clone https://github.com/sonhal/kviss.git && cd kviss
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
+npm ci && npm run build      # the browser code in frontend/, bundled into static/build/
 .venv/bin/python app.py
 ```
+
+While you change the TypeScript, `npm run watch` rebuilds the bundle on every save.
 
 Open http://127.0.0.1:8000. Two sample quizzes are loaded on first start, so you can play right away.
 To open it from a phone on the same Wi-Fi, start it with `HOST=0.0.0.0`.
@@ -61,8 +64,8 @@ password `dev`.
 | Pictures | [Pillow](https://python-pillow.org), which turns uploads upright and strips their metadata |
 | Validation | [Pydantic](https://docs.pydantic.dev) models in `schemas.py` |
 | Storage | SQLite |
-| Frontend | Jinja templates, plain CSS and vanilla JavaScript (no build step) |
-| Hosting | Docker image on `ghcr.io/sonhal/kviss`, or systemd behind Caddy |
+| Frontend | Jinja templates and plain CSS; the quiz builder is strict [TypeScript](https://www.typescriptlang.org) in `frontend/`, bundled by [esbuild](https://esbuild.github.io); the other pages are vanilla JavaScript |
+| Hosting | Docker image on `ghcr.io/sonhal/kviss`, behind Caddy |
 
 ## Testing
 
@@ -72,9 +75,10 @@ CI runs these on every pull request:
 ruff check .
 .venv/bin/python -m mypy        # pip install -r requirements-dev.txt
 .venv/bin/python -m unittest discover -s tests -t .
+npm run check                   # tsc (strict) and the esbuild bundle
 ```
 
-The quiz builder also has browser tests, which need Playwright:
+The quiz builder also has browser tests, which need Playwright and the bundle (`npm run build`):
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt && .venv/bin/playwright install chromium
@@ -90,7 +94,7 @@ since the title decides the next release.
 |---|---|
 | [Playing](docs/playing.md) | Every screen, the Daily Double and Final rules, and game-night tips |
 | [Writing quizzes](docs/quizzes.md) | The builder, the JSON format, music and picture questions, the API, and an AI prompt for writing quizzes |
-| [Deploying](docs/deploy.md) | Docker, systemd + Caddy, settings and backups |
+| [Deploying](docs/deploy.md) | Docker, HTTPS with Caddy, settings and backups |
 | [Claude](docs/claude.md) | Letting Claude write and edit quizzes, signed in through Authelia |
 | [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
 | [UI guidelines](docs/ui-guidelines.md) | How the screens should look, read and behave, and the shared parts to build them from |

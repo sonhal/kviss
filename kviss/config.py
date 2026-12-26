@@ -17,7 +17,7 @@ def env_path(name, default):
 
 def app_version():
     """The version shown in the footer: KVISS_VERSION (the Docker image sets it to the release tag), else
-    `git describe` for a git checkout (the systemd deploy), else None."""
+    `git describe` for a git checkout (local development), else None."""
     if version := os.environ.get("KVISS_VERSION"):
         return version
     try:

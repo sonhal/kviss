@@ -8,7 +8,17 @@ updates:
       python-dependencies:
         patterns: ["*"]
 
-  # The python:3.x-slim base image. A new Python here also needs the CI test matrix and docs/deploy.md.
+  # esbuild and TypeScript (package.json), for the frontend build.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-dependencies:
+        patterns: ["*"]
+
+  # The base images: python:3.x-slim, and node:x-slim for the frontend stage. A new Python
+  # here also needs the CI jobs' python-version, and a new Node their node-version.
   - package-ecosystem: docker
     directory: /
     schedule:

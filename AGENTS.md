@@ -1,9 +1,15 @@
 # Working on kviss
 
 - **Run the checks CI runs before pushing:** `ruff check .`, `python -m mypy`
-  (from `requirements-dev.txt`) and `python -m unittest discover -s tests -t .`. Builder JavaScript changes also
-  need the browser tests (`pip install -r requirements-dev.txt`, then
-  `python -m unittest discover -s tests/browser -t .`). A `Dockerfile` change should
+  (from `requirements-dev.txt`), `python -m unittest discover -s tests -t .` and,
+  for the TypeScript in `frontend/`, `npm ci && npm run check` (strict `tsc`,
+  then the esbuild bundle). Builder changes also need the browser tests, which
+  load that bundle (`pip install -r requirements-dev.txt`, `npm run build`,
+  then `python -m unittest discover -s tests/browser -t .`).
+- **Browser code is TypeScript in `frontend/`**, bundled into `static/build/`
+  (not in git, built by the `Dockerfile` and CI). Don't add JavaScript files
+  for new client code, and don't weaken `tsconfig.json` or reach for `any`;
+  name the shape in `types.ts` instead. A `Dockerfile` change should
   also build and start (`docker compose up -d --build`).
 - **Game rules live in `kviss/game`, and only there.** Every change to a game
   is a command (`kviss/game/commands.py`) applied by `apply()` in

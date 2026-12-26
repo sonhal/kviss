@@ -1,0 +1,16 @@
+{
+  "name": "kviss-frontend",
+  "private": true,
+  "description": "The TypeScript for kviss's pages, bundled into static/build/ (docs/adr/0001-architecture-direction.md).",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild frontend/builder/main.ts --bundle --format=iife --target=es2022 --sourcemap --minify --outfile=static/build/builder.js",
+    "watch": "npm run build -- --watch",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
