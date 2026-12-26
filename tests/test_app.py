@@ -115,7 +115,7 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
         resp.close()
         self.assertEqual(self.client.get(f"/media/{self.code}/annen.jpg").status_code, 404)
-        self.assertIn("1 med bilde", self.client.get("/nytt").text)
+        self.assertRegex(self.client.get("/nytt").text, r'data-tags="[^"]*pictures')
 
     def test_standings_share_place_on_tie(self):
         self.judge(0, 0, "correct", 0)
@@ -582,9 +582,9 @@ class KvissTest(unittest.TestCase):
         self.upload({**QUIZ, "title": "Fredagskviss på Bærum", "players": ["Rød", "Blå"]})
         page = self.client.get("/nytt").get_data(as_text=True)
         self.assertIn('href="/nytt/fredagskviss-pa-baerum"', page)
-        self.assertIn("2 kategorier · 3 spørsmål", page)
-        self.assertIn("spilt 1 gang", page)  # the quiz started in setUp
-        self.assertIn("aldri spilt", page)
+        self.assertIn('<td class="wide number">3</td>', page)  # questions
+        self.assertEqual(page.count("Aldri spilt</span></td>"), 1)  # not the quiz started in setUp, which has a date:
+        self.assertRegex(page, r'<td class="date">\d{1,2}\. [a-z]+\.? \d{4}\s+<small>1 gang</small></td>')
         # Suggested players from the quiz are pre-filled; otherwise the last game's players.
         self.assertIn(">Rød\nBlå</textarea>", self.client.get("/nytt/fredagskviss-pa-baerum").get_data(as_text=True))
         self.upload({**QUIZ, "title": "Uten lag"})
@@ -1451,9 +1451,9 @@ class KvissTest(unittest.TestCase):
         page = self.client.get("/nytt/test").get_data(as_text=True)
         self.assertIn('name="final" value="yes" disabled>', page)  # greyed out, with the reason
         self.assertIn("har ikke et finalespørsmål", page)
-        self.assertNotIn("· finale", self.client.get("/nytt").get_data(as_text=True))
+        self.assertNotIn("<td class=\"wide\">Ja</td>", self.client.get("/nytt").get_data(as_text=True))
         self.upload({**QUIZ, "slug": "finale", "final": self.FINAL})
-        self.assertIn("· finale", self.client.get("/nytt").get_data(as_text=True))
+        self.assertIn("<td class=\"wide\">Ja</td>", self.client.get("/nytt").get_data(as_text=True))
         page = self.client.get("/nytt/finale").get_data(as_text=True)
         self.assertIn('name="final" value="yes">', page)  # offered, but the host opts in
         self.assertIn("«Norsk historie»", page)

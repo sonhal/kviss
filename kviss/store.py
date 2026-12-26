@@ -148,7 +148,8 @@ class Store:
             "music": sum(1 for c in data["categories"] for q in c["questions"] if q.get("youtube") or q.get("audio")),
             "pictures": sum(1 for c in data["categories"] for q in c["questions"]
                             if q.get("image") or q.get("answer_image")),
-            "updated_at": row["updated_at"], "plays": row["plays"], "last_played": row["last_played"],
+            "created_at": row["created_at"], "updated_at": row["updated_at"],
+            "plays": row["plays"], "last_played": row["last_played"],
         }
 
     def delete_quiz(self, slug):
