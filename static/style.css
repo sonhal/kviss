@@ -1694,6 +1694,9 @@ a.next-btn { text-decoration: none; }
 .builder-bank-dialog { height: min(48rem, 100dvh - 2rem); }
 .builder-bank-about { margin: 0; }
 .builder-bank-search { padding: 0.8rem 1rem 0.2rem; }
+.builder-bank-filters { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; margin-bottom: 0.4rem; }
+.builder-bank-filters fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.builder-bank-filters legend { padding: 0; margin-bottom: 0.2rem; color: var(--muted); font-size: 14px; }
 .builder-bank-note { min-height: 1.4em; margin: 0; font-size: 14px; }
 .builder-bank-list { list-style: none; margin: 0; padding: 0; }
 .builder-bank-option { justify-content: space-between; margin-bottom: 0.4rem; padding: 0.6rem 0.8rem; border-radius: 6px; background: var(--used); }

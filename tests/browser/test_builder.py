@@ -549,6 +549,31 @@ class BankTest(BrowserTest):
                          [("100", "Lengste elv?"), ("250", ""), ("350", "Verdens lengste?")])
         self.assertTrue(self.page.is_visible('.ghost [data-action="q-bank"]'))  # a new empty row under it
 
+    def test_filter_on_music_and_pictures(self):
+        self.open_bank(1)
+        music = self.page.get_by_role("group", name="Musikk")
+        picture = self.page.get_by_role("group", name="Bilde")
+        note = self.page.locator(".builder-bank-note")
+        music.get_by_role("radio", name="Med").check()
+        self.assertEqual(self.options.count(), 2)  # Tennis? and Haisommer
+        self.assertEqual(note.inner_text(), "2 treff")
+        picture.get_by_role("radio", name="Uten").check()
+        self.assertEqual(self.options.count(), 1)
+        self.assertIn("Tennis?", self.options.inner_text())
+        self.page.fill(".builder-bank-search input", "haisommer")  # together with the search
+        self.assertIn("velg Alle", note.inner_text())
+        picture.get_by_role("radio", name="Med").check()
+        self.assertEqual(self.options.count(), 1)
+        music.get_by_role("radio", name="Uten").check()
+        self.assertEqual(self.options.count(), 0)
+        self.page.fill(".builder-bank-search input", "")
+        picture.get_by_role("radio", name="Uten").check()
+        self.assertEqual(self.options.count(), 5)
+        self.page.click('[data-bank="close"]')
+        self.open_bank(1)  # the next time too
+        self.assertEqual(self.options.count(), 5)
+        self.assertTrue(music.get_by_role("radio", name="Uten").is_checked())
+
     def test_only_empty_rows_offer_it(self):
         button = self.page.locator('[data-action="q-bank"][data-index="1"]')
         self.assertTrue(self.page.is_hidden('[data-action="q-bank"][data-index="0"]'))

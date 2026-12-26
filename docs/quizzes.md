@@ -32,7 +32,8 @@ the title, categories and questions with their pictures and music, and the final
   steps back, while the draft is open.
 - **🔍 in an empty row opens Spørsmålsbanken**: every question in the stored quizzes, the final ones too. Search the
   questions, answers, categories and quiz titles (each word must be found somewhere), and pick one with a tap, or
-  with ↓ ↑ and Enter. It fills the row with the question, answer, pictures and music (with Start and Slutt), and the
+  with ↓ ↑ and Enter. **Musikk** and **Bilde** under the search show only questions with (**Med**) or without
+  (**Uten**) them, and can be combined; they stay as set until the page is reloaded. Picking one fills the row with the question, answer, pictures and music (with Start and Slutt), and the
   row keeps its own points. The same question in several quizzes is listed once. The button goes away when something
   is written in the row, so nothing is replaced, and **Angre** takes the question out again. Like the ones below,
   it is an independent copy.

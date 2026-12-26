@@ -5,9 +5,9 @@
 // The search field is a combobox (as in picker.ts): it keeps the focus, ↓/↑ move through the list, and Enter or a tap picks.
 
 import { remember } from "./actions";
-import { getJson, h, must, targetOf } from "./dom";
+import { choice, getJson, h, must, targetOf } from "./dom";
 import { mediaUrl } from "./files";
-import { fromQuestion, isBlank, MAX_QUESTIONS } from "./form";
+import { fromQuestion, hasPicture, isBlank, MAX_QUESTIONS } from "./form";
 import { finishImport, inDraft, markFresh, noteImport, sameText } from "./importer";
 import { editing, page } from "./page";
 import { MAX_OPTIONS } from "./picker";
@@ -28,6 +28,8 @@ interface Entry {
 let bank: Entry[] | null = null; // once fetched; fetched again each time the popup opens
 let shown: Entry[] = []; // the options in the list
 let active = -1; // the one Enter picks
+// With, without, or both ("") of each. Kept while the page is open, so row after row can be filled with e.g. music.
+const filters = { music: "", picture: "" };
 let target = { ci: 0, qi: 0, value: "" }; // the row to fill
 
 const el = <T extends Element = HTMLElement>(selector: string): T => must<T>(selector, page.bankDialog);
@@ -57,13 +59,16 @@ function entries(questions: BankQuestion[]): Entry[] {
   return [...found.values()];
 }
 
+const allowed = (filter: string, has: boolean): boolean => !filter || (filter === "with") === has;
+const passes = ({ q }: Entry): boolean => allowed(filters.music, Boolean(q.source)) && allowed(filters.picture, hasPicture(q));
+
 // Every word must be somewhere; those with all of them in the question come first, then in the answer too.
 function find(words: string[]): Entry[] {
   const rank = (e: Entry): number => {
     const texts = [e.asked, `${e.asked}\n${e.answered}`, `${e.asked}\n${e.answered}\n${e.about}`];
     return texts.findIndex((text) => words.every((word) => text.includes(word)));
   };
-  return (bank ?? []).map((e) => ({ e, rank: rank(e) })).filter((m) => m.rank >= 0)
+  return (bank ?? []).filter(passes).map((e) => ({ e, rank: rank(e) })).filter((m) => m.rank >= 0)
     .sort((a, b) => a.rank - b.rank).map((m) => m.e);
 }
 
@@ -121,14 +126,16 @@ function renderBank(): void {
   if (!bank) return;
   const words = folded(search().value).text.split(/\s+/).filter(Boolean);
   const found = find(words);
+  const filtered = Boolean(filters.music || filters.picture);
   shown = found.slice(0, MAX_OPTIONS);
   const have = inDraft();
   el(".builder-bank-list").replaceChildren(...shown.map((e, i) => optionEl(e, i, words, have)));
   el(".builder-dialog-body").scrollTop = 0;
   setNote(!bank.length ? "Ingen spørsmål er lagret ennå. Når du lagrer en kviss, finner du spørsmålene igjen her."
-    : !found.length ? "Ingen treff. Prøv færre eller andre ord."
+    : !found.length ? filtered ? "Ingen treff. Prøv andre ord, eller velg Alle for musikk og bilde."
+      : "Ingen treff. Prøv færre eller andre ord."
       : found.length > shown.length ? `Viser ${shown.length} av ${found.length}. Skriv mer for å finne resten.`
-        : words.length ? `${found.length} treff` : "");
+        : words.length || filtered ? `${found.length} treff` : "");
   setActive(words.length && shown.length ? 0 : -1); // Enter takes the best match, but nothing before a search
 }
 
@@ -184,6 +191,17 @@ export function setupBank(): void {
     const option = at?.closest<HTMLElement>(".builder-bank-option");
     if (option) choose(shown[Number(option.dataset.i)]);
   });
+  for (const key of ["music", "picture"] as const) {
+    const group = el(`[data-filter="${key}"]`);
+    group.append(...choice(`builder-bank-${key}`, [
+      { value: "", text: "Alle" }, { value: "with", text: "Med" }, { value: "without", text: "Uten" },
+    ], ""));
+    group.addEventListener("change", (e) => {
+      if (!(e.target instanceof HTMLInputElement)) return;
+      filters[key] = e.target.value;
+      renderBank();
+    });
+  }
   search().addEventListener("input", renderBank);
   search().addEventListener("keydown", (e) => {
     if (e.isComposing) return;
