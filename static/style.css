@@ -1207,7 +1207,7 @@ a.next-btn { text-decoration: none; }
 
 /* --- one line per quiz (/nytt, /lag) or past game (the start page) ---------------- */
 
-.workspace-wide > * { max-width: 1100px; }
+.workspace-wide > *, .workspace-wide > section { max-width: none; } /* the whole width, for a page that is a table */
 .quiz-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.6rem; }
 .search {
   flex: 1 1 260px;
