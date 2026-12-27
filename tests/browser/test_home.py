@@ -9,9 +9,10 @@ class HomeTest(BrowserTest):
     def setUp(self):
         super().setUp()  # saves "Kilde", with 5 questions
         self.codes = {}
+        hosts = {"Julekviss": "Nils", "Bølgen": "Berit"}
         for name, players, day in (("Julekviss", "Ola\nKari", "2026-01-05"), ("Årsfest", "Per\nLiv\nOla", "2026-03-01"),
                                    ("Bølgen", "Åse\nBo", "2026-02-01"), ("Pågår nå", "A\nB", "2026-04-01")):
-            resp = self.client.post("/nytt/kilde", data={"name": name, "players": players}, headers=self.auth)
+            resp = self.client.post("/nytt/kilde", data={"name": name, "players": players, "host": hosts.get(name, "")}, headers=self.auth)
             self.codes[name] = resp.headers["Location"].rsplit("/", 1)[1]
             with sqlite3.connect(self.tmp / "kviss.db") as db:
                 db.execute("UPDATE games SET started_at = ? WHERE name = ?", (f"{day}T18:00:00+00:00", name))
@@ -46,6 +47,12 @@ class HomeTest(BrowserTest):
         self.page.fill("#quiz-search", "")
         self.assertEqual(self.names(), ["Bølgen"])
 
+    def test_hosts_can_be_sorted_and_searched(self):
+        self.heading("Vert").get_by_role("button").click()
+        self.assertEqual(self.names(), ["Årsfest", "Bølgen", "Julekviss"])  # no host sorts first
+        self.page.fill("#quiz-search", "nils")
+        self.assertEqual(self.names(), ["Julekviss"])
+
     def test_the_whole_line_opens_the_results(self):
         self.page.locator("tr", has_text="Bølgen").locator("td.date").click()
         self.page.wait_for_url(f"**/resultat/{self.codes['Bølgen']}")
@@ -54,6 +61,7 @@ class HomeTest(BrowserTest):
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
         self.assertFalse(self.heading("Vinner").is_visible())
+        self.assertFalse(self.heading("Vert").is_visible())
         self.assertTrue(self.page.is_visible("text=🏆 Åse og Bo"))
         self.page.locator(".choice", has_text="Eldste").click()
         self.assertEqual(self.names(), ["Julekviss", "Bølgen", "Årsfest"])

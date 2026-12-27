@@ -37,11 +37,12 @@ CREATE TABLE IF NOT EXISTS games (
     started_at TEXT NOT NULL,
     ended_at   TEXT,                    -- when it was ended early (Avslutt, or a new game); NULL otherwise
     finished_at TEXT,                   -- when the winner was announced; NULL while unfinished (undo clears it)
-    code       TEXT                     -- the game's address: /brett/<code>, /spill/<code>, ... (see new_code)
-    music      TEXT                     -- JSON {"playlist" or "video": YouTube ID, "shuffle": bool}; NULL = none
+    code       TEXT,                    -- the game's address: /brett/<code>, /spill/<code>, ... (see new_code)
+    music      TEXT,                    -- JSON {"playlist" or "video": YouTube ID, "shuffle": bool}; NULL = none
+    host       TEXT                     -- who hosted, as typed when starting; NULL = not given, or an older game
 );
 CREATE INDEX IF NOT EXISTS games_by_quiz ON games (quiz_id);
-PRAGMA user_version = 6;
+PRAGMA user_version = 7;
 """
 
 
@@ -88,6 +89,9 @@ class Store:
             # Version 4 databases have no background music.
             if "music" not in {col["name"] for col in db.execute("PRAGMA table_info(games)")}:
                 db.execute("ALTER TABLE games ADD COLUMN music TEXT")
+            # Version 6 databases don't know who hosted.
+            if "host" not in {col["name"] for col in db.execute("PRAGMA table_info(games)")}:
+                db.execute("ALTER TABLE games ADD COLUMN host TEXT")
             # Up to version 5 a quiz could suggest "players". Games have their own, in games.players.
             db.execute("UPDATE quizzes SET data = json_remove(data, '$.players') "
                        "WHERE json_type(data, '$.players') IS NOT NULL")
@@ -184,12 +188,12 @@ class Store:
     # --- games -------------------------------------------------------------
 
     def start_game(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False, music=None,
-                   draw_starter=False, awards=False):
+                   draw_starter=False, awards=False, host=None):
         """Start a new game, with `daily_doubles` Daily Doubles hidden on the board, and Final Jeopardy
         with a countdown of `final_seconds` (0 = none) if the quiz has a final question. `music` is the
         background music, {"playlist" or "video": YouTube ID, "shuffle": bool}, or None.
         `draw_starter`: the game draws who chooses the first question.
-        `awards`: the game ends with awards, after the podium.
+        `awards`: the game ends with awards, after the podium. `host`: the name of who hosts, or None.
 
         Other games in progress carry on, also those where nothing is scored yet: that may be a lobby with
         players in it, or a first question, on another TV. They end when they are finished or with Avslutt.
@@ -201,10 +205,11 @@ class Store:
             state = new_state(json.loads(quiz["data"]), len(players), daily_doubles, final_seconds, dynamic,
                               draw_starter, awards=awards)
             game_id = db.execute(
-                "INSERT INTO games (quiz_id, quiz, name, players, state, started_at, code, music) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO games (quiz_id, quiz, name, players, state, started_at, code, music, host) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (quiz["id"], quiz["data"], name or None, json.dumps(players, ensure_ascii=False),
-                 json.dumps(state.to_json()), now(), new_code(db), json.dumps(music) if music else None)).lastrowid
+                 json.dumps(state.to_json()), now(), new_code(db), json.dumps(music) if music else None,
+                 host or None)).lastrowid
             return db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
 
     def end_game(self, game_id):
@@ -264,6 +269,11 @@ class Store:
         """The background music of the latest game, or None if it had none."""
         row = self.latest_game()
         return json.loads(row["music"]) if row and row["music"] else None
+
+    def last_host(self):
+        """Who hosted the latest game, or None if it wasn't given."""
+        row = self.latest_game()
+        return row["host"] if row else None
 
     def last_players(self):
         with self._db() as db:

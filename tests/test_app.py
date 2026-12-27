@@ -803,6 +803,43 @@ class KvissTest(unittest.TestCase):
         self.assertIn('value="' + "x" * 81 + '"', page)  # what was typed is kept
         self.assertEqual(self.game.quiz["players"], ["A", "B"])
 
+    def test_host_is_saved_shown_and_suggested(self):
+        self.assertIn('name="host" type="text" maxlength="40" value=""', self.client.get("/nytt/test").get_data(as_text=True))
+        self.start("test", ["C", "D"], host="  Kari <3 ")
+        self.assertEqual(self.game.host, "Kari <3")
+        self.end()
+        home = self.client.get("/").get_data(as_text=True)
+        self.assertIn('title="Kari &lt;3">Kari &lt;3</td>', home)
+        self.assertIn("C D Kari &lt;3", home)  # the text the search looks in
+        self.assertIn("Vert: Kari &lt;3 ·", self.client.get(f"/resultat/{self.code}").get_data(as_text=True))
+        self.assertIn('value="Kari &lt;3"', self.client.get("/nytt/test").get_data(as_text=True))
+        self.make_client()
+        self.assertEqual(self.game.host, "Kari <3")  # it survives a restart
+
+    def test_host_is_optional_and_not_too_long(self):
+        self.start("test", ["C", "D"], host="   ")
+        self.assertIsNone(self.game.host)
+        self.end()
+        self.assertIn('<td class="wide">–</td>', self.client.get("/").get_data(as_text=True))
+        self.assertNotIn("Vert:", self.client.get(f"/resultat/{self.code}").get_data(as_text=True))
+        code = self.code
+        resp = self.start("test", ["C", "D"], host="x" * 41)
+        self.assertEqual(resp.status_code, 400)
+        page = resp.get_data(as_text=True)
+        self.assertIn("Navnet på verten kan være maks 40 tegn", page)
+        self.assertIn('value="' + "x" * 41 + '"', page)  # what was typed is kept
+        self.assertEqual(self.code, code)
+
+    def test_database_from_before_hosts(self):
+        self.end()
+        with sqlite3.connect(self.db) as db:  # as version 6 had it
+            db.execute("ALTER TABLE games DROP COLUMN host")
+            db.execute("PRAGMA user_version = 6")
+        for _ in range(2):  # opening it again doesn't try to add the column twice
+            client = self.make_client()
+            self.assertIsNone(self.game.host)
+            self.assertIn(f'href="/resultat/{self.code}"', client.get("/").get_data(as_text=True))
+
     def test_database_from_before_game_names(self):
         self.db.unlink()
         with sqlite3.connect(self.db) as db:  # the version 1 schema, with a game in progress
@@ -822,7 +859,7 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.game.name, "Test")
         self.assertIn("<h1>Test</h1>", client.get(f"/brett/{self.code}").get_data(as_text=True))
         with sqlite3.connect(self.db) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 7)
         self.make_client()  # opening it again doesn't try to add the column twice
 
     def test_quizzes_lose_their_suggested_players_and_games_keep_theirs(self):
@@ -868,7 +905,7 @@ class KvissTest(unittest.TestCase):
                            (quiz, '["A", "B"]', json.dumps(state), "2026-01-01T20:00:00+00:00", ended))
         self.make_client()
         with sqlite3.connect(self.db) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 7)
             rows = db.execute("SELECT finished_at FROM games ORDER BY id").fetchall()
         self.assertEqual(rows[:3], [("2026-01-01T22:00:00+00:00",), (None,), (None,)])
         self.assertIsNotNone(rows[3][0])  # the current game, played to the end

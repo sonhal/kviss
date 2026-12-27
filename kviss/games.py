@@ -28,6 +28,7 @@ class Game(Queries):
         quiz = {**json.loads(row["quiz"]), "players": json.loads(row["players"])}
         self.data = GameData(quiz, State.from_json(json.loads(row["state"])))
         self.name = row["name"] or quiz["title"]  # games from before names existed: the quiz title
+        self.host = row["host"]  # the name of who hosted, or None
         self.started_at, self.ended_at, self.finished_at = row["started_at"], row["ended_at"], row["finished_at"]
         # Background music, {"playlist" or "video": YouTube ID, "shuffle": bool}, or None.
         # Only the host's browser plays it.
@@ -145,10 +146,10 @@ class Kviss:
         return self.get(self.latest_code) if self.latest_code else None
 
     def start(self, slug, players, name=None, daily_doubles=0, final_seconds=0, dynamic=False,
-              music=None, draw_starter=False, awards=False):
+              music=None, draw_starter=False, awards=False, host=None):
         with self.lock:
             row = self.store.start_game(slug, players, name, daily_doubles, final_seconds, dynamic, music,
-                                        draw_starter, awards)
+                                        draw_starter, awards, host)
             if row is None:
                 return None
             with self._loading:

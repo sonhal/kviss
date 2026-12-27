@@ -35,7 +35,8 @@ def new_game_players(slug):
         players = store().last_players()
         name = f"{chosen['title']} · {datetime.now(settings().tz):%d.%m.%Y}"  # a suggestion the host can change
         music = store().last_music() or {"shuffle": True}
-        return render_template("new_game_players.html", chosen=chosen, name=name, players="\n".join(players),
+        return render_template("new_game_players.html", chosen=chosen, name=name, host=store().last_host() or "",
+                               players="\n".join(players),
                                music=music.get("playlist") or music.get("video", ""), shuffle=music["shuffle"],
                                with_awards=True, with_final=False, final_seconds=store().last_final_seconds() or FINAL_SECONDS)
     try:
@@ -45,6 +46,7 @@ def new_game_players(slug):
                             "Dagens dobbel enn det.")
     except FormError as e:
         return render_template("new_game_players.html", chosen=chosen, name=request.form.get("name", "").strip(),
+                               host=request.form.get("host", "").strip(),
                                players=request.form.get("players", "").strip(), error=str(e),
                                dynamic=request.form.get("dynamic") == "yes",
                                draw_starter=request.form.get("draw_starter") == "yes",
@@ -57,7 +59,7 @@ def new_game_players(slug):
                                final_seconds=request.form.get("final_seconds", FINAL_SECONDS)), 400
     music = {**entry.music, "shuffle": entry.shuffle} if entry.music else None
     game = kviss().start(slug, entry.players, entry.name, entry.daily_doubles, entry.final_seconds, entry.dynamic, music,
-                         entry.draw_starter, entry.awards)
+                         entry.draw_starter, entry.awards, entry.host)
     if game is None:
         abort(404)  # deleted in the meantime
     return redirect(url_for("board.with_music" if game.music else "board.board", code=game.code))

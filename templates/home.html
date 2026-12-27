@@ -65,8 +65,8 @@
     {% if past %}
     {# The same list as on Nytt spill. quizzes.js shows the search, filters and sorting, which do nothing without it. #}
     <div class="quiz-tools">
-      <input type="search" class="search" id="quiz-search" aria-label="Søk etter spill, kviss eller deltaker"
-             placeholder="Søk etter spill, kviss eller deltaker" hidden>
+      <input type="search" class="search" id="quiz-search" aria-label="Søk etter spill, kviss, deltaker eller vert"
+             placeholder="Søk etter spill, kviss, deltaker eller vert" hidden>
     </div>
     <div class="quiz-choices" id="quiz-choices" hidden>
       <fieldset class="choices choices-row">
@@ -89,6 +89,7 @@
           <tr>
             <th scope="col" data-key="title" data-text>Spill</th>
             <th scope="col" class="wide" data-key="winner" data-text>Vinner</th>
+            <th scope="col" class="wide col-host" data-key="host" data-text>Vert</th>
             <th scope="col" class="wide number" data-key="score">Poeng</th>
             <th scope="col" class="wide number col-players" data-key="players">Deltakere</th>
             <th scope="col" class="wide col-status" data-key="played">Spilt</th>
@@ -105,13 +106,14 @@
           {# all questions and the final sorts above all questions without it #}
           {% set values = {"title": g.name, "winner": winner, "score": score if standings else -1000000000,
                            "players": standings|length, "played": 2 if g.finished_at else played / (total or 1),
-                           "started": g.started_at} %}
+                           "started": g.started_at, "host": g.host or ""} %}
           <tr data-values='{{ values|tojson }}' data-tags="{{ "finished" if g.finished_at else "stopped" }}"
-              data-search="{{ g.name }} {{ g.quiz.title }} {{ standings|map(attribute="name")|join(" ") }}">
+              data-search="{{ g.name }} {{ g.quiz.title }} {{ standings|map(attribute="name")|join(" ") }} {{ g.host or "" }}">
             <th scope="row"><a href="{{ url_for('pages.results', code=g.code) }}" title="{{ g.name }}"><span>{{ g.name }}</span>
               {% if g.quiz.title not in g.name %}<small class="wide">{{ g.quiz.title }}</small>{% endif %}
               {% if standings %}<small class="narrow">🏆 {{ winner }} <strong>{{ score }}</strong></small>{% endif %}</a></th>
             <td class="wide" title="{{ winner }}">{{ winner or "–" }}</td>
+            <td class="wide"{% if g.host %} title="{{ g.host }}"{% endif %}>{{ g.host or "–" }}</td>
             <td class="wide number">{{ score if standings else "–" }}</td>
             <td class="wide number">{{ standings|length or "–" }}</td>
             <td class="wide">{% if g.finished_at %}Hele spillet

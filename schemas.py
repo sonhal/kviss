@@ -328,6 +328,7 @@ def _music(value):
 
 class NewGameForm(_Form):
     name: Annotated[str, StringConstraints(strip_whitespace=True)] = ""  # empty = named after the quiz
+    host: Annotated[str, StringConstraints(strip_whitespace=True)] = ""  # who hosts; empty = not given
     dynamic: Checkbox = False
     players: Annotated[list[str], BeforeValidator(_lines)] = Field(default_factory=list, validate_default=True)
     draw_starter: Checkbox = False  # the game draws who chooses the first question
@@ -376,6 +377,13 @@ class NewGameForm(_Form):
         if len(name) > MAX_GAME_NAME:
             raise _fail(f"Navnet på spillet kan være maks {MAX_GAME_NAME} tegn.")
         return name
+
+    @field_validator("host")
+    @classmethod
+    def _host(cls, host):
+        if len(host) > MAX_NAME:
+            raise _fail(f"Navnet på verten kan være maks {MAX_NAME} tegn.")
+        return host
 
     @field_validator("players")
     @classmethod

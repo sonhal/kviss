@@ -17,6 +17,12 @@
     </section>
 
     <section>
+      <label for="host"><h2>Vert</h2></label>
+      <p class="muted">Den som leder spillet. Vises i historikken. Kan stå tomt.</p>
+      <input id="host" name="host" type="text" maxlength="40" value="{{ host }}" autocomplete="off">
+    </section>
+
+    <section>
       <h2>Deltakere</h2>
       <label class="check"><input type="checkbox" name="dynamic" value="yes"{% if dynamic %} checked{% endif %}>
         <span>📱 Dynamiske deltakere med svarknapp <span class="muted">– de melder seg på med mobil eller PC, og den

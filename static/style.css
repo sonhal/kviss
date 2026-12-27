@@ -1243,6 +1243,7 @@ a.next-btn { text-decoration: none; }
 .quiz-table thead .number, .quiz-table .col-final { width: 5.4rem; }
 .quiz-table thead .col-questions { width: 6.3rem; }
 .quiz-table thead .col-players { width: 6.8rem; }
+.quiz-table .col-host { width: 8rem; }
 .quiz-table .col-status { width: 9.6rem; }
 .quiz-table .number { text-align: right; }
 .quiz-table .date { width: 7.8rem; }

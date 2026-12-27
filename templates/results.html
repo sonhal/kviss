@@ -13,7 +13,7 @@
 
 <main class="admin">
   <section>
-    <p class="muted">{% if g.name != g.quiz.title %}Kviss: {{ g.quiz.title }} · {% endif %}Startet {{ g.started_at|when }}
+    <p class="muted">{% if g.name != g.quiz.title %}Kviss: {{ g.quiz.title }} · {% endif %}{% if g.host %}Vert: {{ g.host }} · {% endif %}Startet {{ g.started_at|when }}
       {%- if g.finished_at %}, ferdig {{ g.finished_at|when }}
       {%- elif g.ended_at %}, avsluttet {{ g.ended_at|when }}{% else %} · <span class="gold">pågår</span>{% endif %}
       · {{ g.state.used|length }} av {{ g.total_questions() }} spørsmål spilt</p>

@@ -66,14 +66,15 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
 
 - **Landing page** (`/`, where the home-screen icon opens): the games in progress (usually one), each with its
   standings, a **Fortsett** button back to its board and **Vertsvisning**, which opens the host view in a new tab, a **Nytt spill** button, and **Tidligere spill**, the last 50 games that
-  are over, with their date, winner and how far they got (search by game, quiz or player, show only some of them, or sort by any column). A game is over once its winner is announced (every
+  are over, with their date, winner, host and how far they got (search by game, quiz, player or host, show only some of them, or sort by any column). A game is over once its winner is announced (every
   question played, and the final's podium if it has one), or when it was ended early with **Avslutt spill** on
   the admin page. A game you leave halfway stays in progress until then. **Angre** or **Nullstill spill** on a finished game makes it a game in
   progress again. Pages that need a game send you here when there is no such game.
 - **Nytt spill** (`/nytt`): pick a stored quiz (search by title or category, show only some of them, or sort by any column), then name the game and type the teams or players, one per line,
   or open registration as described above.
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
-  results. Leave it empty to name the game after the quiz. The list shows how
+  results. Leave it empty to name the game after the quiz. **Vert** is who hosts the game, pre-filled with the host
+  of the last game. It is optional, and shows in **Tidligere spill** (on wide screens) and on the results page. The list shows how
   many times each quiz has been played and when. Starting a game leaves the others as they are, so several can
   be played at the same time. End one started by mistake with **Avslutt spill** on its admin page. When the podium is showing, the top bar gets a **Nytt spill** button.
 - **Lag kviss** (`/lag`, linked from the landing page, **Nytt spill**, upload and admin): write a quiz in the
