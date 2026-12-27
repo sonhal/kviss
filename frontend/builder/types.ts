@@ -132,7 +132,7 @@ export interface Problem {
 
 // --- other replies ---
 
-// GET /lag/lyd and GET /lag/bilde
+// GET /api/media/lyd and GET /api/media/bilde
 export interface MediaFile {
   name: string;
   size: number;

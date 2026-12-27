@@ -1235,6 +1235,17 @@ class KvissTest(unittest.TestCase):
         self.assertNotIn("<script>x</script>", page)  # quiz text can't close the script tag
         self.assertEqual(self.client.get("/lag/nope").status_code, 404)
 
+    def test_builder_opens_quizzes_named_like_media_types(self):
+        for title in ("Lyd", "Bilde"):
+            with self.subTest(title=title):
+                saved = self.build({**QUIZ, "title": title})
+                self.assertEqual(saved.status_code, 201)
+                edit = saved.get_json()["edit"]
+                self.assertEqual(edit, f"/lag/{title.lower()}")
+                page = self.client.get(edit)
+                self.assertEqual(page.status_code, 200)
+                self.assertIn('id="builder-source"', page.text)
+
     def test_builder_saves_a_new_quiz(self):
         resp = self.build({**QUIZ, "title": "Bygd kviss"}, replaces=None)
         self.assertEqual(resp.status_code, 201)
@@ -1304,7 +1315,7 @@ class KvissTest(unittest.TestCase):
         self.assertIn('data-audio-url="/lag/lyd/"', self.client.get("/lag").get_data(as_text=True))
 
     def test_builder_lists_the_audio_files(self):
-        self.assertEqual(self.client.get("/lag/lyd").get_json(), [])  # no media folder yet
+        self.assertEqual(self.client.get("/api/media/lyd").get_json(), [])  # no media folder yet
         (self.media / "80s").mkdir(parents=True)
         (self.media / "80s" / "take on me.mp3").write_bytes(b"ID3 song")
         (self.media / "Applaus.wav").write_bytes(b"RIFF")
@@ -1312,7 +1323,7 @@ class KvissTest(unittest.TestCase):
         (self.media / ".upload-123.mp3").write_bytes(b"half")
         self.upload({**QUIZ, "title": "Med musikk", "categories": [{"name": "Musikk", "questions": [
             {"value": 100, "question": "Hvem?", "answer": "a-ha", "audio": "80s/take on me.mp3"}]}]})
-        files = self.client.get("/lag/lyd").get_json()
+        files = self.client.get("/api/media/lyd").get_json()
         self.assertEqual([f["name"] for f in files], ["80s/take on me.mp3", "Applaus.wav"])  # by name, any case
         self.assertEqual(files[0]["quizzes"], ["Med musikk"])
         self.assertEqual(files[1]["quizzes"], [])
@@ -1325,7 +1336,7 @@ class KvissTest(unittest.TestCase):
         quiz = {"quiz": {**QUIZ, "title": "Hemmelig"}}
         self.assertEqual(client.get("/lag").status_code, 401)
         self.assertEqual(client.get("/lag/lyd/song.mp3").status_code, 401)
-        self.assertEqual(client.get("/lag/lyd").status_code, 401)
+        self.assertEqual(client.get("/api/media/lyd").status_code, 401)
         self.assertEqual(client.post("/lag", json=quiz).status_code, 401)
         resp = client.post("/lag", json=quiz, headers={**auth, "Origin": "https://evil.example"})
         self.assertEqual(resp.status_code, 403)

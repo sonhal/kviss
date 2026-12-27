@@ -179,8 +179,8 @@ class ImageRouteTest(AppTestCase):
         self.image("måke.jpg")
         self.post(mp3(), "sang.mp3")
         (self.media / "notes.txt").write_text("x")
-        self.assertEqual([f["name"] for f in self.client.get("/lag/bilde").get_json()], ["make.jpg"])
-        self.assertEqual([f["name"] for f in self.client.get("/lag/lyd").get_json()], ["sang.mp3"])
+        self.assertEqual([f["name"] for f in self.client.get("/api/media/bilde").get_json()], ["make.jpg"])
+        self.assertEqual([f["name"] for f in self.client.get("/api/media/lyd").get_json()], ["sang.mp3"])
         resp = self.client.get("/lag/bilde/make.jpg")
         self.assertEqual((resp.status_code, resp.mimetype), (200, "image/jpeg"))
         self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
@@ -207,7 +207,7 @@ class ImageRouteTest(AppTestCase):
 
     def test_needs_password_and_same_origin(self):
         client = self.make_client(password="s3cret")
-        for url in ("/lag/bilde", "/lag/bilde/make.jpg"):
+        for url in ("/api/media/bilde", "/lag/bilde/make.jpg"):
             self.assertEqual(client.get(url).status_code, 401, url)
         self.assertEqual(self.image(client=client).status_code, 401)
         resp = self.image(client=client, headers={"Origin": "https://evil.example"})

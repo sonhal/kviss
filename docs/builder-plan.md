@@ -117,14 +117,13 @@ server and filters them as the author types.
 The builder's page doesn't have the list of files, and `/lydfiler` only returns HTML. Add a JSON route next to the
 builder's other audio routes:
 
-`GET /lag/lyd` returns `[{ "name": "80s/take on me.mp3", "size": 3145728, "modified": "2026-11-02T18:04:00+00:00",
+`GET /api/media/lyd` returns `[{ "name": "80s/take on me.mp3", "size": 3145728, "modified": "2026-11-02T18:04:00+00:00",
 "quizzes": ["Fredagskviss"] }, ...]`, sorted by name.
 
 - Reuse `media_files()` (`app.py:1295`), which already finds the audio files and the quizzes that use them. Return
   only the name, size, date and quiz titles. The response leaves out disk usage and the on-TV flag.
-- `GET /lag/lyd` without a path doesn't conflict with `GET /lag/lyd/<path:name>` (playback) or `POST /lag/lyd`
-  (upload). Like all routes, it is behind the app password. It is a GET, so the same-origin check for POSTs doesn't
-  apply. It returns only names that the builder can already play through `/lag/lyd/<name>`.
+- Keep the audio and picture lists under `/api/media/` so `GET /lag/<slug>` can open quizzes named Lyd or Bilde.
+  The lists require the app password. Audio playback uses `GET /lag/lyd/<path:name>` and uploads use `POST /lag/lyd`.
 - Unit tests in `tests/test_app.py`: the list matches the media folder, files in subfolders are listed, non-audio
   files aren't, each file shows the quizzes that use it, the route needs the password, and an empty folder gives
   `[]`.
