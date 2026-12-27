@@ -39,7 +39,7 @@ class MusicQuestionTest(BrowserTest):
 
     def start(self, **form):
         resp = self.client.post("/nytt/lyd", data=form, headers=self.auth)
-        self.code = resp.location.rsplit("/", 1)[-1]
+        self.code = resp.location.split("/")[2]
 
     def start_with_devices(self, *names):
         self.start(dynamic="yes")
@@ -48,7 +48,7 @@ class MusicQuestionTest(BrowserTest):
             phone = self.app.test_client()
             phone.post(f"/spill/{self.code}", data={"name": name})
             self.phones.append(phone)
-        self.client.post(f"/brett/{self.code}/start", headers=self.auth)
+        self.client.post(f"/rom/{self.code}/start", headers=self.auth)
 
     def buzz(self, player):
         phone = self.phones[player]
@@ -56,7 +56,8 @@ class MusicQuestionTest(BrowserTest):
         self.assertTrue(phone.post(f"/spill/{self.code}/buzz", data={"turn": turn}).get_json()["mine"])
 
     def open(self, row):
-        self.page.goto(f"/brett/{self.code}/q/0/{row}")
+        self.client.post(f"/rom/{self.code}/sporsmal/0/{row}", headers=self.auth)
+        self.page.goto(f"/rom/{self.code}/sporsmal/0/{row}")
         self.page.evaluate("window.samePage = true")
 
     def play(self):
@@ -96,7 +97,7 @@ class MusicQuestionTest(BrowserTest):
         self.play()
         self.buzz(0)
         at = self.stopped()
-        self.page.click("a.reveal")
+        self.page.click("button.reveal")
         self.assert_resumed_from(at)
         self.assertTrue(self.page.locator(".clue-answer").is_visible())
         self.page.click("[data-contestant] .bad")
@@ -123,7 +124,7 @@ class MusicQuestionTest(BrowserTest):
         self.assertTrue(self.page.get_by_role("button", name="Liv feil").is_disabled())
         self.page.click(".music-play")
         at = self.stopped()
-        self.page.click("a.reveal")
+        self.page.click("button.reveal")
         self.assert_resumed_from(at)
 
     def test_a_clip_never_played_or_played_to_its_end_stays_silent(self):
@@ -135,7 +136,7 @@ class MusicQuestionTest(BrowserTest):
         self.assertTrue(self.page.evaluate("clip.paused"))
         self.page.click(".music-play")
         self.page.wait_for_function("clip.paused && clip.currentTime >= 6")
-        self.page.click("a.reveal")
+        self.page.click("button.reveal")
         self.page.wait_for_timeout(300)
         self.assertTrue(self.page.evaluate("clip.paused"))
 

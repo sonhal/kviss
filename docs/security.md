@@ -58,21 +58,21 @@
 - Builder drafts are stored unencrypted in the browser's `localStorage`, outside the password. Anyone who can use
   that browser profile can read them, so on a shared computer, save or delete drafts when you're done.
 - Background music: only the ID of a playlist or video (`A-Z a-z 0-9 _ -`) is kept from the link the host pastes, so it can't point
-  the player at anything else. `/brett/<code>/musikk` shows the game in a frame on the same origin. If your proxy sends
+  the player at anything else. `/rom/<code>/musikk` shows the game in a frame on the same origin. If your proxy sends
   `X-Frame-Options: DENY` or a CSP with `frame-ancestors 'none'`, that page falls back to the board without music; use `SAMEORIGIN` or `'self'`.
 - A `youtube` value must be exactly an 11-character ID (`A-Z a-z 0-9 _ -`), so the quiz file can't point the
-  player at anything else. `/media/<code>/` serves only the audio files and pictures that game's quiz names, from
+  player at anything else. `/files/games/<code>/` serves only the audio files and pictures that game's quiz names, from
   inside the `media/` folder, and is behind the same password as everything else, so the players' phones can't load
-  them (the final's pictures are never sent to the phones at all). The builder's **▶ Test** uses `/lag/lyd/`, which
+  them (the final's pictures are never sent to the phones at all). The builder's **▶ Test** uses `/files/audio/`, which
   serves any audio file (`.mp3`, `.m4a`, `.aac`, `.wav`) in `media/`, so a clip can be heard before the quiz is
-  saved, and its picture previews use `/lag/bilde/`, which serves any picture (`.jpg`, `.jpeg`, `.png`, `.webp`,
+  saved, and its picture previews use `/files/images/`, which serves any picture (`.jpg`, `.jpeg`, `.png`, `.webp`,
   `.gif`). Both are behind the password too, refuse other file types, and can't reach outside the folder.
 - Every response has `X-Content-Type-Options: nosniff`, so a browser uses the type the server sends (taken from the
   extension, which an upload sets from the file's contents) and never guesses another one from the bytes. SVG is
   never accepted as a picture: an SVG opened on its own is a page on kviss's origin that can run scripts.
-- **Audio uploads** (`POST /lag/lyd`, the builder's **📁 Last opp lydfil**) need the password and pass the same-origin
-  check. It is the only route that accepts bodies over 1 MB, up to 25 MB, and it checks the size again while it
-  copies the file. The file's type is decided from its contents (`audio.py`: MP3 and ADTS frame headers, the RIFF/WAVE
+- **Audio uploads** (`POST /api/media/lyd`, the builder's **📁 Last opp lydfil**) need the password and pass the same-origin
+  check. The mixed uploader at `POST /api/media` and the fallback form at `POST /media` use the same checks.
+  Audio files can be up to 25 MB. The server checks the size again while copying the file. The file's type is decided from its contents (`audio.py`: MP3 and ADTS frame headers, the RIFF/WAVE
   header, the MP4 box tree with an AAC sound track), never from its name or the browser's `Content-Type`, so the
   media folder only gets audio, stored with the extension that matches. The stored name is made from the uploaded
   name by the same rules as quiz slugs (`a-z 0-9 -` only), so it can't contain a path. An upload never overwrites a
@@ -80,7 +80,7 @@
   refused upload leaves nothing behind. There is no quota unless `KVISS_MEDIA_MAX_MB` is set: without it, anyone
   with the password can fill the disk 25 MB at a time. Werkzeug buffers uploads over 500 kB in a temporary file (in
   `/tmp`, which is memory in the Docker setup).
-- **Picture uploads** (`POST /lag/bilde`, the builder's **📁 Last opp bilde**, and pictures on **Mediefiler**) follow
+- **Picture uploads** (`POST /api/media/bilde`, the builder's **📁 Last opp bilde**, and pictures on **Mediefiler**) follow
   the same rules, up to 20 MB, and are then **decoded and written anew** with Pillow (`images.py`) instead of being
   stored as they came:
   - Only Pillow's JPEG, PNG, WebP and GIF decoders are tried (`Image.open(formats=…)`). Pillow can read dozens of
@@ -95,7 +95,7 @@
   - Pictures copied into `media/` by hand are served as they are, with their metadata, since nothing converts them.
   - Pillow is a C library and has had security fixes for its decoders; keep it updated (`pip install -r
     requirements.txt`, or rebuild the Docker image) like the rest of the dependencies.
-- **Renaming and deleting media files** (`/mediefiler`) is behind the password and the same-origin check. The posted
+- **Renaming and deleting media files** (`/media`) is behind the password and the same-origin check. The posted
   name must be one of the files the page lists (audio files and pictures in `media/`, no hidden files), so a hand-made request
   can't reach another file or outside the folder. A new name is cleaned to `a-z 0-9 -`, keeps the folder and
   extension, and is claimed with `O_EXCL`, so it never replaces another file. A file a stored quiz or a game in

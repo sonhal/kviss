@@ -489,12 +489,20 @@ def _close_lobby(game: GameData, cmd: CloseLobby, ctx: Context) -> None:
 
 def _show(game: GameData, cmd: Show, ctx: Context) -> None:
     live = game.live
+    if cmd.expected is not None and live.current != Shown(cmd.expected):
+        raise Stale("the TV moved to another question")
+    if cmd.turn and cmd.turn != live.turn:
+        raise Stale("the buzzer turn is over")
+    if cmd.tile is not None and (game.question(cmd.tile) is None or game.is_used(cmd.tile)):
+        raise Stale("no such question, or it is already played")
     current = None if cmd.tile is None else Shown(cmd.tile, cmd.test)
+    if cmd.reveal and (current is None or live.current != current):
+        raise Stale("only the current question can be revealed")
     if current != live.current:
         live.current = current
         live.revealed = False
         _new_turn(game, ctx)
-    if live.turn and cmd.reveal:
+    if cmd.reveal:
         live.revealed = True
 
 
@@ -525,15 +533,16 @@ def _judge(game: GameData, cmd: Judge, ctx: Context) -> None:
     q = game.question(tile)
     if q is None or tile in state.used:
         raise Stale("no such question, or it is already played")
+    if live.current and live.current.tile != tile:
+        raise Stale("another question is on the TV")
     if cmd.turn and cmd.turn != live.turn:
         raise Stale("judged a buzzer turn that is over")
     if game.is_daily_double(tile):
         _judge_daily_double(game, cmd, ctx)
-        return
-    if game.room and (live.current != Shown(tile) or not cmd.turn
+    elif game.room and (live.current != Shown(tile) or not cmd.turn
                       or (cmd.result != "nobody" and cmd.player != live.buzzer)):
         raise Stale("not the player who buzzed, or not the question on the TV")
-    if cmd.result == "nobody":
+    elif cmd.result == "nobody":
         _checkpoint(game, ctx)
         state.used[tile] = None
     else:
@@ -550,6 +559,9 @@ def _judge(game: GameData, cmd: Judge, ctx: Context) -> None:
         else:
             state.scores[player] -= q["value"]
             state.wrong.setdefault(tile, []).append(player)
+    if tile in state.used:
+        live.current = None
+        live.revealed = False
     _new_turn(game, ctx)
 
 
@@ -588,8 +600,7 @@ def _undo(game: GameData, cmd: Undo, ctx: Context) -> None:
         raise Stale("nothing to undo")
     game.state.restore(game.state.history.pop())
     game.state.awards_shown = 0
-    game.live.current = None
-    _new_turn(game, ctx)
+    game.live = Live()
 
 
 def _reset(game: GameData, cmd: Reset, ctx: Context) -> None:
@@ -601,8 +612,7 @@ def _reset(game: GameData, cmd: Reset, ctx: Context) -> None:
     game.state.draw_starter = old.draw_starter
     game.state.awards = old.awards
     _draw_starter(game.state, ctx.rng)
-    game.live.current = None
-    _new_turn(game, ctx)
+    game.live = Live()
 
 
 def _final_step(game: GameData, phase: FinalPhase, to: FinalPhase, ctx: Context) -> bool:
@@ -772,14 +782,14 @@ def _host_actions(game: GameData, now: datetime) -> Iterator[str]:
         yield "undo"
     if state.awards_shown < len(game.awards()):
         yield "reveal_award"
-    # A Daily Double's bet and its verdict don't depend on what the TV shows, and neither does a verdict in a game
-    # without the players' devices. With devices, a verdict needs the open buzzer turn of the question on the TV.
+    # While a question is on the TV only its verdict can be applied.
     unused = [t for t in game.tiles() if not game.is_used(t)]
     doubles = [t for t in unused if game.is_daily_double(t)]
     if any(game.wager(t) is None for t in doubles):
         yield "place_wager"
-    if (any(game.wager(t) is not None for t in doubles)
-            or (live.turn if game.room else len(doubles) < len(unused))):
+    candidates = [live.current.tile] if live.current else unused
+    if any(game.wager(t) is not None if game.is_daily_double(t) else (live.turn or not game.room)
+           for t in candidates):
         yield "judge"
     final = state.final
     if final is None or not game.board_done():

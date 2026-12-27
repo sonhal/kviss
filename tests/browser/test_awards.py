@@ -10,11 +10,11 @@ class AwardsTest(BrowserTest):
         self.client.post("/nytt/kilde", data={"players": "Ada\nBo", "awards": "yes"}, headers=self.auth)
         game = self.app.config["KVISS"].latest()
         for c, r in TILES:
-            self.client.post(f"/brett/{game.code}/q/{c}/{r}/judge", headers=self.auth,
+            self.client.post(f"/rom/{game.code}/sporsmal/{c}/{r}/judge", headers=self.auth,
                              data={"result": "correct", "player": "0"})
         total = len(game.awards())
         self.assertGreater(total, 1)
-        self.page.goto(f"/brett/{game.code}")
+        self.page.goto(f"/rom/{game.code}/brett")
         self.page.wait_for_selector("button.next-btn:not([hidden])")
         self.assertFalse(self.page.is_visible(".awards-btn"))  # not before the winner
         self.page.click("button.next-btn")
@@ -40,16 +40,16 @@ class AwardsTest(BrowserTest):
         self.page.fill("#name", "Ada")
         self.page.click(".start")
         self.page.wait_for_selector(".buzzer")
-        self.client.post(f"/brett/{game.code}/start", headers=self.auth)
+        self.client.post(f"/rom/{game.code}/start", headers=self.auth)
         for c, r in TILES:
-            self.client.get(f"/brett/{game.code}/q/{c}/{r}", headers=self.auth)
+            self.client.post(f"/rom/{game.code}/sporsmal/{c}/{r}", headers=self.auth)
             with self.page.expect_response("**/buzz"):
                 self.page.click(".buzzer:not(:disabled)")
-            self.client.post(f"/brett/{game.code}/q/{c}/{r}/judge", headers=self.auth,
+            self.client.post(f"/rom/{game.code}/sporsmal/{c}/{r}/judge", headers=self.auth,
                              data={"result": "correct", "player": "0", "turn": game.turn})
         self.page.wait_for_function("document.querySelector('.turn-status').textContent === 'Spillet er ferdig'")
         self.assertEqual(self.page.locator("[data-awards] .award").count(), 0)
-        self.client.post(f"/brett/{game.code}/utmerkelser", data={"number": "1"}, headers=self.auth)
+        self.client.post(f"/rom/{game.code}/utmerkelser", data={"number": "1"}, headers=self.auth)
         self.page.wait_for_selector("[data-awards] .award")
         self.assertEqual(self.page.text_content("[data-awards] .award-title"), game.awards()[0].title)
         self.assertFalse(self.page.is_visible(".buzzer"))

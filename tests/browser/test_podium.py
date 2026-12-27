@@ -10,10 +10,10 @@ class PodiumTest(BrowserTest):
         self.client.post("/nytt/kilde", data={"players": "\n".join(names)}, headers=self.auth)
         code = self.app.config["KVISS"].latest().code
         for c, r in [(0, 0), (0, 1), (1, 0), (1, 1), (1, 2)]:
-            self.client.post(f"/brett/{code}/q/{c}/{r}/judge", headers=self.auth, data={"result": "nobody"})
+            self.client.post(f"/rom/{code}/sporsmal/{c}/{r}/judge", headers=self.auth, data={"result": "nobody"})
         for i, score in enumerate(scores):
-            self.client.post(f"/brett/{code}/adjust", headers=self.auth, data={"player": str(i), "delta": str(score)})
-        self.page.goto(f"/brett/{code}")
+            self.client.post(f"/rom/{code}/admin/adjust", headers=self.auth, data={"player": str(i), "delta": str(score)})
+        self.page.goto(f"/rom/{code}/brett")
         self.page.wait_for_selector(".next-btn:not([hidden])")
 
     def shown(self):

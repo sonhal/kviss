@@ -45,5 +45,5 @@ export class MediaList {
 export const audioFiles = new MediaList(() => page.urls.audioList);
 export const imageFiles = new MediaList(() => page.urls.imageList);
 
-// A file in the media folder, as /lag/lyd/ and /lag/bilde/ serve it.
+// A file in the media folder, as /files/audio/ and /files/images/ serve it.
 export const mediaUrl = (base: string, name: string): string => base + name.split("/").map(encodeURIComponent).join("/");

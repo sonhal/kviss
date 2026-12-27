@@ -10,7 +10,7 @@ class QuestionPictureTest(BrowserTest):
     def open_answer(self, width, height, **question):
         """The first question, with its answer revealed, on a screen of this size."""
         # An SVG drawn by the browser saves the test from needing real picture files.
-        self.page.route("**/media/**/*.png", lambda route: route.fulfill(
+        self.page.route("**/files/games/**/*.png", lambda route: route.fulfill(
             content_type="image/svg+xml", body=SVG.format(3000, 2000, "orange")))
         self.api_save({"title": "Bilder", "categories": [
             {"name": "Musikk", "questions": [{"value": 100, "question": "Hvilken sang?",
@@ -18,11 +18,12 @@ class QuestionPictureTest(BrowserTest):
         self.client.post("/nytt/bilder", data={"players": "Andrea\nBo\nCecilie"}, headers=self.auth)
         code = self.app.config["KVISS"].latest().code
         self.page.set_viewport_size({"width": width, "height": height})
-        self.page.goto(f"/brett/{code}/q/0/0")
-        self.page.click("a.reveal")
+        self.client.post(f"/rom/{code}/sporsmal/0/0", headers=self.auth)
+        self.page.goto(f"/rom/{code}/sporsmal/0/0")
+        self.page.click("button.reveal")
         self.page.wait_for_function("""() => {
           const img = document.querySelector('.clue-answer .clue-image');
-          return img.complete && img.naturalWidth && document.getAnimations().every((a) => a.playState !== 'running');
+          return !img.parentElement.hidden && img.complete && img.naturalWidth && document.getAnimations().every((a) => a.playState !== 'running');
         }""")
 
     def box(self, selector):
@@ -73,4 +74,4 @@ class QuestionPictureTest(BrowserTest):
         self.assertLessEqual(picture["y"] + picture["height"], judge["y"] + 1)  # scrolling rounds to whole pixels
         self.assert_buttons_work()
         self.page.click('.judge button[aria-label="Bo riktig"]')
-        self.page.wait_for_url(lambda url: "/q/" not in url)
+        self.page.wait_for_url(lambda url: "/sporsmal/" not in url)

@@ -122,7 +122,7 @@ class BrowserTest(unittest.TestCase):
         draft = {"id": draft_id, "origin": origin, "originTitle": None, "updated": "2026-01-01T00:00:00Z",
                  "quiz": self.form(quiz)}
         self.page.evaluate("d => localStorage.setItem('kviss.utkast', JSON.stringify([d]))", draft)
-        self.page.goto(f"/lag#utkast/{draft_id}")
+        self.page.goto(f"/kviss#utkast/{draft_id}")
         self.page.reload()
         self.page.wait_for_selector("#builder-editor:not([hidden])")
 
@@ -136,7 +136,7 @@ class BrowserTest(unittest.TestCase):
         self.page.click(".builder-part-done")
         self.page.wait_for_selector("#builder-part", state="hidden")
 
-    def open_builder(self, path="/lag"):
+    def open_builder(self, path="/kviss"):
         self.page.goto(path)
         self.page.wait_for_selector("#builder:not([hidden])")
 

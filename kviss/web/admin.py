@@ -26,21 +26,21 @@ def latest_admin():
     return render_template("admin.html", past=[])
 
 
-@bp.get("/admin/<code>")
+@bp.get("/rom/<code>/admin")
 def admin():
     current_game(allow_lobby=True)
     past = [Game(row) for row in store().games()]
     return render_template("admin.html", past=past)
 
 
-@bp.post("/brett/<code>/adjust")
+@bp.post("/rom/<code>/admin/adjust")
 def adjust():
     change = form(AdjustForm)
     run(current_game(), AdjustScore(player=change.player, delta=change.delta))
     return redirect(url_for("admin.admin"))
 
 
-@bp.post("/brett/<code>/undo")
+@bp.post("/rom/<code>/admin/undo")
 def undo():
     game = current_game()
     target = form(UndoForm).next
@@ -48,7 +48,7 @@ def undo():
     return redirect(url_for(UNDO_TARGETS[target]))
 
 
-@bp.post("/brett/<code>/reset")
+@bp.post("/rom/<code>/admin/reset")
 def reset():
     game = current_game()
     form(ConfirmForm)
@@ -56,7 +56,7 @@ def reset():
     return redirect(url_for("board.board"))
 
 
-@bp.post("/admin/<code>/ny-enhet/<int:player>")
+@bp.post("/rom/<code>/admin/ny-enhet/<int:player>")
 def invite_device(player):
     """A one-time link that moves a player to a new device. Only this page ever shows the link's secret: the game
     keeps its hash, so the host makes a new link rather than finding this one again."""
@@ -75,7 +75,7 @@ def invite_device(player):
     return resp
 
 
-@bp.post("/brett/<code>/avslutt")
+@bp.post("/rom/<code>/avslutt")
 def end_game():
     """End a game in progress without starting a new one. It moves to the history."""
     game = current_game(allow_lobby=True)

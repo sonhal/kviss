@@ -1,4 +1,4 @@
-// The quiz builder (/lag): write a quiz in the browser, then save it to the server.
+// The quiz builder (/kviss): write a quiz in the browser, then save it to the server.
 // Drafts live in localStorage while they are being written (drafts.ts); the editor shows one
 // at a time (render.ts, actions.ts), and saving sends it to the server (save.ts).
 //
@@ -61,7 +61,7 @@ function start(root: HTMLElement): void {
     }
   });
 
-  // /lag/<slug>: continue the draft already made from that quiz, or start one from it.
+  // /kviss/rediger/<slug>: continue the draft already made from that quiz, or start one from it.
   const source = page.source;
   if (source && !location.hash) {
     let draft = drafts.find((d) => d.origin === source.slug);

@@ -1,5 +1,5 @@
-// The media files page (/mediefiler). Without this script the page is plain forms; with it, deleting asks
-// first, and uploads go one file at a time to /mediefiler/fil with progress, then the list is refreshed in place.
+// The media files page (/media). Without this script the page is plain forms; with it, deleting asks
+// first, and uploads go one file at a time to /api/media with progress, then the list is refreshed in place.
 (() => {
   "use strict";
 

@@ -2,7 +2,7 @@
 
 Quizzes (title, categories, questions) are stored in a SQLite database and can be
 played again and again with different players. Quizzes are added as JSON through
-the API (/api/quizzes), uploaded or built in the browser (/last-opp, /lag), or with
+the API (/api/quizzes), uploaded or built in the browser (/kviss/importer, /kviss), or with
 the `import` command. The host picks a quiz on /nytt, then enters players
 or opens registration for players with their own devices.
 

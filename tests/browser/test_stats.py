@@ -12,7 +12,7 @@ class StatsTest(BrowserTest):
             code = self.app.config["KVISS"].latest().code
             tiles = [(0, 0), (0, 1), (1, 0), (1, 1), (1, 2)]
             for (c, r), player in zip(tiles, scorers):
-                self.client.post(f"/brett/{code}/q/{c}/{r}/judge", headers=self.auth,
+                self.client.post(f"/rom/{code}/sporsmal/{c}/{r}/judge", headers=self.auth,
                                  data={"result": "correct", "player": str(player)})
 
     def test_ticking_a_player_filters_at_once(self):

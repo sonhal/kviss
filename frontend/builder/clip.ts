@@ -1,7 +1,7 @@
 // Testing a clip: ▶ Test plays it as the question screen will, from Start, stopping at Slutt.
 // One clip at a time. YouTube plays in the same invisible player as in the game (the embed shows
 // the title), so a video the owner won't allow outside YouTube fails here too, with the same
-// message. Audio files come from /lag/lyd/, which serves any file in the media folder: /media/
+// message. Audio files come from /files/audio/, which serves any file in the media folder: /files/games/
 // only serves the files of the game on the TV.
 
 import { h, must, say } from "./dom";

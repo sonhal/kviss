@@ -158,9 +158,13 @@ Open `https://kviss.example.com`. The browser asks for a login: the username can
 password is `KVISS_PASSWORD` from `.env`.
 
 Audio uploads are up to 25 MB. Caddy has no limit on request bodies by default; if your Caddyfile sets one
-(`request_body { max_size … }`), allow at least 26 MB for `/lag/lyd`.
+(`request_body { max_size … }`), allow at least 26 MB for `/api/media`, `/api/media/lyd`, `/api/media/bilde`
+and the HTML upload form at `/media`.
 
-**Adding or changing quizzes:** build them in the quiz builder (`/lag`), or upload them through the API
+When upgrading from the old host URLs, deploy between games. Reopen the TV and host views from the
+app and update any [upload scripts](adr/0002-url-ownership.md#switching-over). The player matcher stays the same.
+
+**Adding or changing quizzes:** build them in the quiz builder (`/kviss`), or upload them through the API
 ([quizzes.md](quizzes.md)). No restart is needed.
 
 ## Settings

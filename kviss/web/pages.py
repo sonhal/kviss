@@ -17,7 +17,7 @@ def home():
                            latest=kviss().latest())
 
 
-@bp.get("/resultat/<code>")
+@bp.get("/rom/<code>/resultat")
 def results():
     game = g.get("game")
     if game is None:

@@ -7,7 +7,7 @@
   {% include "_final_question.html" %}
   <p class="finale-help">Lever svaret på din egen enhet før tiden går ut.</p>
   {% endif %}
-  <div class="finale-bets" data-final-phase="{{ phase }}" data-live-url="{{ url_for('board.board_live') }}">
+  <div class="finale-bets" data-final-phase="{{ phase }}" data-live-url="{{ url_for('game_api.board_live') }}">
     <ul class="finale-teams">
       {% for p in game.final_players() %}
       <li data-final-player="{{ p }}">

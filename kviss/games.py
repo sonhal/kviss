@@ -32,7 +32,7 @@ class Game(Queries):
         # Background music, {"playlist" or "video": YouTube ID, "shuffle": bool}, or None.
         # Only the host's browser plays it.
         self.music = json.loads(row["music"]) if row["music"] else None
-        self.media_files = quiz_media(quiz)  # the only files /media/ serves
+        self.media_files = quiz_media(quiz)  # the only files /files/games/ serves
         self.lock = threading.RLock()
         # A counter that changes whenever anything a viewer sees changes (the host view polls it).
         self.version = secrets.randbelow(1 << 30)
@@ -102,7 +102,7 @@ class Game(Queries):
             players_changed = new.players != old.players
             if new.state != old.state or players_changed:
                 self._save(new, players=new.players if players_changed else None)
-            elif new.live.current != old.live.current or new.live.buzzer != old.live.buzzer:
+            elif new.live != old.live:
                 self.version += 1
             self.data = new
 

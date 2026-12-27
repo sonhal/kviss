@@ -4,11 +4,12 @@
 |---|---|
 | pages | the start page, results, stats |
 | players | the players' devices (/spill): the only pages without the host password |
-| board | the TV (/brett): lobby, board, questions, Daily Doubles, Final Jeopardy, a game's media |
-| host | the host's private view (/vert) |
+| board | the TV (/rom/<code>/brett): lobby, board, questions, Daily Doubles, Final Jeopardy, a game's media |
+| host | the host's private view (/rom/<code>/vert) |
 | admin | scores by hand, undo, reset, ending a game |
 | library | starting a game, uploading quizzes, the quiz builder |
 | media | the media folder: previews, uploads, the media page |
+| game_api | host game snapshots and commands |
 | api | the JSON API for the quiz library |
 | mcp | the MCP endpoint for Claude (/mcp), only when it is configured (docs/claude.md) |
 """
@@ -31,7 +32,7 @@ from ..game import CommandError, Forbidden, Refused, Tile
 from ..games import Kviss
 from ..quizzes import load_quiz
 from ..store import Store
-from . import admin, api, board, host, library, media, pages, players
+from . import admin, api, board, game_api, host, library, media, pages, players
 from . import mcp as mcp_blueprint
 from .common import Settings, newer_game
 
@@ -86,7 +87,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                                             media_max=media_max_mb * 1024 * 1024 if media_max_mb else None,
                                             tz=tz, version=app_version())
 
-    for blueprint in (pages.bp, players.bp, board.bp, host.bp, admin.bp, library.bp, media.bp, api.bp):
+    for blueprint in (pages.bp, players.bp, board.bp, host.bp, admin.bp, library.bp, media.bp, api.bp, game_api.bp):
         app.register_blueprint(blueprint)
     if mcp is not None:
         mcp_blueprint.setup(app, kviss, mcp, app.config["KVISS_SETTINGS"].version)
@@ -144,7 +145,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
 
     # Every page of a game has its code in the URL. This loads the game before the view runs (g.game,
     # None for an unknown code), and url_for fills in the code from there, so a page links to the
-    # same game's pages without naming it: url_for("board.board") on /vert/ATGH gives /brett/ATGH.
+    # same game's pages without naming it: url_for("board.board") on /rom/ATGH/vert gives /rom/ATGH/brett.
     @app.url_value_preprocessor
     def load_game(endpoint, values):
         if values and "code" in values:
@@ -162,7 +163,7 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         ctx = {"game": game, "quiz": game.quiz if game else {"title": "Kviss"},
                "game_name": game.name if game else "Kviss", "newer": None, "newer_poll": None}
         if game and request.endpoint in NEWER_GAME_PAGES:
-            ctx["newer"], ctx["newer_poll"] = newer_game(game), url_for("board.newer_game_banner")
+            ctx["newer"], ctx["newer_poll"] = newer_game(game), url_for("game_api.newer_game_banner")
         return ctx
 
     return app

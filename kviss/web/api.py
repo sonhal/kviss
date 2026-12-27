@@ -3,7 +3,7 @@ up to the proxy in front."""
 
 import json
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, jsonify, request, url_for
 
 from schemas import ConfigError
 
@@ -50,6 +50,11 @@ def api_questions():
 
 @bp.post("/api/quizzes")
 def api_save_quiz():
+    # Imports replace by slug. The editor carries the draft origin and needs a conflict response.
+    if request.args.get("mode") == "editor":
+        return save_built_quiz()
+    if "mode" in request.args:
+        return api_error("unknown save mode", 400)
     try:
         data = json.loads(request.get_data())
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
@@ -79,3 +84,28 @@ def api_delete_quiz(slug):
     if not store().delete_quiz(slug):
         return api_error(f"no quiz {slug!r}", 404)
     return Response(status=204)
+
+
+def save_built_quiz():
+    """Body: {"quiz": {...}, "replaces": slug of the quiz the draft was opened from, or null,
+    "overwrite": true to replace another quiz that has the same slug}.
+
+    400 lists every problem with where it is, 409 means the save would replace a quiz the
+    draft wasn't made from (the page asks first), 200/201 is saved.
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("replaces") or "", str):
+        return api_error("expected a JSON object with a 'quiz'", 400)
+    try:
+        quiz = validate_quiz(body.get("quiz"), kviss().media_dir)
+    except ConfigError as e:
+        return jsonify(error=str(e), problems=[{"message": m, "location": loc}
+                                               for m, loc in zip(e.problems, e.locations)]), 400
+    existing = store().quiz(quiz["slug"])
+    if existing and quiz["slug"] != body.get("replaces") and body.get("overwrite") is not True:
+        return jsonify(error=f"a quiz with the slug {quiz['slug']!r} already exists",
+                       conflict={"slug": existing["slug"], "title": existing["title"]}), 409
+    created = store().save_quiz(quiz)
+    return jsonify(slug=quiz["slug"], title=quiz["title"], created=created,
+                   start=url_for("library.new_game_players", slug=quiz["slug"]),
+                   edit=url_for("library.edit_quiz", slug=quiz["slug"])), 201 if created else 200

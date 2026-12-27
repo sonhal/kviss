@@ -1,4 +1,4 @@
-"""Picture questions: images.py's conversion, the builder's POST /lag/bilde and the pictures on /mediefiler."""
+"""Picture questions: images.py's conversion, the builder's POST /api/media/bilde and the pictures on /media."""
 
 import io
 import os
@@ -146,7 +146,7 @@ def picture_quiz(title, image=None, answer_image=None, final=None):
 
 class ImageRouteTest(AppTestCase):
     def image(self, filename="måke.jpg", data=None, **kwargs):
-        return self.post(photo(size=(800, 600)) if data is None else data, filename, url="/lag/bilde", **kwargs)
+        return self.post(photo(size=(800, 600)) if data is None else data, filename, url="/api/media/bilde", **kwargs)
 
     def test_upload_converts_and_stores_the_picture(self):
         resp = self.image("Måke (IMG_1234).jpeg")
@@ -161,7 +161,7 @@ class ImageRouteTest(AppTestCase):
             resp = self.image(name, data)
             self.assertEqual(resp.status_code, 400, name)
             self.assertTrue(resp.get_json()["error"])
-        self.assertEqual(self.client.post("/lag/bilde").get_json(), {"error": "Velg et bilde."})
+        self.assertEqual(self.client.post("/api/media/bilde").get_json(), {"error": "Velg et bilde."})
         # And the audio route takes no pictures.
         self.assertEqual(self.post(photo(size=(80, 60)), "bilde.mp3").status_code, 400)
         self.assertFalse(self.media.exists() and self.files())
@@ -181,12 +181,12 @@ class ImageRouteTest(AppTestCase):
         (self.media / "notes.txt").write_text("x")
         self.assertEqual([f["name"] for f in self.client.get("/api/media/bilde").get_json()], ["make.jpg"])
         self.assertEqual([f["name"] for f in self.client.get("/api/media/lyd").get_json()], ["sang.mp3"])
-        resp = self.client.get("/lag/bilde/make.jpg")
+        resp = self.client.get("/files/images/make.jpg")
         self.assertEqual((resp.status_code, resp.mimetype), (200, "image/jpeg"))
         self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
         resp.close()
         for name in ("sang.mp3", "notes.txt", "../kviss.db", "mangler.jpg"):
-            self.assertEqual(self.client.get(f"/lag/bilde/{name}").status_code, 404, name)
+            self.assertEqual(self.client.get(f"/files/images/{name}").status_code, 404, name)
 
     def test_quizzes_name_pictures_that_exist(self):
         self.image("måke.jpg")
@@ -207,7 +207,7 @@ class ImageRouteTest(AppTestCase):
 
     def test_needs_password_and_same_origin(self):
         client = self.make_client(password="s3cret")
-        for url in ("/api/media/bilde", "/lag/bilde/make.jpg"):
+        for url in ("/api/media/bilde", "/files/images/make.jpg"):
             self.assertEqual(client.get(url).status_code, 401, url)
         self.assertEqual(self.image(client=client).status_code, 401)
         resp = self.image(client=client, headers={"Origin": "https://evil.example"})
@@ -218,42 +218,42 @@ class MediaPagePictureTest(AppTestCase):
     def setUp(self):
         super().setUp()
         for name in ("måke", "kråke", "ubrukt"):
-            self.post(photo(size=(80, 60), color=(len(name) * 20, 0, 0)), f"{name}.jpg", url="/lag/bilde")
+            self.post(photo(size=(80, 60), color=(len(name) * 20, 0, 0)), f"{name}.jpg", url="/api/media/bilde")
         self.post(mp3(), "sang.mp3")
         self.client.post("/api/quizzes", json=picture_quiz("Fugler", "make.jpg", final={"answer_image": "krake.jpg"}))
 
     def test_lists_pictures_with_what_uses_them(self):
-        page = self.client.get("/mediefiler").get_data(as_text=True)
-        self.assertIn('<img src="/lag/bilde/make.jpg"', page)
-        self.assertIn('src="/lag/lyd/sang.mp3"', page)
+        page = self.client.get("/media").get_data(as_text=True)
+        self.assertIn('<img src="/files/images/make.jpg"', page)
+        self.assertIn('src="/files/audio/sang.mp3"', page)
         self.assertIn("4 filer", page)
-        self.assertEqual(page.count('href="/lag/fugler">Fugler</a>'), 2)  # make.jpg, and krake.jpg in the final
+        self.assertEqual(page.count('href="/kviss/rediger/fugler">Fugler</a>'), 2)  # make.jpg, and krake.jpg in the final
         self.assertIn("Slett ubrukte filer (2,", page)  # ubrukt.jpg and sang.mp3
 
-    def test_old_address_redirects(self):
+    def test_old_address_is_retired(self):
         resp = self.client.get("/lydfiler")
-        self.assertEqual((resp.status_code, resp.location), (301, "/mediefiler"))
+        self.assertEqual(resp.status_code, 404)
 
     def test_files_used_by_the_final_are_kept_and_renamed_with_it(self):
-        self.assertEqual(self.client.post("/mediefiler/slett", data={"name": "krake.jpg"}).status_code, 409)
-        resp = self.client.post("/mediefiler/nytt-navn", data={"name": "krake.jpg", "new_name": "Kråke i snø"})
+        self.assertEqual(self.client.post("/media/slett", data={"name": "krake.jpg"}).status_code, 409)
+        resp = self.client.post("/media/nytt-navn", data={"name": "krake.jpg", "new_name": "Kråke i snø"})
         self.assertIn("Oppdaterte Fugler", resp.get_data(as_text=True))
         self.assertEqual(self.client.get("/api/quizzes/fugler").get_json()["final"]["answer_image"], "krake-i-sno.jpg")
-        resp = self.client.post("/mediefiler/nytt-navn", data={"name": "make.jpg", "new_name": "Måke"})
+        resp = self.client.post("/media/nytt-navn", data={"name": "make.jpg", "new_name": "Måke"})
         self.assertIn("allerede", resp.get_data(as_text=True))  # the same name: nothing to do
-        self.assertEqual(self.client.post("/mediefiler/slett", data={"name": "ubrukt.jpg"}).status_code, 200)
+        self.assertEqual(self.client.post("/media/slett", data={"name": "ubrukt.jpg"}).status_code, 200)
         self.assertFalse((self.media / "ubrukt.jpg").exists())
 
     def test_upload_takes_audio_and_pictures(self):
-        resp = self.post(photo(size=(80, 60), color=(1, 1, 1)), "Ny.jpg", url="/mediefiler/fil")
+        resp = self.post(photo(size=(80, 60), color=(1, 1, 1)), "Ny.jpg", url="/api/media")
         self.assertEqual(resp.get_json()["file"], "ny.jpg")
-        resp = self.post(mp3(frames=6), "Ny sang.mp3", url="/mediefiler/fil")
+        resp = self.post(mp3(frames=6), "Ny sang.mp3", url="/api/media")
         self.assertEqual(resp.get_json()["file"], "ny-sang.mp3")
-        resp = self.post(b"<svg/>", "x.svg", url="/mediefiler/fil")
+        resp = self.post(b"<svg/>", "x.svg", url="/api/media")
         self.assertEqual(resp.status_code, 400)
         self.assertIn("verken en lydfil eller et bilde", resp.get_json()["error"])
-        resp = self.post(photo(size=(80, 60), color=(2, 2, 2)), "Uten js.png", url="/mediefiler", field="files")
+        resp = self.post(photo(size=(80, 60), color=(2, 2, 2)), "Uten js.png", url="/media", field="files")
         self.assertIn("uten-js.jpg", resp.get_data(as_text=True))
         with mock.patch("kviss.web.media.MAX_IMAGE_UPLOAD", 1000):
-            resp = self.post(noise(), "stor.jpg", url="/mediefiler/fil")
+            resp = self.post(noise(), "stor.jpg", url="/api/media")
             self.assertEqual(resp.status_code, 413)

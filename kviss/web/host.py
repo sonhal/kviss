@@ -32,12 +32,12 @@ def latest_host():
     return to_latest("host.host")
 
 
-@bp.get("/vert/<code>")
+@bp.get("/rom/<code>/vert")
 def host():
     return render_template("host.html", **host_context())
 
 
-@bp.get("/vert/<code>/panel")
+@bp.get("/rom/<code>/vert/panel")
 def host_panel():
     # Polled by app.js. 204 = nothing changed since the version the page already shows.
     ctx = host_context()

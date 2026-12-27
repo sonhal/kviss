@@ -122,9 +122,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-weight: 800;
   text-shadow: 0.06em 0.06em 0 #000;
 }
-a.cell { transition: transform 0.12s ease, background 0.12s ease; }
-a.cell:active, a.cell:hover { background: var(--tile-hover); }
-a.cell:active { transform: scale(0.96); }
+.board > form { display: contents; }
+.board button.cell { border: 0; padding: 0; }
+.board button.cell { transition: transform 0.12s ease, background 0.12s ease; }
+.board button.cell:active, .board button.cell:hover { background: var(--tile-hover); }
+.board button.cell:active { transform: scale(0.96); }
 .cell.used, .cell.empty { background: var(--used); }
 
 /* --- scores ------------------------------------------------------------- */
@@ -202,6 +204,7 @@ a.cell:active { transform: scale(0.96); }
 /* The answer's picture takes the question's picture's place. */
 .clue:has(> .clue-answer:not([hidden]) .clue-image) > .clue-image { display: none; }
 .reveal {
+  background: transparent;
   padding: 0.5em 1.2em;
   border: 2px solid var(--gold);
   border-radius: 999px;
@@ -1207,7 +1210,7 @@ a.next-btn { text-decoration: none; }
 .choices-row .choice { flex: none; }
 .choices-row .choice span { border: 1px solid var(--muted); }
 
-/* --- one line per quiz (/nytt, /lag) or past game (the start page) ---------------- */
+/* --- one line per quiz (/nytt, /kviss) or past game (the start page) ---------------- */
 
 .workspace-wide > *, .workspace-wide > section { max-width: none; } /* the whole width, for a page that is a table */
 .quiz-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.6rem; }
@@ -1322,7 +1325,7 @@ a.next-btn { text-decoration: none; }
 .workspace .media-thumb img { max-height: 110px; }
 .upload-guide .disclosure { border-top: 1px solid var(--line); }
 
-/* --- quiz builder (/lag) --------------------------------------------------- */
+/* --- quiz builder (/kviss) --------------------------------------------------- */
 
 .visually-hidden {
   position: absolute;

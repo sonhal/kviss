@@ -1,13 +1,13 @@
 """The quiz library in the browser: starting a game, uploading quiz files, and the quiz builder.
 
 The builder (frontend/builder/, bundled into static/build/builder.js) keeps drafts in the browser's localStorage
-while they are being written, and posts the finished quiz to /lag as JSON. It is checked exactly like an upload.
+while they are being written, and posts the finished quiz to the quiz API as JSON. It is checked exactly like an upload.
 """
 
 import json
 from datetime import datetime
 
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from audio import MAX_AUDIO_MB
@@ -15,7 +15,7 @@ from images import MAX_IMAGE_MB
 from schemas import FINAL_SECONDS, ConfigError, FormError, NewGameForm, parse_form
 
 from ..quizzes import validate_quiz
-from .api import api_error, downloadable
+from .api import downloadable
 from .common import kviss, settings, store
 
 bp = Blueprint("library", __name__)
@@ -87,7 +87,7 @@ def read_quiz_upload(upload):
     return result
 
 
-@bp.route("/last-opp", methods=["GET", "POST"])
+@bp.route("/kviss/importer", methods=["GET", "POST"])
 def upload_quiz():
     if request.method == "GET":
         return render_template("upload.html")
@@ -105,42 +105,18 @@ def upload_quiz():
 # --- building a quiz in the browser ------------------------------------------
 
 
-@bp.get("/lag")
+@bp.get("/kviss")
+@bp.get("/kviss/ny", endpoint="new_quiz")
 def build_quiz():
-    return render_template("builder.html", quizzes=store().quizzes(), source=None, audio_max_mb=MAX_AUDIO_MB,
+    return render_template("builder.html", quizzes=store().quizzes(), source=None,
+                           new=request.endpoint == "library.new_quiz", audio_max_mb=MAX_AUDIO_MB,
                            image_max_mb=MAX_IMAGE_MB)
 
 
-@bp.get("/lag/<slug>")
+@bp.get("/kviss/rediger/<slug>")
 def edit_quiz(slug):
     q = store().quiz(slug)
     if q is None:
         abort(404)
     return render_template("builder.html", quizzes=store().quizzes(), source=downloadable(q), audio_max_mb=MAX_AUDIO_MB,
                            image_max_mb=MAX_IMAGE_MB)
-
-
-@bp.post("/lag")
-def save_built_quiz():
-    """Body: {"quiz": {...}, "replaces": slug of the quiz the draft was opened from, or null,
-    "overwrite": true to replace another quiz that has the same slug}.
-
-    400 lists every problem with where it is, 409 means the save would replace a quiz the
-    draft wasn't made from (the page asks first), 200/201 is saved.
-    """
-    body = request.get_json(silent=True)
-    if not isinstance(body, dict) or not isinstance(body.get("replaces") or "", str):
-        return api_error("expected a JSON object with a 'quiz'", 400)
-    try:
-        quiz = validate_quiz(body.get("quiz"), kviss().media_dir)
-    except ConfigError as e:
-        return jsonify(error=str(e), problems=[{"message": m, "location": loc}
-                                               for m, loc in zip(e.problems, e.locations)]), 400
-    existing = store().quiz(quiz["slug"])
-    if existing and quiz["slug"] != body.get("replaces") and body.get("overwrite") is not True:
-        return jsonify(error=f"a quiz with the slug {quiz['slug']!r} already exists",
-                       conflict={"slug": existing["slug"], "title": existing["title"]}), 409
-    created = store().save_quiz(quiz)
-    return jsonify(slug=quiz["slug"], title=quiz["title"], created=created,
-                   start=url_for("library.new_game_players", slug=quiz["slug"]),
-                   edit=url_for("library.edit_quiz", slug=quiz["slug"])), 201 if created else 200

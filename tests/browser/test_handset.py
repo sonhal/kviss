@@ -10,7 +10,7 @@ class HandsetTest(BrowserTest):
         super().setUp()
         slug = self.client.get("/api/quizzes", headers=self.auth).get_json()[0]["slug"]
         resp = self.client.post(f"/nytt/{slug}", data={"dynamic": "yes"}, headers=self.auth)
-        self.code = resp.location.rsplit("/", 1)[-1]
+        self.code = resp.location.split("/")[2]
         self.invite = f"/spill/{self.code}"
         # The player's phone: its own browser, without the host's password.
         self.phone = self.browser.new_context(base_url=self.base)
@@ -25,7 +25,7 @@ class HandsetTest(BrowserTest):
         self.handset.on("request", lambda r: setattr(self, "polls", self.polls + r.url.endswith("/status")))
 
     def start_game(self):
-        self.client.post(f"/brett/{self.code}/start", headers=self.auth)
+        self.client.post(f"/rom/{self.code}/start", headers=self.auth)
 
     def status(self):
         return self.handset.locator(".turn-status")
@@ -76,7 +76,7 @@ class HandsetTest(BrowserTest):
     def test_an_ended_game_stops_the_buzzer(self):
         self.start_game()
         self.status().filter(has_text="Venter på neste spørsmål").wait_for()
-        self.client.post(f"/brett/{self.code}/avslutt", data={"confirm": "yes"}, headers=self.auth)
+        self.client.post(f"/rom/{self.code}/avslutt", data={"confirm": "yes"}, headers=self.auth)
         self.handset.locator("[data-gone]").filter(has_text="ikke lenger tilgjengelig").wait_for()
         self.assertFalse(self.handset.locator(".buzzer").is_visible())
 
@@ -90,7 +90,7 @@ class HandsetTest(BrowserTest):
         phone.goto(self.invite)
         phone.locator("h1").filter(has_text="Påmeldingen er stengt").wait_for()
         # The host makes a link on the admin page.
-        self.page.goto(f"/admin/{self.code}")
+        self.page.goto(f"/rom/{self.code}/admin")
         self.page.get_by_role("button", name="Ny enhet").click()
         self.page.locator("h1").filter(has_text="Ny enhet for Liv").wait_for()
         link = self.page.locator(".join-link").get_attribute("href")
@@ -99,7 +99,7 @@ class HandsetTest(BrowserTest):
         phone.wait_for_selector(".buzzer")
         self.assertEqual(phone.locator("h1").text_content(), "Liv")
         # The new phone buzzes; the old one is told it is no longer in the game.
-        self.client.get(f"/brett/{self.code}/q/0/0", headers=self.auth)
+        self.client.post(f"/rom/{self.code}/sporsmal/0/0", headers=self.auth)
         phone.locator(".buzzer:enabled").click()
         phone.locator(".turn-status").filter(has_text="Det er din tur").wait_for()
         self.handset.locator("[data-gone]").filter(has_text="ikke lenger koblet til spillet").wait_for()

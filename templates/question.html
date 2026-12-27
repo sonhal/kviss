@@ -12,7 +12,16 @@
   {% else %}
   <h1>{{ category }} · <span class="gold">{{ q.value }}</span></h1>
   {% endif %}
-  <nav><a class="tool" href="{{ url_for('board.board') }}">← Brett</a></nav>
+  <nav>
+    {% if test or game.is_used(tile(c, r)) %}
+    <a class="tool" href="{{ url_for('board.board') }}">← Brett</a>
+    {% else %}
+    <form method="post" action="{{ url_for('board.return_to_board', c=c, r=r) }}">
+      <input type="hidden" name="turn" value="{{ game.turn or '' }}">
+      <button class="tool">← Brett</button>
+    </form>
+    {% endif %}
+  </nav>
 </header>
 
 <main class="clue">
@@ -38,13 +47,20 @@
     {% endif %}
   </div>
   {% endif %}
-  {# The answer is always in the page; app.js reveals it in place. The link is the no-JS fallback.
+  {# The answer is always in the page; app.js reveals it in place. The form also works without JavaScript.
      The answer's picture is part of it, and takes the question's picture's place (style.css). #}
   <p class="clue-answer"{% if not reveal %} hidden{% endif %}>{{ q.answer }}
     {%- if q.answer_image %}<img class="clue-image" src="{{ url_for('board.media', name=q.answer_image) }}"
                                 alt="Bilde til svaret">{% endif %}</p>
   {% if not reveal %}
-  <a class="reveal" href="{{ url_for('board.question', c=c, r=r, reveal=1, **({'test': 1} if test else {})) }}">Vis svar</a>
+  {% if test %}
+  <a class="reveal" href="{{ url_for('board.question', c=c, r=r, test=1, reveal=1) }}">Vis svar</a>
+  {% else %}
+  <form method="post" action="{{ url_for('board.reveal_answer', c=c, r=r) }}">
+    <input type="hidden" name="turn" value="{{ game.turn or '' }}">
+    <button class="reveal">Vis svar</button>
+  </form>
+  {% endif %}
   {% endif %}
 </main>
 
@@ -68,14 +84,13 @@
   {% set name = quiz.players[bet.player] %}
   <form method="post" action="{{ url_for('board.judge', c=c, r=r) }}" class="player">
     <input type="hidden" name="player" value="{{ bet.player }}">
-    <input type="hidden" name="reveal" value="{{ '1' if reveal else '0' }}">
     <span class="player-name">{{ name }}</span>
     <button name="result" value="correct" class="ok" aria-label="{{ name }} riktig">✓ +{{ bet.amount }}</button>
     <button name="result" value="wrong" class="bad" aria-label="{{ name }} feil">✗ −{{ bet.amount }}</button>
   </form>
 </footer>
 {% elif game.room %}
-<footer class="judge" data-buzz-judge data-live-url="{{ url_for('board.board_live') }}"
+<footer class="judge" data-buzz-judge data-live-url="{{ url_for('game_api.board_live') }}"
         data-turn="{{ game.turn }}" data-revealed="{{ 'yes' if reveal else 'no' }}">
   <p data-connection role="alert" hidden></p>
   <span class="player" data-waiting {% if game.buzzer is not none %}hidden{% endif %}>
@@ -86,7 +101,6 @@
         data-contestant {% if game.buzzer is none %}hidden{% endif %}>
     <input type="hidden" name="turn" value="{{ game.turn }}">
     <input type="hidden" name="player" value="{{ game.buzzer if game.buzzer is not none else '' }}">
-    <input type="hidden" name="reveal" value="{{ '1' if reveal else '0' }}">
     <span class="player-name" role="status">{% if game.buzzer is not none %}{{ quiz.players[game.buzzer] }} svarer{% endif %}</span>
     <button name="result" value="correct" class="ok" aria-label="Riktig">✓</button>
     <button name="result" value="wrong" class="bad" aria-label="Feil">✗</button>
@@ -103,7 +117,6 @@
   {% set p = loop.index0 %}
   <form method="post" action="{{ url_for('board.judge', c=c, r=r) }}" class="player{% if p in wrong %} out{% endif %}">
     <input type="hidden" name="player" value="{{ p }}">
-    <input type="hidden" name="reveal" value="{{ '1' if reveal else '0' }}">
     <span class="player-name">{{ name }}</span>
     <button name="result" value="correct" class="ok" {% if p in wrong %}disabled{% endif %} aria-label="{{ name }} riktig">✓</button>
     <button name="result" value="wrong" class="bad" {% if p in wrong %}disabled{% endif %} aria-label="{{ name }} feil">✗</button>

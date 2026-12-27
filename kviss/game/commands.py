@@ -64,12 +64,14 @@ class Show(_Command):
     """Put a question on the TV, or the board (tile None). Live only: not saved, not an undo step.
 
     test: the admin page's music check, which doesn't give away a Daily Double or open the buzzers.
-    reveal: the answer is showing (only remembered while the buzzers are in play)."""
+    reveal: reveal the current question. expected and turn guard actions from an older screen."""
 
     kind: Literal["show"] = "show"
     tile: Tile | None = None
     test: bool = False
     reveal: bool = False
+    expected: Tile | None = None
+    turn: str = ""
 
 
 class Buzz(_Command):

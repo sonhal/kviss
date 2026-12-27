@@ -19,7 +19,7 @@ export interface Page {
   };
   maxAudioMb: number;
   maxImageMb: number;
-  source: StoredQuiz | null; // the stored quiz, on /lag/<slug>
+  source: StoredQuiz | null; // the stored quiz, on /kviss/rediger/<slug>
 }
 
 export let page: Page;
@@ -68,7 +68,7 @@ export type View = "cat" | "final";
 // phone, picks which). Each question is a row of fields.
 export const state = {
   current: null as Draft | null, // the draft open in the editor
-  resumedId: null as string | null, // a draft of the quiz on /lag/<slug> that was there before the page opened
+  resumedId: null as string | null, // a draft of the quiz on /kviss/rediger/<slug> that was there before the page opened
   view: "cat" as View,
   activeCat: 0, // the category shown
   navCat: null as string | null, // the chip the row of them was last scrolled to (render.ts)

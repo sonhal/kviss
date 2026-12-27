@@ -1,4 +1,4 @@
-"""Uploading audio files for music questions: audio.py's format check and the builder's POST /lag/lyd.
+"""Uploading audio files for music questions: audio.py's format check and the builder's POST /api/media/lyd.
 
 The test files are built byte by byte, as small as each format allows, so the tests need no encoder.
 """
@@ -137,7 +137,7 @@ class AppTestCase(unittest.TestCase):
     def make_client(self, password=""):
         return create_app(self.tmp / "kviss.db", password=password, media_dir=self.media, seed=[]).test_client()
 
-    def post(self, data, filename, client=None, url="/lag/lyd", field="file", **kwargs):
+    def post(self, data, filename, client=None, url="/api/media/lyd", field="file", **kwargs):
         # Encoded here, in memory: the test client spools bodies over 500 kB to a file it never closes.
         boundary, body = encode_multipart({field: FileStorage(io.BytesIO(data), filename)})
         return (client or self.client).post(url, data=body, content_type=f"multipart/form-data; boundary={boundary}",
@@ -158,18 +158,18 @@ class UploadRouteTest(AppTestCase):
         self.assertEqual(self.post(adts(), "Sang.aac").get_json()["file"], "sang.aac")
         self.assertEqual(self.post(wav(), "Sang.wav").get_json()["file"], "sang.wav")
         # The builder can play it right away, and a quiz can use it.
-        resp = self.client.get("/lag/lyd/take-on-me.mp3")
+        resp = self.client.get("/files/audio/take-on-me.mp3")
         self.assertEqual((resp.status_code, resp.mimetype), (200, "audio/mpeg"))
         resp.close()
         quiz = {"title": "Musikk", "categories": [{"name": "Låter", "questions": [
             {"value": 100, "question": "Hvem?", "answer": "a-ha", "audio": "take-on-me.mp3"}]}]}
-        self.assertEqual(self.client.post("/lag", json={"quiz": quiz}).status_code, 201)
+        self.assertEqual(self.client.post("/api/quizzes?mode=editor", json={"quiz": quiz}).status_code, 201)
 
     def test_mpeg4_audio_is_stored_as_m4a(self):
         for name in ("Låt.m4a", "Låt.mp4"):
             resp = self.post(mp4((b"soun", b"mp4a")), name)
             self.assertEqual(resp.get_json()["file"], "lat.m4a")
-        resp = self.client.get("/lag/lyd/lat.m4a")
+        resp = self.client.get("/files/audio/lat.m4a")
         self.assertEqual(resp.mimetype, "audio/mp4")
         resp.close()
 
@@ -195,8 +195,8 @@ class UploadRouteTest(AppTestCase):
         self.assertIn("ikke en lydfil", resp.get_json()["error"])
         self.assertEqual(self.post(b"", "tom.mp3").get_json()["error"], "Filen er tom.")
         self.assertEqual(self.post(mp4((b"soun", b"alac")), "a.m4a").status_code, 400)
-        self.assertEqual(self.client.post("/lag/lyd", data={}).status_code, 400)
-        self.assertEqual(self.client.post("/lag/lyd", json={"file": "x"}).status_code, 400)
+        self.assertEqual(self.client.post("/api/media/lyd", data={}).status_code, 400)
+        self.assertEqual(self.client.post("/api/media/lyd", json={"file": "x"}).status_code, 400)
         self.assertEqual(self.files(), [])
 
     def test_size_limit(self):
@@ -211,7 +211,7 @@ class UploadRouteTest(AppTestCase):
         # The bigger limit is for this route only: other posts still stop at 1 MB.
         big = mp3(frames=3000)  # 1.25 MB
         self.assertEqual(self.post(big, "stor.mp3").status_code, 201)
-        self.assertEqual(self.post(big, "q.json", url="/last-opp", field="files").status_code, 413)
+        self.assertEqual(self.post(big, "q.json", url="/kviss/importer", field="files").status_code, 413)
 
     def test_needs_password_and_same_origin(self):
         client = self.make_client(password="s3cret")
@@ -224,8 +224,8 @@ class UploadRouteTest(AppTestCase):
                          201)
 
     def test_builder_page_knows_where_to_upload(self):
-        page = self.client.get("/lag").get_data(as_text=True)
-        self.assertIn('data-upload-url="/lag/lyd"', page)
+        page = self.client.get("/kviss").get_data(as_text=True)
+        self.assertIn('data-upload-url="/api/media/lyd"', page)
         self.assertIn('data-audio-max-mb="25"', page)
 
 
@@ -236,7 +236,7 @@ def music_quiz(title, *files):
 
 
 class MediaPageTest(AppTestCase):
-    """/mediefiler: the list of audio files, and renaming and deleting them."""
+    """/media: the list of audio files, and renaming and deleting them."""
 
     def setUp(self):
         super().setUp()
@@ -258,7 +258,7 @@ class MediaPageTest(AppTestCase):
         return [q.get("audio") for c in quiz["categories"] for q in c["questions"]]
 
     def page(self):
-        resp = self.client.get("/mediefiler")
+        resp = self.client.get("/media")
         self.assertEqual(resp.status_code, 200)
         return resp.get_data(as_text=True)
 
@@ -268,51 +268,51 @@ class MediaPageTest(AppTestCase):
             self.assertIn(f'value="{name}"', page)
         self.assertNotIn("notes.txt", page)
         self.assertNotIn(".upload-abc", page)
-        self.assertIn('href="/lag/fredag">Fredag</a>', page)
-        self.assertIn('href="/lag/lordag">Lørdag</a>', page)
+        self.assertIn('href="/kviss/rediger/fredag">Fredag</a>', page)
+        self.assertIn('href="/kviss/rediger/lordag">Lørdag</a>', page)
         self.assertEqual(page.count("Ikke i bruk"), 2)  # b and c
-        self.assertIn('src="/lag/lyd/80s/d.mp3"', page)
+        self.assertIn('src="/files/audio/80s/d.mp3"', page)
         self.assertIn("4 filer", page)
         self.assertIn("Slett ubrukte filer (2,", page)
-        self.assertIn('href="/mediefiler"', self.client.get("/admin").get_data(as_text=True))
+        self.assertIn('href="/media"', self.client.get("/admin").get_data(as_text=True))
 
     def test_delete_only_unused_files(self):
-        resp = self.client.post("/mediefiler/slett", data={"name": "b.mp3"})
+        resp = self.client.post("/media/slett", data={"name": "b.mp3"})
         self.assertEqual(resp.status_code, 200)
         self.assertIn("Slettet «b.mp3»", resp.get_data(as_text=True))
         self.assertFalse((self.media / "b.mp3").exists())
-        resp = self.client.post("/mediefiler/slett", data={"name": "a.mp3"})
+        resp = self.client.post("/media/slett", data={"name": "a.mp3"})
         self.assertEqual(resp.status_code, 409)
         self.assertTrue((self.media / "a.mp3").exists())
         for name in ("b.mp3", "../kviss.db", "notes.txt", ".upload-abc", ""):
-            self.assertEqual(self.client.post("/mediefiler/slett", data={"name": name}).status_code, 404, name)
+            self.assertEqual(self.client.post("/media/slett", data={"name": name}).status_code, 404, name)
         self.assertTrue((self.tmp / "kviss.db").exists())
         self.assertTrue((self.media / "notes.txt").exists())
 
     def test_a_game_in_progress_keeps_its_files(self):
-        code = self.client.post("/nytt/lordag", data={"players": "A\nB"}).headers["Location"].rsplit("/", 1)[1]
+        code = self.client.post("/nytt/lordag", data={"players": "A\nB"}).headers["Location"].split("/")[2]
         self.client.delete("/api/quizzes/lordag")
         self.client.delete("/api/quizzes/fredag")
         # No stored quiz uses a.mp3 now, but the game in progress has its own copy of the quiz that does.
         self.assertIn("I spill som pågår", self.page())
-        self.assertEqual(self.client.post("/mediefiler/slett", data={"name": "a.mp3"}).status_code, 409)
-        resp = self.client.post("/mediefiler/nytt-navn", data={"name": "a.mp3", "new_name": "x"})
+        self.assertEqual(self.client.post("/media/slett", data={"name": "a.mp3"}).status_code, 409)
+        resp = self.client.post("/media/nytt-navn", data={"name": "a.mp3", "new_name": "x"})
         self.assertEqual(resp.status_code, 409)
-        resp = self.client.post("/mediefiler/rydd", data={"confirm": "yes", "names": ["a.mp3", "b.mp3"]})
+        resp = self.client.post("/media/rydd", data={"confirm": "yes", "names": ["a.mp3", "b.mp3"]})
         self.assertEqual(resp.status_code, 200)
         self.assertTrue((self.media / "a.mp3").exists())
         self.assertFalse((self.media / "b.mp3").exists())
-        resp = self.client.get(f"/media/{code}/a.mp3")
+        resp = self.client.get(f"/files/games/{code}/a.mp3")
         self.assertEqual(resp.status_code, 200)
         resp.close()
         # Once the game is ended, the file is free to go.
-        self.client.post(f"/brett/{code}/avslutt", data={"confirm": "yes"})
+        self.client.post(f"/rom/{code}/avslutt", data={"confirm": "yes"})
         self.assertNotIn("I spill som pågår", self.page())
-        resp = self.client.post("/mediefiler/nytt-navn", data={"name": "a.mp3", "new_name": "x"})
+        resp = self.client.post("/media/nytt-navn", data={"name": "a.mp3", "new_name": "x"})
         self.assertEqual(resp.status_code, 200)
 
     def test_rename_updates_the_quizzes_that_use_the_file(self):
-        resp = self.client.post("/mediefiler/nytt-navn", data={"name": "a.mp3", "new_name": "A-ha – Take On Me"})
+        resp = self.client.post("/media/nytt-navn", data={"name": "a.mp3", "new_name": "A-ha – Take On Me"})
         self.assertEqual(resp.status_code, 200)
         self.assertIn("heter nå «a-ha-take-on-me.mp3». Oppdaterte Fredag, Lørdag.", resp.get_data(as_text=True))
         self.assertEqual((self.media / "a-ha-take-on-me.mp3").read_bytes(), mp3(4))
@@ -320,7 +320,7 @@ class MediaPageTest(AppTestCase):
         self.assertEqual(self.quiz_audio("fredag"), ["a-ha-take-on-me.mp3", "80s/d.mp3"])
         self.assertEqual(self.quiz_audio("lordag"), ["a-ha-take-on-me.mp3"])
         # A sub-folder stays; the quizzes still pass the checks a save makes.
-        resp = self.client.post("/mediefiler/nytt-navn", data={"name": "80s/d.mp3", "new_name": "Hit"})
+        resp = self.client.post("/media/nytt-navn", data={"name": "80s/d.mp3", "new_name": "Hit"})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(self.quiz_audio("fredag"), ["a-ha-take-on-me.mp3", "80s/hit.mp3"])
         quiz = self.client.get("/api/quizzes/fredag").get_json()
@@ -328,7 +328,7 @@ class MediaPageTest(AppTestCase):
 
     def test_rename_refusals(self):
         def rename(name, new_name):
-            return self.client.post("/mediefiler/nytt-navn", data={"name": name, "new_name": new_name})
+            return self.client.post("/media/nytt-navn", data={"name": name, "new_name": new_name})
         resp = rename("b.mp3", "C")
         self.assertEqual(resp.status_code, 400)
         self.assertIn("allerede en fil som heter «c.mp3»", resp.get_data(as_text=True))
@@ -340,7 +340,7 @@ class MediaPageTest(AppTestCase):
         self.assertEqual((self.media / "c.mp3").read_bytes(), mp3(6))
 
     def test_delete_unused_asks_first_and_keeps_files_put_to_use_meanwhile(self):
-        resp = self.client.post("/mediefiler/rydd")
+        resp = self.client.post("/media/rydd")
         page = resp.get_data(as_text=True)
         self.assertIn("Slette ubrukte filer?", page)
         self.assertIn('name="names" value="b.mp3"', page)
@@ -348,26 +348,26 @@ class MediaPageTest(AppTestCase):
         self.assertNotIn('name="names" value="a.mp3"', page)
         self.assertTrue((self.media / "b.mp3").exists())
         self.save(music_quiz("Søndag", "c.mp3"))  # c is used before the host confirms
-        resp = self.client.post("/mediefiler/rydd", data={"confirm": "yes", "names": ["a.mp3", "b.mp3", "c.mp3"]})
+        resp = self.client.post("/media/rydd", data={"confirm": "yes", "names": ["a.mp3", "b.mp3", "c.mp3"]})
         self.assertIn("Slettet 1 fil", resp.get_data(as_text=True))
         self.assertEqual(sorted(p.name for p in self.media.glob("*.mp3")), ["a.mp3", "c.mp3"])
-        self.assertIn("Ingenting å rydde", self.client.post("/mediefiler/rydd").get_data(as_text=True))
+        self.assertIn("Ingenting å rydde", self.client.post("/media/rydd").get_data(as_text=True))
 
     def test_upload_without_javascript(self):
         boundary, body = encode_multipart({"files": [FileStorage(io.BytesIO(mp3(8)), "Ny sang.mp3"),
                                                      FileStorage(io.BytesIO(b"nope"), "x.mp3")]})
-        resp = self.client.post("/mediefiler", data=body, content_type=f"multipart/form-data; boundary={boundary}")
+        resp = self.client.post("/media", data=body, content_type=f"multipart/form-data; boundary={boundary}")
         self.assertEqual(resp.status_code, 200)
         page = resp.get_data(as_text=True)
         self.assertIn("ny-sang.mp3", page)
         self.assertIn("verken en lydfil eller et bilde", page)
-        self.assertEqual(self.client.post("/mediefiler", data={}).status_code, 400)
+        self.assertEqual(self.client.post("/media", data={}).status_code, 400)
 
     def test_new_posts_need_password_and_same_origin(self):
         client = self.make_client(password="s3cret")
         auth = {"Authorization": "Basic " + base64.b64encode(b":s3cret").decode()}
-        self.assertEqual(client.get("/mediefiler").status_code, 401)
-        for url in ("/mediefiler", "/mediefiler/slett", "/mediefiler/nytt-navn", "/mediefiler/rydd"):
+        self.assertEqual(client.get("/media").status_code, 401)
+        for url in ("/media", "/media/slett", "/media/nytt-navn", "/media/rydd"):
             self.assertEqual(client.post(url, data={"name": "b.mp3"}).status_code, 401, url)
             resp = client.post(url, data={"name": "b.mp3", "confirm": "yes", "names": "b.mp3"},
                                headers={**auth, "Origin": "https://evil.example"})
@@ -390,7 +390,7 @@ class QuotaTest(AppTestCase):
         self.assertIn("Mediemappen er full: 814 kB av 1,0 MB er brukt", resp.get_json()["error"])
         self.assertEqual(self.files(), ["a.mp3"])
         self.assertEqual(self.post(mp3(frames=300), "c.mp3").status_code, 201)  # 125 kB still fits
-        self.assertIn("av 1,0 MB brukt", self.client.get("/mediefiler").get_data(as_text=True))
+        self.assertIn("av 1,0 MB brukt", self.client.get("/media").get_data(as_text=True))
 
     def test_setting(self):
         from kviss.config import default_media_max_mb

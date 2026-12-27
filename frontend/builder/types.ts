@@ -82,7 +82,7 @@ export interface QuizIn {
   final?: { category?: unknown; question?: unknown; answer?: unknown; image?: unknown; answer_image?: unknown } | null;
 }
 
-// A stored quiz: GET /api/quizzes/<slug>, and the one /lag/<slug> opens.
+// A stored quiz: GET /api/quizzes/<slug>, and the one /kviss/rediger/<slug> opens.
 export interface StoredQuiz extends QuizIn {
   slug: string;
   title: string;
@@ -149,14 +149,14 @@ export interface BankQuestion {
   question: QuizQuestionIn;
 }
 
-// POST /lag/lyd and POST /lag/bilde
+// POST /api/media/lyd and POST /api/media/bilde
 export interface UploadReply {
   file: string;
   format: string;
   reused: boolean;
 }
 
-// POST /lag
+// POST /api/quizzes?mode=editor
 export interface SaveReply {
   slug: string;
   title: string;

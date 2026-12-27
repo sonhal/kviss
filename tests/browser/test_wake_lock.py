@@ -20,7 +20,7 @@ class WakeLockTest(BrowserTest):
     def open_host(self, needs_tap):
         self.client.post("/nytt/kilde", data={"players": "A\nB"}, headers=self.auth)
         self.page.add_init_script(f"({FAKE})({str(needs_tap).lower()})")
-        self.page.goto(f"/vert/{self.app.config['KVISS'].latest().code}")
+        self.page.goto(f"/rom/{self.app.config['KVISS'].latest().code}/vert")
         self.button = self.page.get_by_role("button", name="Hold skjermen på")
 
     def locks(self):
