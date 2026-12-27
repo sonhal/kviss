@@ -1,0 +1,7 @@
+{# Slett spill, on the admin and results pages. Its styles need a .workspace around it. #}
+<form method="post" action="{{ url_for('admin.delete_game') }}" class="reset">
+  <label class="check"><input type="checkbox" name="confirm" value="yes" required> Ja, slett «{{ game_name }}» for godt</label>
+  <button class="tool bad">Slett spill</button>
+</form>
+<p class="muted">Spillet, deltakerne og poengene forsvinner fra historikken og statistikken, og kan ikke hentes
+  tilbake. Kvissen blir ikke slettet.</p>
