@@ -1,7 +1,7 @@
 """The host's private view (/vert): follows the TV live and shows the answer, and can fill in missing device
 entries in the final."""
 
-from flask import Blueprint, Response, render_template, request
+from flask import Blueprint, Response, abort, g, render_template, request
 
 from ..game import Tile
 from .common import current_game, to_latest
@@ -39,7 +39,9 @@ def host():
 
 @bp.get("/rom/<code>/vert/panel")
 def host_panel():
-    # Polled by app.js. 204 = nothing changed since the version the page already shows.
+    # Polled by app.js. 204 = nothing changed since the version the page already shows, 410 = the game was deleted.
+    if g.get("game") is None:
+        abort(410)
     ctx = host_context()
     if request.args.get("v") == str(ctx["version"]):
         return Response(status=204)

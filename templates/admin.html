@@ -97,6 +97,12 @@
       </form>
       <p class="muted">Å avslutte starter ikke et nytt spill. Det lagres i historikken og kan åpnes igjen derfra.</p>
       {% endif %}
+      <form method="post" action="{{ url_for('admin.delete_game') }}" class="reset">
+        <label class="check"><input type="checkbox" name="confirm" value="yes" required> Ja, slett «{{ game_name }}» for godt</label>
+        <button class="tool bad">Slett spill</button>
+      </form>
+      <p class="muted">Spillet, deltakerne og poengene forsvinner fra historikken og statistikken, og kan ikke hentes
+        tilbake. Kvissen blir ikke slettet.</p>
     </div>
   </section>
   {% endif %}

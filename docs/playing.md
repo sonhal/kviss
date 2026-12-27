@@ -75,7 +75,7 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   The name is pre-filled as "quiz title · date" and shows on the TV, the host view, the landing page and the
   results. Leave it empty to name the game after the quiz. The list shows how
   many times each quiz has been played and when. Starting a game leaves the others as they are, so several can
-  be played at the same time. End one started by mistake with **Avslutt spill** on its admin page. When the podium is showing, the top bar gets a **Nytt spill** button.
+  be played at the same time. Remove one started by mistake with **Slett spill** on its admin page. When the podium is showing, the top bar gets a **Nytt spill** button.
 - **Lag kviss** (`/kviss`, linked from the landing page, **Nytt spill**, upload and admin): write a quiz in the
   browser, or open a stored one to change it. See [Building a quiz in the browser](quizzes.md#building-a-quiz-in-the-browser).
 - **Last opp kviss** (`/kviss/importer`, linked from the landing page, **Nytt spill** and admin): upload one or more quiz
@@ -197,7 +197,10 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   answer appears with the answer, in the question picture's place. In the final, pictures are shown on the TV only,
   never on the players' phones. See [Picture questions](quizzes.md#picture-questions).
 - **Admin** (`⚙`, `/rom/<code>/admin`): start a new game, adjust scores by hand, undo, reset the game, and
-  **Avslutt spill** to end a game in progress without starting a new one (it moves to the history). It also lists
+  **Avslutt spill** to end a game in progress without starting a new one (it moves to the history).
+  **Slett spill** deletes a game for good, in progress or over: it leaves the history and the statistics, and can't be
+  brought back. The quiz it was started from stays. To delete an earlier game, open it from **Tidligere spill**, go to
+  its board and then **⚙**. The admin page also lists
   every music question, so you can test that each clip plays before the game. **Historikk** lists the last 20
   games with their quiz, date and final standings, each linking to its results page.
 - **Undo** reverts the last scoring action (up to 50 steps), for when you mis-tap.

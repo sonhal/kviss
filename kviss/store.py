@@ -257,6 +257,12 @@ class Store:
                                  (stamp, game_id)).rowcount
         return stamp if changed else None
 
+    def delete_game(self, game_id):
+        """Slett: remove a game and everything about it (players, scores, their devices), which is all in its row.
+        The stored quiz it was started from is not touched. SQLite may give its id to the next game."""
+        with self._db() as db:
+            db.execute("DELETE FROM games WHERE id = ?", (game_id,))
+
     def game_by_code(self, code):
         with self._db() as db:
             return db.execute("SELECT * FROM games WHERE code = ?", (code,)).fetchone()

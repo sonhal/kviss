@@ -1303,6 +1303,7 @@ a.next-btn { text-decoration: none; }
 .danger { margin-top: 1rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
 .danger > :last-child { margin-bottom: 0; }
 .workspace .reset { justify-content: space-between; gap: 0.2rem 1rem; margin: 0 0 0.6rem !important; }
+.workspace .reset .check { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; } /* a long name wraps beside the button */
 
 /* The browser's own file field, which also takes files dropped on it. */
 .workspace input[type=file] { padding: 1rem; border: 2px dashed var(--muted); border-radius: 10px; cursor: pointer; }

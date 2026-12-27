@@ -135,7 +135,7 @@
     }
   }
 
-  // The game is gone (410), or no longer knows this device (403): stop polling, and say which.
+  // The game is gone (410, or 404 on the host's pages), or no longer knows this device (403): stop polling, and say which.
   function stop(status) {
     stopped = true;
     clearTimeout(timer);
@@ -175,7 +175,7 @@
     try {
       const response = await fetch(tap ? view.dataset.buzzUrl : view.dataset.liveUrl, options);
       if (controller !== pending) return;
-      if (response.status === 410 || response.status === 403) {
+      if (response.status === 410 || response.status === 404 || response.status === 403) {
         if (++refusals >= REFUSALS) return stop(response.status);
         throw new Error();
       }
