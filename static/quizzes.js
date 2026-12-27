@@ -1,5 +1,5 @@
-// Search, filters and sorting for a .quiz-table: the quizzes on /nytt and the past games on the start page. The list
-// itself comes from the server and works without this file. The table says how it starts (data-sort) and what it lists
+// Search, filters and sorting for a .quiz-table: the quizzes on /nytt and /lag, and the past games on the start page. The
+// list itself comes from the server and works without this file. The table says how it starts (data-sort) and what it lists
 // (data-noun), a heading with data-text sorts from A, and each row has its values, tags and the text to search.
 "use strict";
 
@@ -69,6 +69,7 @@
 
   for (const th of table.tHead.rows[0].cells) {
     const key = th.dataset.key;
+    if (!key) continue; // the column with a button on each line
     const button = document.createElement("button");
     button.type = "button";
     button.append(...th.childNodes);
@@ -93,7 +94,7 @@
   // The whole line opens the quiz or game, not just its title. The title is the real link, for the keyboard and new tabs.
   body.addEventListener("click", (e) => {
     const row = e.target.closest("tr");
-    if (!row || e.target.closest("a") || String(getSelection())) return;
+    if (!row || e.target.closest("a, button") || String(getSelection())) return;
     row.querySelector("a").click();
   });
 

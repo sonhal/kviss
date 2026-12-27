@@ -118,6 +118,11 @@ class ChooseQuizTest(BrowserTest):
             self.page.set_viewport_size({"width": width, "height": 800})
             self.assertGreater(self.page.locator("tbody th").first.bounding_box()["width"], 240, width)
 
+    def test_the_list_fills_a_wide_screen(self):
+        self.page.set_viewport_size({"width": 2000, "height": 900})
+        box = self.page.locator(".quiz-table-box").bounding_box()
+        self.assertLess(abs(2000 - box["width"] - 2 * box["x"]), 20)
+
     def test_fits_a_phone(self):
         self.phone()
         self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)

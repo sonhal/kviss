@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "_chip.html" import chip, show_quizzes %}
 {% block title %}Lag kviss{% endblock %}
 {% block body_class %}page-admin{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='build/builder.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='build/builder.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='quizzes.js') }}" defer></script>{% endblock %}
 {% block content %}
 <header class="topbar">
   <h1>Lag kviss</h1>
@@ -31,42 +33,102 @@
     <p class="form-error" id="builder-no-storage" role="alert" hidden>Nettleseren lar ikke kviss lagre utkast
       (privat surfing?). Du kan bygge kvissen, men den blir borte hvis du lukker siden før du lagrer.</p>
 
-    {# --- the list of drafts and stored quizzes --- #}
+    {# --- the drafts and the stored quizzes, one line each --- #}
     <div id="builder-start" hidden>
+      <div class="actions builder-start-actions">
+        <button type="button" class="start builder-new">＋ Ny kviss</button>
+        <a class="tool" href="{{ url_for('library.upload_quiz') }}">📁 Last opp en kviss</a>
+        <a class="tool" href="{{ url_for('media.media_list') }}">🎵 Mediefiler</a>
+      </div>
+
       <section>
         <h2>Utkast</h2>
         <p class="muted">Utkast lagres i denne nettleseren mens du skriver, og forsvinner når kvissen er lagret.</p>
-        <ul class="quiz-list" id="builder-drafts"></ul>
+        <div class="quiz-table-box" id="builder-drafts" hidden>
+          <table class="quiz-table" aria-label="Utkast">
+            <thead>
+              <tr>
+                <th scope="col">Utkast</th>
+                <th scope="col" class="wide col-categories">Kategorier</th>
+                <th scope="col" class="wide number col-questions">Spørsmål</th>
+                <th scope="col" class="wide number">Musikk</th>
+                <th scope="col" class="wide number">Bilder</th>
+                <th scope="col" class="wide col-final">Finale</th>
+                <th scope="col" class="wide date">Sist endret</th>
+                <th scope="col" class="col-action"><span class="visually-hidden">Slett</span></th>
+              </tr>
+            </thead>
+            <tbody></tbody>{# start.ts #}
+          </table>
+        </div>
         <p class="muted" id="builder-no-drafts">Ingen utkast.</p>
-        <p><button type="button" class="start builder-new">＋ Ny kviss</button></p>
       </section>
 
       <section>
-        <h2>Rediger en lagret kviss</h2>
+        <h2>Lagrede kvisser</h2>
         {% if quizzes %}
         <p class="muted">Å redigere en kviss erstatter den når du lagrer. <strong>⧉ Kopi</strong> lager i stedet en ny
           kviss du kan endre, og originalen blir som den er.</p>
-        <label class="builder-field builder-library-search"><span>Søk</span>
-          <input type="search" autocomplete="off" placeholder="Tittel eller kategori"></label>
-        <ul class="quiz-list builder-library">
-          {% for q in quizzes %}
-          <li class="builder-draft" data-search="{{ q.title }} {{ q.categories|map(attribute='name')|join(' ') }}">
-            <a class="quiz-pick" href="{{ url_for('library.edit_quiz', slug=q.slug) }}">
-              <strong>{{ q.title }}</strong>
-              <span class="muted">{{ q.categories|length }} {{ "kategori" if q.categories|length == 1 else "kategorier" }} · {{ q.questions }} spørsmål
-                {%- if q.final %} · finale{% endif %}</span>
-            </a>
-            <button type="button" class="tool" data-action="quiz-copy" data-slug="{{ q.slug }}"
-                    aria-label="Lag en kopi av «{{ q.title }}»">⧉ Kopi</button>
-          </li>
-          {% endfor %}
-        </ul>
-        <p class="muted builder-library-none" hidden>Ingen treff.</p>
+        {# The same list as on Nytt spill, with the same search, filters and sorting (quizzes.js). #}
+        <div class="quiz-tools">
+          <input type="search" class="search" id="quiz-search" aria-label="Søk etter tittel eller kategori"
+                 autocomplete="off" placeholder="Søk etter tittel eller kategori" hidden>
+        </div>
+        <div class="quiz-choices" id="quiz-choices" hidden>
+          {{ show_quizzes(quizzes) }}
+          <fieldset class="choices choices-row quiz-sort">{# wide screens sort with the column headings #}
+            <legend>Sorter</legend>
+            {{ chip("sort", "updated-desc", "Sist endret", true) }}
+            {{ chip("sort", "title", "A–Å") }}
+            {{ chip("sort", "played-desc", "Nylig spilt") }}
+          </fieldset>
+        </div>
+
+        <div class="quiz-table-box">
+          <table class="quiz-table" id="quiz-table" data-sort="updated-desc" data-noun="kviss" aria-label="Lagrede kvisser">
+            <thead>
+              <tr>
+                <th scope="col" data-key="title" data-text>Kviss</th>
+                <th scope="col" class="wide col-categories" data-key="categories" data-text>Kategorier</th>
+                <th scope="col" class="wide number col-questions" data-key="questions">Spørsmål</th>
+                <th scope="col" class="wide number" data-key="music">Musikk</th>
+                <th scope="col" class="wide number" data-key="pictures">Bilder</th>
+                <th scope="col" class="wide col-final" data-key="final">Finale</th>
+                <th scope="col" class="wide date" data-key="played">Sist spilt</th>
+                <th scope="col" class="wide date" data-key="updated">Sist endret</th>
+                <th scope="col" class="col-action"><span class="visually-hidden">Kopi</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for q in quizzes %}
+              {% set categories = q.categories|map(attribute="name")|join(" · ") %}
+              {% set values = {"title": q.title, "categories": categories, "questions": q.questions, "music": q.music,
+                               "pictures": q.pictures, "final": 1 if q.final else 0, "played": q.last_played or "",
+                               "updated": q.updated_at} %}
+              <tr data-values='{{ values|tojson }}' data-search="{{ q.title }} {{ categories }}"
+                  data-tags="{% if not q.plays %}unplayed {% endif %}{% if q.music %}music {% endif %}{% if q.pictures %}pictures {% endif %}{% if q.final %}final{% endif %}">
+                <th scope="row"><a href="{{ url_for('library.edit_quiz', slug=q.slug) }}" title="{{ q.title }}"><span>{{ q.title }}</span>
+                  <small class="narrow">{{ q.questions }} spørsmål · {{ q.updated_at|day }}</small></a></th>
+                <td class="wide col-categories" title="{{ categories }}">{{ categories }}</td>
+                <td class="wide number">{{ q.questions }}</td>
+                <td class="wide number">{{ q.music or "–" }}</td>
+                <td class="wide number">{{ q.pictures or "–" }}</td>
+                <td class="wide">{{ "Ja" if q.final else "–" }}</td>
+                <td class="wide date">{% if q.plays %}{{ q.last_played|day }}
+                  <small>{{ q.plays }} {{ "gang" if q.plays == 1 else "ganger" }}</small>{% else %}<span class="gold">Aldri spilt</span>{% endif %}</td>
+                <td class="wide date" title="{{ q.updated_at|when }}">{{ q.updated_at|day }}</td>
+                <td class="col-action"><button type="button" class="tool" data-action="quiz-copy" data-slug="{{ q.slug }}"
+                  aria-label="Kopi: lag en kopi av «{{ q.title }}»">⧉ Kopi</button></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <p class="quiz-none" id="quiz-none" hidden>Ingen treff. Prøv et annet ord, eller velg «Alle».</p>
+        </div>
+        <p class="visually-hidden" id="quiz-count" aria-live="polite"></p>
         {% else %}
         <p class="muted">Ingen kviss er lagret ennå.</p>
         {% endif %}
-        <p class="muted">Har du en kviss-fil? <a class="gold" href="{{ url_for('library.upload_quiz') }}">Last den opp</a>.
-          Sanger og bilder finner du under <a class="gold" href="{{ url_for('media.media_list') }}">Mediefiler</a>.</p>
       </section>
     </div>
 

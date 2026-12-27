@@ -1123,7 +1123,7 @@ a.next-btn { text-decoration: none; }
 .workspace > *, .workspace > form > section { max-width: 760px; margin-inline: auto; }
 .workspace > form { margin-inline: auto; }
 .workspace section { max-width: 760px; margin-bottom: 1rem; }
-.workspace > section, .workspace > form > section, #builder-start > section, #builder-saved {
+.workspace > section, .workspace > form > section, #builder-saved {
   padding: 1rem 1.2rem;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1205,9 +1205,9 @@ a.next-btn { text-decoration: none; }
 .choices-row .choice { flex: none; }
 .choices-row .choice span { border: 1px solid var(--muted); }
 
-/* --- one line per quiz (/nytt) or past game (the start page) ---------------- */
+/* --- one line per quiz (/nytt, /lag) or past game (the start page) ---------------- */
 
-.workspace-wide > * { max-width: 1100px; }
+.workspace-wide > *, .workspace-wide > section { max-width: none; } /* the whole width, for a page that is a table */
 .quiz-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.6rem; }
 .search {
   flex: 1 1 260px;
@@ -1244,6 +1244,9 @@ a.next-btn { text-decoration: none; }
 .quiz-table .col-status { width: 9.6rem; }
 .quiz-table .number { text-align: right; }
 .quiz-table .date { width: 7.8rem; }
+.quiz-table .col-action { width: 6.4rem; padding: 0 0.3rem; text-align: right; }
+.quiz-table .col-action .tool { border-color: transparent; background: transparent; } /* a frame on every line is too much */
+.quiz-table .col-action .tool:hover { border-color: currentColor; }
 .quiz-table td { font-size: 15px; }
 .quiz-table td small { display: block; font-size: 14px; }
 .quiz-table tbody tr { border-top: 1px solid var(--line); cursor: pointer; }
@@ -1327,14 +1330,19 @@ a.next-btn { text-decoration: none; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.builder-draft { display: flex; gap: 0.5rem; align-items: stretch; }
-.builder-draft .quiz-pick { flex: 1; }
-.builder-draft .tool { min-width: 44px; padding: 0 1em; }
 .builder-saved-title { color: var(--gold); }
 
 .workspace.builder { padding-bottom: 0; } /* the save bar is the end of the page */
 .workspace > #builder { max-width: 1280px; }
-#builder-start, #builder-saved { max-width: 760px; margin-inline: auto; }
+.workspace > #builder:has(> #builder-start:not([hidden])) { max-width: none; } /* the lists fill the page, as on the start page */
+#builder-start > section { max-width: none; margin-bottom: 1.5rem; } /* no card: the table is its own box, as on /nytt */
+#builder-start > section > p { margin: 0 0 0.6rem; }
+.builder-start-actions { margin-bottom: 1.2rem; }
+@media (max-width: 1200px) { /* the buttons take the room the categories need */
+  #builder-start .quiz-table thead th:first-child { width: auto; }
+  #builder-start .col-categories { display: none; }
+}
+#builder-saved { max-width: 760px; margin-inline: auto; }
 .builder-form h2 { margin-bottom: 0.4rem; }
 .builder-form input[type=number] {
   padding: 0.4rem 0.6rem;
@@ -1735,18 +1743,6 @@ a.next-btn { text-decoration: none; }
 .builder-board button.cell:hover { background: var(--tile-hover); }
 .builder-board .builder-board-missing { outline: 2px solid #ff8a80; outline-offset: -2px; }
 .builder-board-notes { margin: 0; padding-left: 1.2em; line-height: 1.6; }
-.builder-library-search { margin-bottom: 0.6rem; }
-.builder-library-search input {
-  width: 100%;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--muted);
-  border-radius: 6px;
-  background: var(--used);
-  color: var(--text);
-  font: inherit;
-  font-size: 18px;
-}
-.builder-library .tool { min-width: 44px; }
 #builder-start .tool, #builder-saved .tool { min-width: 44px; min-height: 44px; }
 
 /* The builder's pictures: how the TV shows them, and the ones on the server to pick from. */

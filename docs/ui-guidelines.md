@@ -36,7 +36,7 @@ statistics are in between: they share the top bar, and should move to `.workspac
 | pick one of many pictures | Thumbnails in a grid, with a search field above | `.builder-pick`; `frontend/builder/pictures.ts` |
 | find one of very many by what is in it | A popup with a search field that stays put over a list that scrolls. ↓ ↑ and Enter pick | `frontend/builder/bank.ts` |
 | pick one of many, each with details | A list of cards, with search if it can get long | `.quiz-list` > `.quiz-pick` |
-| get an overview of a long list and pick from it | A table with one line each, with search and filters above (another click on a filter turns it off), and headings that sort. On a phone, only the columns needed to choose, and chips for the order | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `quizzes.js` (Nytt spill, and Tidligere spill on the start page) |
+| get an overview of a long list and pick from it | A table with one line each, with search and filters above (another click on a filter turns it off), and headings that sort. On a phone, only the columns needed to choose, and chips for the order | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `.col-action` for a button at the end of the line; `quizzes.js` (Nytt spill, Lag kviss, and Tidligere spill on the start page) |
 | turn something on or off | A checkbox where the whole line can be tapped | `.check` |
 | see something most people don't need | A fold-out section with an arrow | `<details class="disclosure">` |
 | fill in many things of the same kind | Rows of fields that are always open, with an empty dashed row at the end that becomes the next one | `.builder-question`, `.ghost` |
@@ -67,8 +67,8 @@ A menu or list that opens on top of the page closes on Escape and on a tap outsi
 
 ## Layout
 
-- One centred column of at most 760 px. The quiz builder may use 1280 px for its rows of fields,
-  and a page with a wide table 1100 px (`.workspace-wide`). The start page takes the whole width.
+- One centred column of at most 760 px. The quiz builder may use 1280 px for its rows of fields.
+  Pages with a wide table take the whole width: the start page, Nytt spill (`.workspace-wide`) and the lists on Lag kviss.
 - Each topic is a card: a `<section>` directly in `.workspace`, starting with an `<h2>`. Don't put cards in cards
   more than one level deep.
 - Lists of small things are `.rows`, with a thin line between, not bullets.

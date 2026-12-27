@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_chip.html" import chip %}
+{% from "_chip.html" import chip, show_quizzes %}
 {% block title %}Nytt spill · Velg kviss{% endblock %}
 {% block body_class %}page-admin{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='quizzes.js') }}" defer></script>{% endblock %}
@@ -25,14 +25,7 @@
   {% if quizzes %}
   {# quizzes.js shows the search, filters and sorting, which do nothing without it. #}
   <div class="quiz-choices" id="quiz-choices" hidden>
-    <fieldset class="choices choices-row">
-      <legend>Vis</legend>
-      {{ chip("show", "all", "Alle", true) }}
-      {% if quizzes|rejectattr("plays")|list %}{{ chip("show", "unplayed", "Aldri spilt") }}{% endif %}
-      {% if quizzes|selectattr("music")|list %}{{ chip("show", "music", "🎵 Musikk") }}{% endif %}
-      {% if quizzes|selectattr("pictures")|list %}{{ chip("show", "pictures", "🖼️ Bilder") }}{% endif %}
-      {% if quizzes|selectattr("final")|list %}{{ chip("show", "final", "🏁 Finale") }}{% endif %}
-    </fieldset>
+    {{ show_quizzes(quizzes) }}
     <fieldset class="choices choices-row quiz-sort">{# wide screens sort with the column headings #}
       <legend>Sorter</legend>
       {{ chip("sort", "title", "A–Å", true) }}
