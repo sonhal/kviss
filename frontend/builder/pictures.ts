@@ -1,6 +1,6 @@
 // Pictures: a question (and the final) can show a picture with the question and another with the answer.
 // Each is shown as the TV will show it, and is the name of a file in the media folder: a new one, which
-// 📁 Last opp sends to POST /lag/bilde, or one picked by sight under Velg lagret (GET /lag/bilde). The server turns
+// 📁 Last opp sends to POST /lag/bilde, or one picked by sight under Velg lagret (GET /api/media/bilde). The server turns
 // an upload the right way up, scales it down and stores it without the camera's metadata (images.py).
 
 import { changed, saveSoon } from "./autosave";

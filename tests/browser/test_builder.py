@@ -149,7 +149,7 @@ class AudioPickerTest(BrowserTest):
         self.assertTrue(question.is_hidden())
 
     def test_without_the_list_the_field_still_works(self):
-        self.page.route("**/lag/lyd", lambda route: route.fulfill(status=500, body="nei"))
+        self.page.route("**/api/media/lyd", lambda route: route.fulfill(status=500, body="nei"))
         _question, field = self.music_question()
         field.focus()
         self.page.wait_for_selector(".builder-combo-list >> text=Fant ikke lydfilene")

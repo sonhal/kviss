@@ -1,4 +1,4 @@
-// The audio files and pictures in the server's media folder (GET /lag/lyd, GET /lag/bilde),
+// The audio files and pictures in the server's media folder (GET /api/media/lyd, GET /api/media/bilde),
 // fetched when first needed and again at most once a minute.
 
 import { getJson } from "./dom";

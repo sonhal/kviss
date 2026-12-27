@@ -159,13 +159,13 @@ def file_list(kind):
                           key=lambda f: f["name"].casefold()))
 
 
-@bp.get("/lag/lyd")
+@bp.get("/api/media/lyd")
 def list_audio():
     """The audio files in the media folder, for the builder's file picker."""
     return file_list("audio")
 
 
-@bp.get("/lag/bilde")
+@bp.get("/api/media/bilde")
 def list_images():
     """The pictures in the media folder, for the builder's picture fields."""
     return file_list("image")

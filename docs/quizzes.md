@@ -185,7 +185,7 @@ Tap **▶ Test** to hear it, and set **Start** and **Slutt**.
 
 The same upload works from a script: `curl -u ":$PW" -F "file=@take-on-me.mp3" "$URL/lag/lyd"` answers
 `{"file": "take-on-me.mp3", "format": "MP3", "reused": false}` (`201`; `200` with `reused: true` for a file
-that was already there), or `400`/`413` with an `error`. `curl -u ":$PW" "$URL/lag/lyd"` lists the files, as the
+that was already there), or `400`/`413` with an `error`. `curl -u ":$PW" "$URL/api/media/lyd"` lists the files, as the
 builder's **Lydfil** list does: `[{"name", "size", "modified", "quizzes": [titles]}]`, sorted by name.
 
 ### Add a YouTube song
@@ -324,8 +324,8 @@ doesn't store the file as it came. It **decodes the picture and saves it again**
   uploaded again is reused, and a different one gets `-2`, `-3` … added.
 
 From a script: `curl -u ":$PW" -F "file=@maake.jpg" "$URL/lag/bilde"` answers
-`{"file": "maake.jpg", "format": "JPEG, 1920 × 1440", "reused": false}`, and `curl -u ":$PW" "$URL/lag/bilde"`
-lists the pictures like `/lag/lyd` lists the songs.
+`{"file": "maake.jpg", "format": "JPEG, 1920 × 1440", "reused": false}`, and `curl -u ":$PW" "$URL/api/media/bilde"`
+lists the pictures like `/api/media/lyd` lists the songs.
 
 ### Add a picture by hand
 

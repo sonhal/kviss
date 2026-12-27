@@ -1,7 +1,7 @@
 // Choosing an audio file that is on the server. (Pictures are picked by sight: pictures.ts.)
 //
 // The field is a combobox (WAI-ARIA 1.2 pattern, list autocomplete): typing filters the files in the media folder
-// (GET /lag/lyd), ↓/↑ and Enter or a tap picks one. The text in the field is still the value, so
+// (GET /api/media/lyd), ↓/↑ and Enter or a tap picks one. The text in the field is still the value, so
 // a name can be typed by hand, and the page still works if the list can't be fetched.
 
 import { stopClipOf } from "./clip";
