@@ -4,6 +4,7 @@ The provider is tests/provider.py, a real HTTP server; the browser is Flask's te
 """
 
 import logging
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -13,7 +14,7 @@ from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
-from app import create_app
+from app import create_app, main
 from kviss.mcp import TokenVerifier
 from kviss.oauth import ConfigurationError
 from kviss.oidc import Client, Config
@@ -317,42 +318,85 @@ class GuardTest(LoginTest):
 
 
 class SettingsTest(unittest.TestCase):
-    ENV = {"KVISS_OIDC_ISSUER": "https://auth.example.com", "KVISS_OIDC_CLIENT_ID": "kviss",  # noqa: RUF012
-           "KVISS_OIDC_CLIENT_SECRET": "x", "KVISS_PUBLIC_URL": SITE}
+    ISSUER = "https://auth.example.com"
+    OIDC = {"KVISS_AUTH": "oidc", "KVISS_OIDC_ISSUER": ISSUER, "KVISS_OIDC_CLIENT_ID": "kviss",  # noqa: RUF012
+            "KVISS_OIDC_CLIENT_SECRET": "x", "KVISS_PUBLIC_URL": SITE}
 
-    def app(self, password="", **env):
+    def app(self, **env):
         tmp = Path(tempfile.mkdtemp())
-        with mock.patch.dict("os.environ", env, clear=True):
-            return create_app(tmp / "kviss.db", password=password, media_dir=tmp, seed=[])
+        with mock.patch.dict("os.environ", env, clear=True), self.assertLogs("app", "INFO") as logs:
+            app = create_app(tmp / "kviss.db", media_dir=tmp, seed=[])
+        self.logs = "\n".join(logs.output)
+        return app
 
-    def test_without_them_kviss_is_as_before(self):
-        self.assertEqual(self.app().test_client().get("/").status_code, 200)
-        self.assertEqual(self.app(password="x").test_client().get("/").status_code, 401)
-        self.assertEqual(self.app().test_client().get("/logg-inn").status_code, 404)
+    def refused(self, message, **env):
+        tmp = Path(tempfile.mkdtemp())
+        with (self.subTest(env), mock.patch.dict("os.environ", env, clear=True),
+              self.assertRaisesRegex(ConfigurationError, message)):
+            create_app(tmp / "kviss.db", media_dir=tmp, seed=[])
 
-    def test_login_only_or_with_claude(self):
-        self.assertIsNone(self.app(**self.ENV).config.get("KVISS_MCP"))
-        app = self.app(**self.ENV, KVISS_MCP_URL=SITE + "/mcp")
-        self.assertIsInstance(app.config["KVISS_MCP"].verifier, TokenVerifier)
-        self.assertEqual(app.test_client().post("/mcp").status_code, 401)
-        # Claude's own two settings, as in setups from before the login, don't turn it on.
-        app = self.app(KVISS_OIDC_ISSUER="https://auth.example.com", KVISS_MCP_URL=SITE + "/mcp")
-        self.assertEqual(app.test_client().get("/").status_code, 200)
+    def test_none(self):
+        client = self.app(KVISS_AUTH="none").test_client()
+        self.assertEqual(client.get("/").status_code, 200)
+        self.assertEqual(client.get("/logg-inn").status_code, 404)
+        self.assertIn("Login: none, anyone who can reach this server can host", self.logs)
 
-    def test_half_a_setup_never_starts_open(self):
-        for name in self.ENV:
-            with self.subTest(name), self.assertRaisesRegex(ConfigurationError, name):
-                self.app(**{k: v for k, v in self.ENV.items() if k != name})
-        with self.assertRaises(ConfigurationError):
-            self.app(KVISS_OIDC_GROUPS="family")
+    def test_password(self):
+        client = self.app(KVISS_AUTH=" Password ", KVISS_PASSWORD="hemmelig").test_client()
+        self.assertEqual(client.get("/").status_code, 401)
+        self.assertEqual(client.get("/", auth=("", "hemmelig")).status_code, 200)
+        self.assertNotIn("hemmelig", self.logs)
+
+    def test_oidc(self):
+        app = self.app(**self.OIDC)
+        self.assertEqual(app.test_client().get("/", headers=HTML).location, "/logg-inn?next=/")
+        self.assertIsNone(app.config.get("KVISS_MCP"))
+
+    def test_the_mode_is_never_guessed(self):
+        self.refused("KVISS_AUTH: not set.*none .*password .*oidc")
+        self.refused("KVISS_AUTH: not set", KVISS_AUTH=" ", KVISS_PASSWORD="x")
+        self.refused("KVISS_AUTH: not set", **{k: v for k, v in self.OIDC.items() if k != "KVISS_AUTH"})
+        self.refused("'odic' is not a mode", **self.OIDC | {"KVISS_AUTH": "odic"})
+
+    def test_what_the_mode_needs(self):
+        self.refused("needs KVISS_PASSWORD", KVISS_AUTH="password")
+        self.refused("needs KVISS_PASSWORD", KVISS_AUTH="password", KVISS_PASSWORD="  ")
+        for name in self.OIDC.keys() - {"KVISS_AUTH"}:
+            self.refused(name, **{k: v for k, v in self.OIDC.items() if k != name})
         for wrong in ({"KVISS_PUBLIC_URL": "http://kviss.example.com"}, {"KVISS_PUBLIC_URL": SITE + "/kviss"},
                       {"KVISS_OIDC_ISSUER": "http://auth.example.com"}, {"KVISS_OIDC_GROUPS": " , "}):
-            with self.subTest(wrong), self.assertRaises(ConfigurationError):
-                self.app(**self.ENV | wrong)
+            self.refused(next(iter(wrong)), **self.OIDC | wrong)
 
-    def test_not_together_with_the_password(self):
-        with self.assertRaisesRegex(ConfigurationError, "KVISS_PASSWORD"):
-            self.app(password="x", **self.ENV)
+    def test_none_next_to_a_login_is_a_mistake(self):
+        self.refused("KVISS_PASSWORD is set", KVISS_AUTH="none", KVISS_PASSWORD="x")
+        self.refused("KVISS_OIDC_CLIENT_ID", **self.OIDC | {"KVISS_AUTH": "none"})
+
+    def test_leftovers_from_the_other_login_are_ignored(self):
+        client = self.app(**self.OIDC, KVISS_PASSWORD="gammelt").test_client()
+        self.assertEqual(client.get("/", auth=("", "gammelt"), headers=HTML).status_code, 302)
+        self.assertIn("KVISS_AUTH=oidc doesn't use KVISS_PASSWORD", self.logs)
+        self.assertNotIn("gammelt", self.logs)
+        client = self.app(**self.OIDC | {"KVISS_AUTH": "password", "KVISS_PASSWORD": "x"}).test_client()
+        self.assertEqual(client.get("/", auth=("", "x")).status_code, 200)
+        self.assertEqual(client.get("/logg-inn", auth=("", "x")).status_code, 404)
+        self.assertIn("doesn't use KVISS_OIDC_CLIENT_ID", self.logs)
+
+    def test_claudes_connector_works_in_every_mode(self):
+        claude = {"KVISS_OIDC_ISSUER": self.ISSUER, "KVISS_MCP_URL": SITE + "/mcp"}
+        for env in ({"KVISS_AUTH": "none"}, {"KVISS_AUTH": "password", "KVISS_PASSWORD": "x"}, self.OIDC):
+            app = self.app(**env | claude)
+            self.assertIsInstance(app.config["KVISS_MCP"].verifier, TokenVerifier)
+            self.assertEqual(app.test_client().post("/mcp").status_code, 401)
+        self.refused("KVISS_MCP_URL", KVISS_AUTH="none", KVISS_OIDC_ISSUER=self.ISSUER)
+
+    def test_the_development_server_is_open_only_on_this_machine(self):
+        for host, mode in ((None, "none"), ("localhost", "none"), ("0.0.0.0", None)):
+            env = {} if host is None else {"HOST": host}
+            with (self.subTest(host), mock.patch.dict("os.environ", env, clear=True),
+                  mock.patch("app.create_app") as create):
+                main([])
+                self.assertEqual(os.environ.get("KVISS_AUTH"), mode)
+                create.assert_called_once_with()
 
 
 if __name__ == "__main__":

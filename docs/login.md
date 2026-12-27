@@ -1,26 +1,39 @@
-# Login with OpenID Connect
+# How hosts get in
 
-Kviss can let hosts sign in with their own user at an OpenID Connect provider, such as
-[Authelia](https://www.authelia.com/), Authentik or Keycloak. Passwords, second factors and who may sign in stay
-with the provider. Kviss gets to know who the user is, and shows it on the start page.
+`KVISS_AUTH` says who can use the host pages. It has no default: kviss doesn't start without it, so a server is
+never open because somebody forgot a setting.
 
-**It is optional.** Kviss decides how hosts get in from its settings when it starts:
+| `KVISS_AUTH` | Who can use the host pages | Fits | Also needs |
+|---|---|---|---|
+| `none` | Everyone who can reach the server | A closed network, no network at all, or behind a login proxy | |
+| `password` | Everyone with the password (any user name) | A small setup | `KVISS_PASSWORD` |
+| `oidc` | Users an OpenID Connect provider signs in | A server on the internet with a provider | [the settings below](#sign-in-with-openid-connect) |
 
-| Settings | Who can use the host pages | Fits |
-|---|---|---|
-| none | Everyone who can reach the server | A closed network, or no network at all |
-| `KVISS_PASSWORD` | Everyone with the password | A small setup, or a server on the internet with HTTPS |
-| `KVISS_OIDC_CLIENT_ID` and the ones below | Users the provider signs in | A server on the internet with a provider |
+```bash
+# .env
+KVISS_AUTH=password
+KVISS_PASSWORD=a-long-random-password
+```
 
-Without the OIDC settings, kviss never contacts a provider. The password and OIDC can't be used together, and kviss
-refuses to start with only some of the OIDC settings, so a typing mistake can't leave it open.
+- Kviss doesn't start if a setting the mode needs is missing, or with `none` when a password or OIDC login is set up too.
+- With `password` or `oidc`, settings for the other one are ignored, with a warning in the log.
+- The log says which mode kviss started in: `Login: password, hosts need KVISS_PASSWORD`.
+- `python app.py`, for development, uses `none` by itself while it only listens on the machine it runs on.
+- `compose.yaml` publishes kviss on `127.0.0.1` only. For phones on a closed network without a proxy, change the port to
+  `"8000:8000"`, and open kviss at the server's network address so that the QR code gets it.
+
+**Upgrading** from a version without `KVISS_AUTH`: add `KVISS_AUTH=password` if you have a `KVISS_PASSWORD`. If you
+run without one, for example behind Authelia's `forward_auth`, add `KVISS_AUTH=none`.
 
 **Players never sign in.** They scan the QR code, type a name and play, without a user at the provider. Their pages
 (`/spill/...`) are outside the login in every mode.
 
-All signed-in users have the same rights. There are no roles yet.
+## Sign in with OpenID Connect
 
-## Set it up
+With `KVISS_AUTH=oidc`, hosts sign in with their own user at an OpenID Connect provider, such as
+[Authelia](https://www.authelia.com/), Authentik or Keycloak. Passwords, second factors and who may sign in stay
+with the provider. Kviss gets to know who the user is, and shows it on the start page. In the other modes it never
+contacts a provider for the login. All signed-in users have the same rights. There are no roles yet.
 
 The examples use `kviss.example.com` for kviss and `auth.example.com` for Authelia. Tested with Authelia 4.39.28.
 
@@ -65,7 +78,7 @@ tokens signed with an asymmetric key (RS256 is the usual one; HS256 is refused).
 In `.env`, then `docker compose up -d`:
 
 ```bash
-KVISS_PASSWORD=
+KVISS_AUTH=oidc
 KVISS_PUBLIC_URL=https://kviss.example.com
 KVISS_OIDC_ISSUER=https://auth.example.com
 KVISS_OIDC_CLIENT_ID=kviss

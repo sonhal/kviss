@@ -11,14 +11,16 @@ services:
       # publishing bypasses ufw/firewalld, so "8000:8000" would expose plain HTTP to the internet.
       - "127.0.0.1:8000:8000"
     environment:
-      KVISS_PASSWORD: ${KVISS_PASSWORD?set KVISS_PASSWORD in .env or the shell (empty when hosts sign in with OIDC)}
+      # How hosts get in: none, password (with KVISS_PASSWORD) or oidc (with the settings below); see docs/login.md
+      KVISS_AUTH: ${KVISS_AUTH:?set KVISS_AUTH to none, password or oidc in .env or the shell}
+      KVISS_PASSWORD: ${KVISS_PASSWORD:-}
       KVISS_TZ: ${KVISS_TZ:-Europe/Oslo}   # dates shown in the app
       TZ: ${KVISS_TZ:-Europe/Oslo}         # timestamps in `docker compose logs` (otherwise UTC)
       KVISS_JOIN_KEY: ${KVISS_JOIN_KEY:-}  # players' links become /spill/<key>-<code>; see docs/deploy.md
       KVISS_MEDIA_MAX_MB: ${KVISS_MEDIA_MAX_MB:-}  # MB of uploads (audio and pictures) may fill /data/media with; empty: no limit
       KVISS_OIDC_ISSUER: ${KVISS_OIDC_ISSUER:-}  # with KVISS_MCP_URL: Claude can edit quizzes; see docs/claude.md
       KVISS_MCP_URL: ${KVISS_MCP_URL:-}
-      KVISS_PUBLIC_URL: ${KVISS_PUBLIC_URL:-}  # this and the next: hosts sign in with OIDC; see docs/login.md
+      KVISS_PUBLIC_URL: ${KVISS_PUBLIC_URL:-}  # this and the next three: for KVISS_AUTH=oidc
       KVISS_OIDC_CLIENT_ID: ${KVISS_OIDC_CLIENT_ID:-}
       KVISS_OIDC_CLIENT_SECRET: ${KVISS_OIDC_CLIENT_SECRET:-}
       KVISS_OIDC_GROUPS: ${KVISS_OIDC_GROUPS:-}

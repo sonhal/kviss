@@ -27,12 +27,11 @@ from flask import Flask, Response, abort, g, request, url_for
 from schemas import ConfigError
 from stats import join_names
 
+from .. import access, oidc
 from .. import mcp as mcp_server
-from .. import oidc
 from ..config import BASE_DIR, app_version, check_join_key, default_db, default_media, default_media_max_mb, env_path
 from ..game import CommandError, Forbidden, Refused, Tile
 from ..games import Kviss
-from ..oauth import ConfigurationError
 from ..quizzes import load_quiz
 from ..store import Store
 from . import admin, api, auth, board, game_api, host, library, media, pages, players
@@ -57,26 +56,32 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
     join_key: the secret in the players' links (default: KVISS_JOIN_KEY, else none).
     mcp: a kviss.mcp.TokenVerifier, to turn on /mcp for Claude (default: from KVISS_OIDC_ISSUER and
     KVISS_MCP_URL, else off; see docs/claude.md).
-    login: a kviss.oidc.Client, to make hosts sign in with an OpenID Connect provider instead of the password
-    (default: from KVISS_OIDC_CLIENT_ID and the settings with it, else off; see docs/login.md)."""
+    password: the host password; empty: no login.
+    login: a kviss.oidc.Client, to make hosts sign in with an OpenID Connect provider instead.
+    Without both of those two, KVISS_AUTH and the settings with it decide (kviss/access.py, docs/login.md)."""
     db_path = db_path or default_db()
     media_dir = Path(media_dir or default_media())
     media_max_mb = media_max_mb or default_media_max_mb()
-    password = password if password is not None else os.environ.get("KVISS_PASSWORD", "")
-    if login is None and (login_config := oidc.Config.from_env(os.environ)):
-        login = oidc.Client(login_config)
-    if login is not None and password:
-        # Two ways in would leave the weaker one open without anyone thinking of it.
-        raise ConfigurationError("hosts sign in with either OIDC or KVISS_PASSWORD: leave KVISS_PASSWORD empty")
+    settings = None
+    if password is None and login is None:
+        settings = access.from_env(os.environ)
+        password = settings.password
+        login = oidc.Client(settings.oidc) if settings.oidc else None
     issuer, mcp_url = os.environ.get("KVISS_OIDC_ISSUER"), os.environ.get("KVISS_MCP_URL")
-    # The login uses the same issuer, so with it on, an issuer alone doesn't ask for /mcp.
-    if mcp is None and (mcp_url or login is None) and mcp_server.check_config(issuer, mcp_url):
+    # The login uses the same issuer, so where it is set up (or left behind), an issuer alone doesn't ask for /mcp.
+    for_login = login is not None or (settings is not None and settings.ignored)
+    if mcp is None and (mcp_url or not for_login) and mcp_server.check_config(issuer, mcp_url):
         mcp = mcp_server.TokenVerifier(issuer, mcp_url)
     if seed is None:
         seed = [env_path("KVISS_CONFIG", BASE_DIR / "quiz.json"), BASE_DIR / "quiz-example.json"]
 
     # Named "app" with its files in the checkout: templates/ and static/ next to app.py, and log messages as "app".
     app = Flask("app", root_path=str(BASE_DIR))
+    if settings:
+        app.logger.setLevel("INFO")
+        app.logger.info("Login: %s, %s", settings.mode, access.MODES[settings.mode])
+        if settings.ignored:
+            app.logger.warning("KVISS_AUTH=%s doesn't use %s", settings.mode, ", ".join(settings.ignored))
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD  # larger request bodies get 413 before they are read
     app.url_map.converters["invitation"] = players.invitation_converter(
         check_join_key(os.environ.get("KVISS_JOIN_KEY", "") if join_key is None else join_key))

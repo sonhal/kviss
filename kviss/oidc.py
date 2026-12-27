@@ -34,7 +34,7 @@ TIMEOUT = 5  # seconds for each request to the provider
 MAX_REPLY = 1024 * 1024  # bytes
 MAX_DISPLAY_NAME = 100
 
-# Any of these means login with OIDC was meant, so a missing one stops the start instead of leaving kviss open.
+# Only for the login. It also needs KVISS_OIDC_ISSUER, which it shares with Claude's connector.
 LOGIN_SETTINGS = ("KVISS_OIDC_CLIENT_ID", "KVISS_OIDC_CLIENT_SECRET", "KVISS_OIDC_GROUPS", "KVISS_PUBLIC_URL")
 
 
@@ -69,13 +69,11 @@ class Config:
             raise ConfigurationError(f"KVISS_PUBLIC_URL must be the address without a path, got {self.public_url!r}")
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str]) -> Self | None:
-        """The login settings, or None when login with OIDC is off. Raises ConfigurationError."""
+    def from_env(cls, env: Mapping[str, str]) -> Self:
+        """The login settings. Raises ConfigurationError if one is missing."""
         values = {name: env.get(name, "").strip() for name in ("KVISS_OIDC_ISSUER", *LOGIN_SETTINGS)}
-        if not any(values[name] for name in LOGIN_SETTINGS):
-            return None
         if missing := [name for name, value in values.items() if not value and name != "KVISS_OIDC_GROUPS"]:
-            raise ConfigurationError(f"login with OIDC also needs {', '.join(missing)}")
+            raise ConfigurationError(f"KVISS_AUTH=oidc also needs {', '.join(missing)}")
         groups = frozenset(g.strip() for g in values["KVISS_OIDC_GROUPS"].split(",") if g.strip())
         if values["KVISS_OIDC_GROUPS"] and not groups:
             raise ConfigurationError("KVISS_OIDC_GROUPS names no group")

@@ -2,7 +2,7 @@
 
 kviss runs in production as a Docker container: [build it](#run-with-docker) from this repository, or
 [pull a released image](#using-a-released-image). Put HTTPS in front ([Caddy](#https-with-caddy)) and set
-`KVISS_PASSWORD`; see [security.md](security.md).
+`KVISS_AUTH` ([how hosts get in](login.md)); see [security.md](security.md).
 
 The image is built in two stages: Node type-checks and bundles the browser code in `frontend/` (TypeScript, see
 [ADR 0001](adr/0001-architecture-direction.md)), and only the bundle is copied into the Python image. The server
@@ -25,7 +25,8 @@ from the image, as described in [quizzes.md](quizzes.md).
 ### With Docker Compose
 
 ```bash
-echo "KVISS_PASSWORD=$(openssl rand -base64 12)" > .env   # compose reads .env; it is in .gitignore
+echo "KVISS_AUTH=password" > .env                         # compose reads .env; it is in .gitignore
+echo "KVISS_PASSWORD=$(openssl rand -base64 12)" >> .env
 docker compose up -d --build                              # http://127.0.0.1:8000
 docker compose logs -f
 ```
@@ -43,7 +44,7 @@ image updates. Only `docker compose down -v` deletes it. The port is published o
 ```bash
 docker build -t kviss .
 docker run -d --name kviss --restart unless-stopped \
-  -p 127.0.0.1:8000:8000 -e KVISS_PASSWORD='your password' \
+  -p 127.0.0.1:8000:8000 -e KVISS_AUTH=password -e KVISS_PASSWORD='your password' \
   -v kviss-data:/data kviss
 ```
 
@@ -55,7 +56,7 @@ the build:
 ```bash
 docker pull ghcr.io/sonhal/kviss:0.1.0     # a fixed version (also :0.1 for the newest 0.1.x, and :latest)
 docker run -d --name kviss --restart unless-stopped \
-  -p 127.0.0.1:8000:8000 -e KVISS_PASSWORD='your password' \
+  -p 127.0.0.1:8000:8000 -e KVISS_AUTH=password -e KVISS_PASSWORD='your password' \
   -v kviss-data:/data ghcr.io/sonhal/kviss:0.1.0
 ```
 
@@ -74,7 +75,7 @@ Otherwise it stops with `sqlite3.OperationalError: unable to open database file`
 sudo mkdir -p /srv/kviss/media
 sudo chown -R 1000:1000 /srv/kviss
 docker run -d --name kviss --restart unless-stopped \
-  -p 127.0.0.1:8000:8000 -e KVISS_PASSWORD='your password' \
+  -p 127.0.0.1:8000:8000 -e KVISS_AUTH=password -e KVISS_PASSWORD='your password' \
   -v /srv/kviss:/data kviss
 ```
 
@@ -169,19 +170,18 @@ app and update any [upload scripts](adr/0002-url-ownership.md#switching-over). T
 
 ## Settings
 
-Environment variables, all optional except the password: in `.env` for Compose (add a new one to `environment:`
+Environment variables, all optional except `KVISS_AUTH` and what it needs: in `.env` for Compose (add a new one to `environment:`
 in `compose.yaml` too), or `-e` for `docker run`.
 
-- `KVISS_PASSWORD`: the password for everything but the players' pages. Strongly recommended, and required by
-  `compose.yaml`: otherwise anyone who finds the URL can change scores.
+- `KVISS_AUTH`: how hosts get in: `none`, `password` or `oidc`. Kviss doesn't start without it; see [login.md](login.md).
+- `KVISS_PASSWORD`: for `KVISS_AUTH=password`, the password for everything but the players' pages.
 - `KVISS_TZ`: the time zone for dates, default `Europe/Oslo`.
 - `KVISS_JOIN_KEY`: a secret the players' links start with, see [Behind Authelia](#behind-authelia-players-join-by-link).
 - `KVISS_MEDIA_MAX_MB`: the most uploads (audio and pictures) may fill the media folder with, in MB. No limit by
   default; a value that isn't a whole number stops the app from starting.
 - `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL`: both, to let Claude edit quizzes; see [claude.md](claude.md).
-- `KVISS_PUBLIC_URL`, `KVISS_OIDC_ISSUER`, `KVISS_OIDC_CLIENT_ID` and `KVISS_OIDC_CLIENT_SECRET`: all four, to let hosts
-  sign in at an OpenID Connect provider instead of with the password, and optionally `KVISS_OIDC_GROUPS`; see
-  [login.md](login.md).
+- `KVISS_PUBLIC_URL`, `KVISS_OIDC_ISSUER`, `KVISS_OIDC_CLIENT_ID` and `KVISS_OIDC_CLIENT_SECRET`: for
+  `KVISS_AUTH=oidc`, and optionally `KVISS_OIDC_GROUPS`; see [login.md](login.md).
 - `KVISS_CONFIG`: a quiz imported on first start (a path under `/data`).
 - `KVISS_DB` and `KVISS_MEDIA`: the database and media folder, already `/data/kviss.db` and `/data/media` in the
   image.
@@ -218,7 +218,7 @@ still meets the login:
 
 If the two keys differ, phones get the login page (Caddy doesn't know the key) or kviss's own password prompt (the
 app doesn't, so the address is like any other unknown page). Without the variable, Caddy's rule matches no link, so a mistake shows players the login page rather
-than letting anyone past it. Keep `KVISS_PASSWORD` set as well: if the Caddy rule ever lets through too much, the
+than letting anyone past it. Keep `KVISS_AUTH=password` as well: if the Caddy rule ever lets through too much, the
 app still asks for the password on every page except the players' ones. On a home network without a proxy, leave
 the join key out (links are `/spill/ATGH`), or set it without a password for a link that's harder to guess.
 

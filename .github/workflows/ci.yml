@@ -161,7 +161,7 @@ jobs:
       - name: Smoke test
         run: |
           docker run -d --name kviss -p 127.0.0.1:8000:8000 \
-            -e KVISS_PASSWORD=ci \
+            -e KVISS_AUTH=password -e KVISS_PASSWORD=ci \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
             kviss:ci
           # The image's HEALTHCHECK only proves the app answers; wait for it.

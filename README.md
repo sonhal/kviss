@@ -53,10 +53,10 @@ npm ci && npm run build      # the browser code in frontend/, bundled into stati
 While you change the TypeScript, `npm run watch` rebuilds the bundle on every save.
 
 Open http://127.0.0.1:8000. Two sample quizzes are loaded on first start, so you can play right away.
-To open it from a phone on the same Wi-Fi, start it with `HOST=0.0.0.0`.
+To open it from a phone on the same Wi-Fi, start it with `HOST=0.0.0.0 KVISS_AUTH=none`
+(anyone on the network can then host; see [Login](docs/login.md) for a password).
 
-Prefer Docker? `echo "KVISS_PASSWORD=dev" > .env && docker compose up -d --build`, then log in with
-password `dev`.
+Prefer Docker? `echo "KVISS_AUTH=none" > .env && docker compose up -d --build`. It listens on this machine only.
 
 ## Tech stack
 
@@ -97,7 +97,7 @@ since the title decides the next release.
 | [Playing](docs/playing.md) | Every screen, the Daily Double and Final rules, and game-night tips |
 | [Writing quizzes](docs/quizzes.md) | The builder, the JSON format, music and picture questions, the API, and an AI prompt for writing quizzes |
 | [Deploying](docs/deploy.md) | Docker, HTTPS with Caddy, settings and backups |
-| [Login](docs/login.md) | Letting hosts sign in with Authelia or another OpenID Connect provider |
+| [Login](docs/login.md) | How hosts get in: open, a password, or their own user at Authelia or another OpenID Connect provider |
 | [Claude](docs/claude.md) | Letting Claude write and edit quizzes, signed in through Authelia |
 | [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
 | [UI guidelines](docs/ui-guidelines.md) | How the screens should look, read and behave, and the shared parts to build them from |

@@ -41,7 +41,7 @@ def check_config(issuer, url):
         return None
     if not issuer or not url:
         raise ConfigurationError("set both KVISS_OIDC_ISSUER and KVISS_MCP_URL to turn on the MCP endpoint "
-                                 "(or KVISS_OIDC_CLIENT_ID and the other login settings, to sign in with OIDC)")
+                                 "(or KVISS_AUTH=oidc, to sign in with OIDC)")
     https_url("KVISS_OIDC_ISSUER", issuer)
     https_url("KVISS_MCP_URL", url)
     if urlsplit(url).path != "/mcp":
