@@ -513,6 +513,14 @@
             if (navigator.vibrate) navigator.vibrate(40); // new question on the TV
           }
           setLive(true);
+        } else if (res.status === 410) { // the game was deleted: stop asking
+          const gone = document.createElement("p");
+          gone.className = "host-idle";
+          gone.setAttribute("role", "alert");
+          gone.textContent = "Spillet er slettet.";
+          hostPanel.replaceChildren(gone);
+          live.hidden = true;
+          return;
         } else {
           setLive(res.status === 204);
         }

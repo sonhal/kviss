@@ -80,6 +80,20 @@ class HandsetTest(BrowserTest):
         self.handset.locator("[data-gone]").filter(has_text="ikke lenger tilgjengelig").wait_for()
         self.assertFalse(self.handset.locator(".buzzer").is_visible())
 
+    def test_deleting_a_game_tells_every_open_screen(self):
+        host, board = self.context.new_page(), self.context.new_page()
+        host.goto(f"/rom/{self.code}/vert")
+        board.goto(f"/rom/{self.code}/brett")  # the lobby
+        self.page.goto(f"/rom/{self.code}/admin")
+        self.page.get_by_role("button", name="Slett spill").click()
+        self.assertIn("/admin", self.page.url)  # the browser asks for the checkbox first
+        self.page.get_by_label("for godt").check()
+        self.page.get_by_role("button", name="Slett spill").click()
+        self.page.locator("h1").filter(has_text="Kviss").wait_for()
+        host.locator("#host-panel").filter(has_text="Spillet er slettet.").wait_for()
+        for page in (self.handset, board):
+            page.locator("[data-gone]").filter(has_text="ikke lenger tilgjengelig").wait_for()
+
     def test_the_host_moves_a_player_to_a_new_phone(self):
         self.start_game()
         # Liv's browser forgets her: on a new phone the invitation is closed.

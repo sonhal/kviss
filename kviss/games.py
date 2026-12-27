@@ -10,7 +10,7 @@ import secrets
 import threading
 from pathlib import Path
 
-from .game import HOST, Command, Context, GameData, Live, Queries, State, Tile, apply
+from .game import HOST, Command, Context, GameData, Live, Queries, Stale, State, Tile, apply
 from .quizzes import quiz_media
 from .store import now
 
@@ -34,6 +34,7 @@ class Game(Queries):
         self.music = json.loads(row["music"]) if row["music"] else None
         self.media_files = quiz_media(quiz)  # the only files /files/games/ serves
         self.lock = threading.RLock()
+        self.deleted = False  # set by Kviss.delete, for requests that found the game just before
         # A counter that changes whenever anything a viewer sees changes (the host view polls it).
         self.version = secrets.randbelow(1 << 30)
 
@@ -97,6 +98,8 @@ class Game(Queries):
         """Apply a command sent by `actor` and save the result. Raises kviss.game.CommandError if it isn't applied,
         and leaves the game as it was."""
         with self.lock:
+            if self.deleted:  # saving could overwrite a newer game, which may have got its id
+                raise Stale()
             old = self.data
             new = apply(old, command, Context(actor=actor))
             players_changed = new.players != old.players
@@ -122,7 +125,7 @@ class Kviss:
     def __init__(self, store, media_dir):
         self.store = store
         self.media_dir = Path(media_dir)
-        self.lock = threading.Lock()  # starting and ending games, joining, renaming audio
+        self.lock = threading.Lock()  # starting, ending and deleting games, joining, renaming audio
         self._loaded = {}  # code -> Game
         self._loading = threading.Lock()
         row = store.latest_game()
@@ -159,9 +162,23 @@ class Kviss:
     def end(self, game):
         """Avslutt: end a game in progress early. It stays in the history and can still be opened."""
         with self.lock:
+            if game.deleted:
+                return
             stamp = self.store.end_game(game.id)
             if stamp:
                 game.ended_at = stamp
+
+    def delete(self, game):
+        """Slett: remove a game for good, in progress or over, as if it was never started."""
+        with self.lock, game.lock:
+            if game.deleted:
+                return
+            with self._loading:  # so that nobody loads it again between the two
+                self.store.delete_game(game.id)
+                self._loaded.pop(game.code, None)
+            game.deleted = True
+            row = self.store.latest_game()
+            self.latest_code = row["code"] if row else None
 
     def ongoing(self):
         """The games in progress, newest first."""

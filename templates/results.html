@@ -94,5 +94,12 @@
     <p class="muted">✓ svarte riktig · ✗ svarte feil · – ikke spilt.
       {%- if g.state.daily_doubles and g.status() == "ongoing" %} Dagens dobbel som ikke er funnet ennå, vises ikke.{% endif %}</p>
   </section>
+
+  <section>
+    <h2>Slett spillet</h2>
+    <div class="workspace results-delete">
+      {% include "_delete_game.html" %}
+    </div>
+  </section>
 </main>
 {% endblock %}

@@ -48,9 +48,9 @@ def invitation_converter(join_key):
 
 
 def invited_game():
-    """The game in a player link. Gone (410) if it has no players' devices or was ended early."""
+    """The game in a player link. Gone (410) if it has no players' devices, or was ended early or deleted."""
     game = g.get("game")
-    if not game or not game.room or game.ended_at:
+    if not game or not game.room or game.ended_at or game.deleted:
         abort(410, "Spillet er ikke lenger tilgjengelig.")
     return game
 

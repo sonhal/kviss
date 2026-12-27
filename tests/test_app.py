@@ -18,7 +18,7 @@ from markupsafe import escape
 from PIL import Image
 
 from app import BASE_DIR, ConfigError, create_app, load_quiz, main
-from kviss.game import Tile
+from kviss.game import AdjustScore, Stale, Tile
 from schemas import slugify
 
 QUIZ = {
@@ -969,6 +969,60 @@ class KvissTest(unittest.TestCase):
         # Nothing to cut short any more, so a new game starts without the checkbox.
         self.assertEqual(self.start("test", ["C", "D"]).status_code, 302)
         self.assertNotEqual(self.code, code)
+
+    def test_slett_removes_a_game_for_good(self):
+        first = self.code
+        self.judge(0, 0, "correct", 0)
+        self.start("test", ["Ola", "Kari"])
+        code = self.code
+        self.assertIn("Slett spill", self.client.get(f"/rom/{code}/admin").text)
+        self.assertEqual(self.client.post(f"/rom/{code}/slett").status_code, 400)  # not confirmed
+        self.assertEqual(self.code, code)
+        self.assertEqual(self.client.post(f"/rom/{code}/slett", data={"confirm": "yes"}).location, "/")
+        self.assertEqual(self.code, first)  # /brett and the start page lead to the game before it
+        self.assertEqual(self.client.get("/api/games").json[0]["code"], first)
+        self.assertNotIn(code, self.client.get("/").text)
+        self.assertEqual(self.client.get(f"/rom/{code}/resultat").status_code, 404)
+        self.assertEqual(self.client.get(f"/rom/{code}/vert/panel").status_code, 410)
+        self.assertEqual(self.client.get(f"/rom/{code}/brett").location, "/")
+        self.assertEqual(self.client.post(f"/rom/{code}/slett", data={"confirm": "yes"}).location, "/")
+        with sqlite3.connect(self.db) as db:
+            self.assertEqual(db.execute("SELECT code FROM games").fetchall(), [(first,)])
+        self.assertEqual(self.game.state.scores, [100, 0])
+        self.assertEqual(self.client.get("/api/quizzes/test").status_code, 200)  # the quiz stays
+
+    def test_slett_removes_an_ended_game_from_history_and_statistics(self):
+        self.judge(0, 0, "correct", 0)
+        self.end()
+        code = self.code
+        self.assertIn(code, self.client.get("/").text)
+        self.assertNotIn("Ingen statistikk ennå", self.client.get("/statistikk").text)
+        for page in ("admin", "resultat"):
+            self.assertIn(f'action="/rom/{code}/slett"', self.client.get(f"/rom/{code}/{page}").text)
+        self.client.post(f"/rom/{code}/slett", data={"confirm": "yes"})
+        self.assertIsNone(self.game)
+        self.assertIn("Ingen ferdige spill", self.client.get("/").text)
+        self.assertIn("Ingen statistikk ennå", self.client.get("/statistikk").text)
+        self.assertEqual(self.client.get("/admin").status_code, 200)
+
+    def test_a_late_change_to_a_deleted_game_leaves_the_next_game_alone(self):
+        kviss, old = self.app.config["KVISS"], self.game
+        kviss.delete(old)
+        self.start("test", ["C", "D"])
+        self.assertEqual(self.game.id, old.id)  # SQLite uses the id again
+        with self.assertRaises(Stale):
+            old.execute(AdjustScore(player=0, delta=100))
+        kviss.end(old)
+        kviss.delete(old)
+        row = kviss.store.game_by_code(self.code)
+        self.assertEqual((json.loads(row["state"])["scores"], row["ended_at"]), ([0, 0], None))
+
+    def test_player_link_is_gone_once_the_game_is_deleted(self):
+        self.lobby()
+        a = self.join("Ada")
+        self.client.post(f"/rom/{self.code}/slett", data={"confirm": "yes"})  # also from the lobby
+        self.assertEqual(a.get(self.invite).status_code, 410)
+        self.assertEqual(a.get(self.invite + "/status").status_code, 410)
 
     def test_starting_a_game_leaves_the_others_in_progress(self):
         self.judge(0, 0, "correct", 0)

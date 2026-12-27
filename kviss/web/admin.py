@@ -1,5 +1,5 @@
-"""The admin page: scores by hand, undo, start the board over, end the game, a player's new device, and the game
-history."""
+"""The admin page: scores by hand, undo, start the board over, end or delete the game, a player's new device, and
+the game history."""
 
 import secrets
 
@@ -81,3 +81,12 @@ def end_game():
     form(ConfirmForm)
     kviss().end(game)
     return redirect(url_for("pages.results"))
+
+
+@bp.post("/rom/<code>/slett")
+def delete_game():
+    """Delete a game for good, in progress or over. It is gone from the history and the statistics too."""
+    game = current_game(allow_lobby=True)
+    form(ConfirmForm)
+    kviss().delete(game)
+    return redirect(url_for("pages.home"))
