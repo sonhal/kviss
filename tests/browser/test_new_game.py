@@ -75,6 +75,32 @@ class ChooseQuizTest(BrowserTest):
         self.assertEqual(self.titles(), [QUIZ["title"]])
         self.assertEqual(self.page.locator(".choice", has_text="Finale").count(), 0)  # no quiz has one
 
+    def test_another_click_on_a_filter_turns_it_off(self):
+        everything = self.titles()
+        checked = self.page.locator("input[name=show]:checked")
+        for _ in range(2):  # on and off, and once more
+            self.choose("Musikk")
+            self.assertEqual(self.titles(), [QUIZ["title"]])
+            self.choose("Musikk")
+            self.assertEqual(self.titles(), everything)
+            self.assertEqual(checked.get_attribute("value"), "all")
+        self.choose("Alle")  # is on already, and stays on
+        self.assertEqual(checked.get_attribute("value"), "all")
+        self.choose("Aldri spilt")
+        self.choose("Musikk")  # from one filter straight to another
+        self.assertEqual(self.titles(), [QUIZ["title"]])
+
+    def test_the_arrow_keys_go_through_the_filters(self):
+        everything = self.titles()
+        self.page.focus("input[name=show]:checked")
+        self.page.keyboard.press("ArrowRight")
+        self.assertEqual(self.titles(), ["Ærlig talt", "Ål og ørret"])
+        self.page.keyboard.press("ArrowRight")
+        self.assertEqual(self.titles(), [QUIZ["title"]])
+        self.page.keyboard.press("ArrowLeft")
+        self.page.keyboard.press("ArrowLeft")
+        self.assertEqual(self.titles(), everything)
+
     def test_the_whole_line_opens_the_quiz_and_back_keeps_the_choices(self):
         self.heading("Sist spilt").get_by_role("button").click()
         self.heading("Sist spilt").get_by_role("button").click()
