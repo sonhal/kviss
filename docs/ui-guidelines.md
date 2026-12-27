@@ -36,7 +36,7 @@ statistics are in between: they share the top bar, and should move to `.workspac
 | pick one of many pictures | Thumbnails in a grid, with a search field above | `.builder-pick`; `frontend/builder/pictures.ts` |
 | find one of very many by what is in it | A popup with a search field that stays put over a list that scrolls. ↓ ↑ and Enter pick | `frontend/builder/bank.ts` |
 | pick one of many, each with details | A list of cards, with search if it can get long | `.quiz-list` > `.quiz-pick` |
-| get an overview of a long list and pick from it | A table with one line each, with search and filters above, and headings that sort. On a phone, only the columns needed to choose, and chips for the order | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `.col-action` for a button at the end of the line; `quizzes.js` (Nytt spill, Lag kviss, and Tidligere spill on the start page) |
+| get an overview of a long list and pick from it | A table with one line each, with search and filters above (another click on a filter turns it off), and headings that sort. On a phone, only the columns needed to choose, and chips for the order | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `.col-action` for a button at the end of the line; `quizzes.js` (Nytt spill, Lag kviss, and Tidligere spill on the start page) |
 | turn something on or off | A checkbox where the whole line can be tapped | `.check` |
 | see something most people don't need | A fold-out section with an arrow | `<details class="disclosure">` |
 | fill in many things of the same kind | Rows of fields that are always open, with an empty dashed row at the end that becomes the next one | `.builder-question`, `.ghost` |

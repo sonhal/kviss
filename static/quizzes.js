@@ -29,6 +29,7 @@
     const [key, desc] = value.split("-");
     return { key, descending: Boolean(desc) };
   };
+  let show = "all"; // the filter the list was last shown with
   // The browser keeps history.state for Back and reload.
   let sort = history.state?.quizSort ?? parsed(table.dataset.sort);
 
@@ -39,7 +40,7 @@
 
   function update() {
     const query = folded(search.value.trim());
-    const show = choices.querySelector("input[name=show]:checked").value;
+    show = choices.querySelector("input[name=show]:checked").value;
     let shown = 0;
     for (const quiz of quizzes) {
       const match = quiz.text.includes(query) && (show === "all" || quiz.tags.includes(show));
@@ -77,6 +78,13 @@
   }
 
   search.addEventListener("input", update);
+  // Another click on the filter that is on turns it off. Radio buttons don't do that themselves, and send no change
+  // event for it. A click on another filter comes here before its change event, so show is still the old one.
+  choices.addEventListener("click", (e) => {
+    if (e.target.name !== "show" || e.target.value !== show) return;
+    choices.querySelector("input[name=show][value=all]").checked = true;
+    update();
+  });
   choices.addEventListener("change", (e) => {
     if (e.target.name !== "sort") return update();
     const { key, descending } = parsed(e.target.value);
