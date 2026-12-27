@@ -35,7 +35,7 @@ statistics are in between: they share the top bar, and should move to `.workspac
 | pick one of many files by name | A field that searches, with a list under it | `audioPicker()` in `frontend/builder/picker.ts` |
 | pick one of many pictures | Thumbnails in a grid, with a search field above | `.builder-pick`; `frontend/builder/pictures.ts` |
 | pick one of many, each with details | A list of cards, with search if it can get long | `.quiz-list` > `.quiz-pick` |
-| get an overview of a long list and pick from it | A table with one line each, with search and filters above, and headings that sort. On a phone, only the columns needed to choose, and chips for the order | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `quizzes.js` (Nytt spill, and Tidligere spill on the start page) |
+| get an overview of a long list and pick from it | A table with one line each, with search and filters above (another click on a filter turns it off), and headings that sort. On a phone, only the columns needed to choose, and chips for the order | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `quizzes.js` (Nytt spill, and Tidligere spill on the start page) |
 | turn something on or off | A checkbox where the whole line can be tapped | `.check` |
 | see something most people don't need | A fold-out section with an arrow | `<details class="disclosure">` |
 | fill in many things of the same kind | Rows of fields that are always open, with an empty dashed row at the end that becomes the next one | `.builder-question`, `.ghost` |
