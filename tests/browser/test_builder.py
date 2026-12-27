@@ -76,7 +76,7 @@ class DraftsTest(BrowserTest):
         self.page.wait_for_function("() => JSON.parse(localStorage.getItem('kviss.utkast'))[0].origin === 'forste'")
         self.assertEqual(self.api_quiz("forste")["title"], "Første")
         self.assertEqual([d["quiz"]["title"] for d in self.drafts()], ["Andre"])
-        self.assertIn("endrer «Første»", self.page.inner_text("#builder-drafts"))
+        self.assertIn("Endrer «Første»", self.page.inner_text("#builder-drafts"))
 
 
 class AudioPickerTest(BrowserTest):
@@ -496,13 +496,48 @@ class LibraryTest(BrowserTest):
     def test_search_the_stored_quizzes(self):
         self.api_save({**QUIZ, "title": "Julekviss"})
         self.open_builder()
-        self.assertEqual(self.page.locator(".builder-library > li:visible").count(), 2)
-        self.page.fill(".builder-library-search input", "jule")
-        self.assertEqual(self.page.locator(".builder-library > li:visible").all_inner_texts()[0].split("\n")[0], "Julekviss")
-        self.page.fill(".builder-library-search input", "geografi")  # category names count too
-        self.assertEqual(self.page.locator(".builder-library > li:visible").count(), 2)
-        self.page.fill(".builder-library-search input", "ingenting")
-        self.assertTrue(self.page.is_visible(".builder-library-none"))
+        names = self.page.locator("#quiz-table tbody tr:visible th a > span")
+        self.assertEqual(names.all_inner_texts(), ["Julekviss", "Kilde"])  # the last one changed first
+        self.page.fill("#quiz-search", "jule")
+        self.assertEqual(names.all_inner_texts(), ["Julekviss"])
+        self.page.fill("#quiz-search", "geografi")  # category names count too
+        self.assertEqual(names.count(), 2)
+        self.page.get_by_role("columnheader", name="Kviss").get_by_role("button").click()
+        self.page.get_by_role("columnheader", name="Kviss").get_by_role("button").click()
+        self.assertEqual(names.all_inner_texts(), ["Kilde", "Julekviss"])
+        self.page.fill("#quiz-search", "ingenting")
+        self.assertTrue(self.page.is_visible("#quiz-none"))
+
+    def test_the_whole_line_opens_a_stored_quiz(self):
+        self.open_builder()
+        self.page.locator("#quiz-table tbody td.number").first.click()
+        self.page.wait_for_url("**/lag/kilde*")
+        self.page.wait_for_selector("#builder-editor:not([hidden])")
+
+    def test_drafts_are_lines_that_open_and_can_be_deleted(self):
+        self.put_draft({**QUIZ, "title": "Halvferdig"})
+        self.page.click(".builder-back")
+        self.page.wait_for_selector("#builder-start:not([hidden])")
+        line = self.page.locator("#builder-drafts tbody tr")
+        self.assertEqual(line.locator("td.number").all_inner_texts(), ["5", "1", "–"])  # questions, music, pictures
+        line.locator("td.date").click()
+        self.page.wait_for_selector("#builder-editor:not([hidden])")
+        self.page.click(".builder-back")
+        self.page.wait_for_selector("#builder-start:not([hidden])")
+        self.page.once("dialog", lambda d: d.accept())
+        line.get_by_role("button", name="Slett utkastet «Halvferdig»").click()
+        self.page.wait_for_selector("#builder-drafts", state="hidden")
+        self.assertTrue(self.page.is_visible("text=Ingen utkast."))
+        self.assertEqual(self.drafts(), [])
+
+    def test_the_lists_fill_a_wide_screen_and_fit_a_phone(self):
+        self.page.set_viewport_size({"width": 2000, "height": 900})
+        self.open_builder()
+        box = self.page.locator(".quiz-table-box:visible").bounding_box()
+        self.assertLess(abs(2000 - box["width"] - 2 * box["x"]), 20)
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
+        self.assertTrue(self.page.get_by_role("button", name="Kopi: lag en kopi av «Kilde»").is_visible())
 
     def test_a_copy_is_a_new_quiz(self):
         self.open_builder()

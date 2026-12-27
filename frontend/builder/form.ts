@@ -56,6 +56,8 @@ export function upgradeForm(form: Form & { players?: string }): Form {
   return form;
 }
 
+export const hasMusic = (q: FormQuestion): boolean => Boolean(q.source && q[q.source]?.trim());
+
 export const hasPicture = (part: Partial<Pictures>): boolean => Boolean(part.image?.trim() || part.answer_image?.trim());
 
 // The picture fields that are filled in, as the quiz names them.

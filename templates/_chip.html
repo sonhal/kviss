@@ -2,3 +2,15 @@
 {% macro chip(name, value, label, checked=false) -%}
 <label class="choice"><input type="radio" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}><span>{{ label }}</span></label>
 {%- endmacro %}
+
+{# The filters above a list of stored quizzes; only those that match something. #}
+{% macro show_quizzes(quizzes) -%}
+<fieldset class="choices choices-row">
+  <legend>Vis</legend>
+  {{ chip("show", "all", "Alle", true) }}
+  {% if quizzes|rejectattr("plays")|list %}{{ chip("show", "unplayed", "Aldri spilt") }}{% endif %}
+  {% if quizzes|selectattr("music")|list %}{{ chip("show", "music", "🎵 Musikk") }}{% endif %}
+  {% if quizzes|selectattr("pictures")|list %}{{ chip("show", "pictures", "🖼️ Bilder") }}{% endif %}
+  {% if quizzes|selectattr("final")|list %}{{ chip("show", "final", "🏁 Finale") }}{% endif %}
+</fieldset>
+{%- endmacro %}

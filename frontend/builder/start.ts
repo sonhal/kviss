@@ -1,12 +1,13 @@
-// The start view: the drafts in this browser, and the stored quizzes to edit or copy.
+// The start view: the drafts in this browser, and the stored quizzes to edit or copy. The list of stored quizzes
+// comes from the server, and static/quizzes.js searches, filters and sorts it.
 
 import { flushDraft } from "./autosave";
-import { getJson, h, must } from "./dom";
+import { getJson, h, must, targetOf } from "./dom";
 import { draftHref, drafts, dropDrafts, newId, putDraft } from "./drafts";
-import { blankForm, fromQuiz, upgradeForm } from "./form";
+import { blankForm, fromQuiz, hasMusic, hasPicture, upgradeForm } from "./form";
 import { page, state, type View } from "./page";
 import { fillEditor, show } from "./render";
-import { count, folded, when } from "./text";
+import { clock, day } from "./text";
 import type { Draft, StoredQuiz } from "./types";
 
 export function showStart(): void {
@@ -20,24 +21,35 @@ export function showStart(): void {
   show("start");
 }
 
+// One line per draft, in the same columns as the stored quizzes under them.
+function draftRow(d: Draft): HTMLTableRowElement {
+  const { categories, finalOn } = d.quiz;
+  const questions = categories.flatMap((c) => c.questions);
+  const title = d.quiz.title.trim() || "Uten tittel";
+  const names = categories.map((c) => c.name.trim()).filter(Boolean).join(" · ");
+  const from = d.origin ? `Endrer «${d.originTitle || d.origin}»` : d.copyOf ? `Kopi av «${d.copyOf}»` : null;
+  const number = (n: number): HTMLElement => h("td", { class: "wide number", text: n || "–" });
+  return h("tr", {},
+    h("th", { scope: "row" },
+      h("a", { href: draftHref(d.id), title },
+        h("span", { text: title }),
+        from && h("small", { text: from }),
+        h("small", { class: "narrow", text: `${questions.length} spørsmål · ${day(d.updated)}` }))),
+    h("td", { class: "wide col-categories", title: names, text: names || "–" }),
+    number(questions.length),
+    number(questions.filter(hasMusic).length),
+    number(questions.filter(hasPicture).length),
+    h("td", { class: "wide", text: finalOn ? "Ja" : "–" }),
+    h("td", { class: "wide date" }, day(d.updated), h("small", { text: `kl. ${clock(d.updated)}` })),
+    h("td", { class: "col-action" },
+      h("button", { type: "button", class: "tool bad", "data-action": "draft-delete", "data-id": d.id,
+        "aria-label": `Slett utkastet «${title}»`, text: "✕" })));
+}
+
 export function renderDrafts(): void {
   const list = [...drafts].sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
-  must("#builder-drafts", page.root).replaceChildren(...list.map((d) => {
-    const questions = d.quiz.categories.reduce((n, c) => n + c.questions.length, 0);
-    const title = d.quiz.title.trim() || "Uten tittel";
-    return h("li", { class: "builder-draft" },
-      h("a", { class: "quiz-pick", href: draftHref(d.id) },
-        h("strong", { text: title }),
-        h("span", { class: "muted", text: [
-          count(d.quiz.categories.length, "kategori", "kategorier"),
-          count(questions, "spørsmål", "spørsmål"),
-          d.quiz.finalOn ? "finale" : null,
-          d.origin ? `endrer «${d.originTitle || d.origin}»` : null,
-          `sist endret ${when(d.updated)}`,
-        ].filter(Boolean).join(" · ") })),
-      h("button", { type: "button", class: "tool bad", "data-action": "draft-delete", "data-id": d.id,
-        "aria-label": `Slett utkastet «${title}»`, text: "✕" }));
-  }));
+  must("#builder-drafts tbody", page.root).replaceChildren(...list.map(draftRow));
+  must("#builder-drafts", page.root).hidden = list.length === 0;
   must("#builder-no-drafts", page.root).hidden = list.length > 0;
 }
 
@@ -87,15 +99,10 @@ export function setupStart(): void {
     location.hash = draftHref(draft.id);
   });
 
-  // The stored quizzes: search by title and category.
-  const search = root.querySelector<HTMLInputElement>(".builder-library-search input");
-  search?.addEventListener("input", () => {
-    const query = folded(search.value.trim()).text;
-    let shown = 0;
-    root.querySelectorAll<HTMLElement>(".builder-library > li").forEach((li) => {
-      li.hidden = Boolean(query) && !folded(li.dataset.search ?? "").text.includes(query);
-      if (!li.hidden) shown++;
-    });
-    must(".builder-library-none", root).hidden = shown > 0;
+  // The whole line opens the draft, not just its title, as in the list of stored quizzes (static/quizzes.js).
+  must("#builder-drafts tbody", root).addEventListener("click", (e) => {
+    const target = targetOf(e);
+    if (!target || target.closest("a, button") || String(getSelection())) return;
+    target.closest("tr")?.querySelector("a")?.click();
   });
 }

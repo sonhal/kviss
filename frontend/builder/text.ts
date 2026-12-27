@@ -3,6 +3,13 @@
 export const when = (iso: string): string =>
   new Date(iso).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" });
 
+// The same as the server's "day" filter: 14. nov. 2026
+export const day = (iso: string): string =>
+  new Date(iso).toLocaleDateString("nb-NO", { day: "numeric", month: "short", year: "numeric" });
+
+export const clock = (iso: string): string =>
+  new Date(iso).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" });
+
 export const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 // ["a", "b", "c"] -> "a, b og c"

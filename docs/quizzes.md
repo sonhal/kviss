@@ -55,8 +55,8 @@ the title, categories and questions with their pictures and music, and the final
 - **Editing a stored quiz** (`/lag/<slug>`) makes a draft from it that keeps its slug, so saving replaces it. Coming
   back later continues that draft, with a button to throw it away and start again from the stored version.
 - **⧉ Kopi** next to a stored quiz makes a new draft from it instead, titled "… (kopi)" and with no slug, so saving
-  it adds a new quiz and leaves the original as it is. **Søk** above the list filters the stored quizzes by title
-  and category names.
+  it adds a new quiz and leaves the original as it is. The list has one line per quiz, like the one on
+  **Nytt spill**: search by title and category names, filter, and sort by the headings. The last one changed is first.
 - **📺 Se brettet** shows the draft as the TV board will look (16:9), with a note about empty squares, many
   categories or long words in category names. Squares with something missing have a red edge; tap one to go to that
   question.
