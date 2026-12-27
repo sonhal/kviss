@@ -68,7 +68,7 @@ A menu or list that opens on top of the page closes on Escape and on a tap outsi
 ## Layout
 
 - One centred column of at most 760 px. The quiz builder may use 1280 px for its rows of fields.
-  Pages with a wide table take the whole width: the start page, Nytt spill (`.workspace-wide`) and the lists on Lag kviss.
+  Pages with a wide table take the whole width: the start page, Statistikk, Nytt spill (`.workspace-wide`) and the lists on Lag kviss.
 - Each topic is a card: a `<section>` directly in `.workspace`, starting with an `<h2>`. Don't put cards in cards
   more than one level deep.
 - Lists of small things are `.rows`, with a thin line between, not bullets.
