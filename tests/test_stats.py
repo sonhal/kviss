@@ -61,6 +61,12 @@ class StatsPageTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.get_data(as_text=True)
 
+    def test_the_start_page_links_here_from_a_card(self):
+        home = self.client.get("/").get_data(as_text=True)
+        self.assertEqual(home.count('href="/statistikk"'), 1)
+        self.assertLess(home.index("<h2>Nytt spill</h2>"), home.index("<h2>Statistikk</h2>"))
+        self.assertLess(home.index("<h2>Statistikk</h2>"), home.index('href="/statistikk"'))
+
     def test_no_games_yet(self):
         self.judge(0, 0, "correct", 0)  # the game in progress doesn't count
         self.assertIn("Ingen statistikk ennå", self.stats())

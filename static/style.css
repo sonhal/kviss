@@ -1042,12 +1042,14 @@ a.next-btn { text-decoration: none; }
   border-radius: 6px;
   background: var(--used);
 }
+.home-column { flex: 1 1 260px; display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.home-column > .home-card { flex: none; }
 .home-card p { margin-top: 0; }
 .home-game + .home-game { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--tile); }
 .home-card .actions > * { display: flex; align-items: center; justify-content: center; min-height: 44px; }
 .home-card .tool { color: inherit; font-size: 1em; }
 .home-create { margin-top: 0.75rem; }
-.home-create > * { flex: 1 1 auto; }
+.home-column .actions > * { flex: 1 1 auto; }
 .home-standings { list-style: none; padding: 0; margin: 0 0 1rem; line-height: 1.6; }
 .home-standings strong { color: var(--gold); }
 .home-standings strong.negative { color: #ff6b6b; }

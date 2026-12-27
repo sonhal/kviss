@@ -148,7 +148,7 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   ended early), and a grid of every
   question showing who answered it right (✓), wrong (✗), nobody, or that it was never played. Opened from the
   landing page or the admin history. **Fortsett** opens the game's board again.
-- **Statistikk** (`/statistikk`, linked from the landing page): fun stats across every game that is over
+- **Statistikk** (`/statistikk`, opened from its card on the landing page): fun stats across every game that is over
   (finished, or ended early), to show the players on the TV. Tick one or more players at the top to compare
   them; with none ticked, it shows everyone. A player is a name: the same name in another game is the same
   player, whatever its letter case or spacing, so `Ola`, `ola` and `OLA` count as one. The page shows:
