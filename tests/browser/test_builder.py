@@ -1,4 +1,4 @@
-"""The quiz builder (/lag) in a real browser: what only shows with the page's own JavaScript running."""
+"""The quiz builder (/kviss) in a real browser: what only shows with the page's own JavaScript running."""
 
 from typing import ClassVar
 
@@ -19,7 +19,7 @@ class DraftsTest(BrowserTest):
         self.assertIn("Rask tittel", self.page.inner_text("#builder-drafts"))
 
     def hold_saves(self):
-        """Hold every POST /lag until it is let go, so the page can be used while it waits."""
+        """Hold every POST /api/quizzes?mode=editor until it is let go, so the page can be used while it waits."""
         held = []
 
         def handle(route):
@@ -27,7 +27,7 @@ class DraftsTest(BrowserTest):
                 held.append(route)
             else:
                 route.continue_()
-        self.page.route("**/lag", handle)
+        self.page.route("**/api/quizzes?mode=editor", handle)
         return held
 
     def release(self, held):
@@ -605,7 +605,7 @@ class LibraryTest(BrowserTest):
     def test_the_whole_line_opens_a_stored_quiz(self):
         self.open_builder()
         self.page.locator("#quiz-table tbody td.number").first.click()
-        self.page.wait_for_url("**/lag/kilde*")
+        self.page.wait_for_url("**/kviss/rediger/kilde*")
         self.page.wait_for_selector("#builder-editor:not([hidden])")
 
     def test_drafts_are_lines_that_open_and_can_be_deleted(self):
@@ -739,7 +739,7 @@ class PictureTest(BrowserTest):
 
     def test_an_upload_finishes_after_the_popup_is_closed(self):
         held = []
-        self.page.route("**/lag/bilde", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
+        self.page.route("**/api/media/bilde", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
         part = self.open_part(0, "image")
         part.locator('[data-key="image"] .builder-picture-input').set_input_files(str(self.photo("sen.jpg")))
         part.locator(".builder-picture-status", has_text="Laster opp").wait_for()

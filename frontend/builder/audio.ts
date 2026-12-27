@@ -1,4 +1,4 @@
-// Uploading an audio file: 📁 Last opp lydfil sends it to POST /lag/lyd, which checks what it really is, stores it in
+// Uploading an audio file: 📁 Last opp lydfil sends it to POST /api/media/lyd, which checks what it really is, stores it in
 // the media folder and answers with the file name; that name is put in the question's audio field (picker.ts).
 
 import { saveSoon } from "./autosave";

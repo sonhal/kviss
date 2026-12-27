@@ -10,7 +10,7 @@
     <a class="tool" href="{{ url_for('pages.home') }}">← Hjem</a>
     <a class="tool" href="{{ url_for('admin.admin') }}" aria-label="Admin">⚙</a></nav>
 </header>
-<main class="admin lobby" data-lobby data-live-url="{{ url_for('board.board_live') }}">
+<main class="admin lobby" data-lobby data-live-url="{{ url_for('game_api.board_live') }}">
   <section>
     <h2>Bli med i spillet</h2>
     <img class="join-qr" src="{{ qr }}" alt="Skann for å bli med">

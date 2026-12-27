@@ -1,4 +1,4 @@
-// Saving to the server (POST /lag). The server checks the finished quiz exactly like an uploaded
+// Saving to the server (POST /api/quizzes?mode=editor). The server checks the finished quiz exactly like an uploaded
 // file (schemas.py), and its problems are shown next to the fields.
 //
 // A save sends a snapshot of the draft. The page stays editable while it is on its way, so when

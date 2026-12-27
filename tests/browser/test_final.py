@@ -26,7 +26,7 @@ class FinalTest(BrowserTest):
         state.final.wagers = {0: 700, 1: 333}
         state.final.answers = {0: "1905", 1: "1814, da grunnloven ble skrevet på Eidsvoll"}
         self.page.set_viewport_size({"width": 1280, "height": 620})  # a laptop, less the browser's own bars
-        self.page.goto(f"/brett/{self.game.code}")
+        self.page.goto(f"/rom/{self.game.code}/brett")
 
     def assert_on_screen(self, *selectors):
         main = self.page.locator("main").bounding_box()

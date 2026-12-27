@@ -14,7 +14,9 @@
         {% if game.is_used(tile(c, r)) %}
         <div class="cell used"></div>
         {% else %}
-        <a class="cell" href="{{ url_for('board.question', c=c, r=r) }}">{{ cat.questions[r].value }}</a>
+        <form method="post" action="{{ url_for('board.select_question', c=c, r=r) }}">
+          <button class="cell">{{ cat.questions[r].value }}</button>
+        </form>
         {% endif %}
       {% else %}
       <div class="cell empty"></div>

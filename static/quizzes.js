@@ -1,4 +1,4 @@
-// Search, filters and sorting for a .quiz-table: the quizzes on /nytt and /lag, and the past games on the start page. The
+// Search, filters and sorting for a .quiz-table: the quizzes on /nytt and /kviss, and the past games on the start page. The
 // list itself comes from the server and works without this file. The table says how it starts (data-sort) and what it lists
 // (data-noun), a heading with data-text sorts from A, and each row has its values, tags and the text to search.
 "use strict";

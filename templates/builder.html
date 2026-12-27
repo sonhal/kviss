@@ -22,12 +22,13 @@
   </noscript>
   {% if source %}<script type="application/json" id="builder-source">{{ source|tojson }}</script>{% endif %}
 
-  <div id="builder" data-save-url="{{ url_for('library.save_built_quiz') }}" data-home-url="{{ url_for('library.build_quiz') }}"
-       data-audio-url="{{ url_for('library.build_quiz') }}/lyd/" data-audio-list-url="{{ url_for('media.list_audio') }}"
+  <div id="builder"{% if new %} data-new{% endif %}
+       data-save-url="{{ url_for('api.api_save_quiz', mode='editor') }}" data-home-url="{{ url_for('library.build_quiz') }}"
+       data-audio-url="{{ url_for('media.preview_audio', name='') }}" data-audio-list-url="{{ url_for('media.list_audio') }}"
        data-quizzes-url="{{ url_for('api.api_quizzes') }}"
        data-questions-url="{{ url_for('api.api_questions') }}"
        data-upload-url="{{ url_for('media.upload_audio') }}"
-       data-image-url="{{ url_for('library.build_quiz') }}/bilde/" data-image-list-url="{{ url_for('media.list_images') }}"
+       data-image-url="{{ url_for('media.preview_image', name='') }}" data-image-list-url="{{ url_for('media.list_images') }}"
        data-image-upload-url="{{ url_for('media.upload_image') }}" data-image-max-mb="{{ image_max_mb }}"
        data-audio-max-mb="{{ audio_max_mb }}" hidden>
     <p class="form-error" id="builder-no-storage" role="alert" hidden>Nettleseren lar ikke kviss lagre utkast
@@ -36,7 +37,7 @@
     {# --- the drafts and the stored quizzes, one line each --- #}
     <div id="builder-start" hidden>
       <div class="actions builder-start-actions">
-        <button type="button" class="start builder-new">＋ Ny kviss</button>
+        <a class="start builder-new" href="{{ url_for('library.new_quiz') }}">＋ Ny kviss</a>
         <a class="tool" href="{{ url_for('library.upload_quiz') }}">📁 Last opp en kviss</a>
         <a class="tool" href="{{ url_for('media.media_list') }}">🎵 Mediefiler</a>
       </div>

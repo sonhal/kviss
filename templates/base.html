@@ -16,7 +16,7 @@
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}"{% if game and request.method == 'POST' %} data-post-room="{{ game.code }}"{% endif %}>
 {% if newer_poll %}{# a newer game has started: this page still shows the old one #}
 <p class="newer-game" role="status" data-newer-poll="{{ newer_poll }}"{% if not newer %} hidden{% endif %}>
   Nytt spill startet: <strong data-newer-name>{{ newer.name if newer }}</strong>

@@ -4,7 +4,7 @@
 (() => {
   "use strict";
 
-  const { code, board, playlist, video, shuffle } = document.body.dataset;
+  const { code, views, board, playlist, video, shuffle } = document.body.dataset;
   const QUIET = 0.35; // the volume during a question, as a share of the volume on the board
   const FADE_MS = 400;
   const MAX_FAILURES = 10; // this many videos in a row that can't be played: give up
@@ -185,10 +185,8 @@
   // --- the game in the frame --------------------------------------------------------
 
   // The game's own pages stay in the frame; anything else (home, a new game) replaces this page, and the music ends.
-  const inGame = (url) => url.origin === location.origin
-    && [`/brett/${code}`, `/admin/${code}`].some((p) => url.pathname === p || url.pathname.startsWith(`${p}/`));
-  // The pages to come back to after a reload; not the addresses forms are posted to.
-  const PAGE = new RegExp(`^/(brett|admin)/${code}(/regler|/vertsvisning|/q/\\d+/\\d+)?$`);
+  const pages = new Set(JSON.parse(views));
+  const inGame = (url) => url.origin === location.origin && pages.has(url.pathname + url.search);
 
   window.kvissMusic = {
     show(win) {
@@ -200,7 +198,7 @@
       controls = null;
       if (level) addControls(doc); // nothing to control while the game needs the sound for itself
       document.title = doc.title;
-      if (PAGE.test(win.location.pathname)) history.replaceState(null, "", `#${win.location.pathname}`);
+      if (inGame(win.location)) history.replaceState(null, "", `#${win.location.pathname}${win.location.search}`);
       doc.addEventListener("click", (e) => {
         const link = e.target.closest("a[href]");
         if (link && !link.target && !inGame(new URL(link.href))) link.target = "_top";
@@ -217,11 +215,12 @@
     try { url = new URL(frame.contentWindow.location.href); } catch (_) { /* refused, e.g. by a proxy's headers */ }
     if (url && url.href === "about:blank") return;
     if (!url || url.protocol === "chrome-error:") location.replace(board);
-    else if (!inGame(url)) location.replace(url.href); // a form led out of the game, e.g. Avslutt spill
+    // Keep a form response (a wager error or a transfer QR) visible without saving its POST URL.
+    else if (!inGame(url) && frame.contentDocument?.body.dataset.postRoom !== code) location.replace(url.href);
     else frame.contentWindow.focus(); // the space bar plays a music question's clip
   });
   const asked = location.hash.slice(1);
-  frame.src = PAGE.test(asked) ? asked : board;
+  frame.src = pages.has(asked) ? asked : board;
   document.body.prepend(frame);
 
   window.onYouTubeIframeAPIReady = createPlayer;

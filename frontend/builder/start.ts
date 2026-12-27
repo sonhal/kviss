@@ -66,7 +66,7 @@ export function openEditor(draft: Draft, view: View = "cat", ci = 0): void {
   fillEditor();
 }
 
-// Go to a draft: on /lag by its hash, from /lag/<slug> by loading /lag again.
+// Go to a draft: on /kviss by its hash, from /kviss/rediger/<slug> by loading /kviss again.
 function goToDraft(id: string): void {
   if (location.pathname === page.urls.home) location.hash = draftHref(id);
   else location.href = page.urls.home + draftHref(id);
@@ -92,12 +92,12 @@ export function copyQuiz(button: HTMLButtonElement): void {
 
 export function setupStart(): void {
   const { root } = page;
-  must(".builder-new", root).addEventListener("click", () => {
+  if (root.hasAttribute("data-new")) {
     const draft: Draft = { id: newId(), origin: null, originTitle: null, updated: new Date().toISOString(), rev: 0,
       quiz: blankForm() };
     putDraft(draft);
-    location.hash = draftHref(draft.id);
-  });
+    history.replaceState(null, "", page.urls.home + draftHref(draft.id));
+  }
 
   // The whole line opens the draft, not just its title, as in the list of stored quizzes (static/quizzes.js).
   must("#builder-drafts tbody", root).addEventListener("click", (e) => {

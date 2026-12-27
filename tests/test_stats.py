@@ -41,11 +41,11 @@ class StatsPageTest(unittest.TestCase):
         self.client.post(f"/nytt/{slug}", data={"players": "\n".join(players)})
 
     def end(self):
-        self.client.post(f"/brett/{self.code}/avslutt", data={"confirm": "yes"})
+        self.client.post(f"/rom/{self.code}/avslutt", data={"confirm": "yes"})
 
     def judge(self, c, r, result, player=None):
         data = {"result": result, **({"player": str(player)} if player is not None else {})}
-        self.client.post(f"/brett/{self.code}/q/{c}/{r}/judge", data=data)
+        self.client.post(f"/rom/{self.code}/sporsmal/{c}/{r}/judge", data=data)
 
     # The board in QUIZ: Cat1 has 100 (0-0) and 200 (0-1), Cat2 has 100 (1-0).
 

@@ -84,13 +84,13 @@ class PlaylistTest(BrowserTest):
         self.wait_playing(50)
         self.assertEqual(self.page.evaluate("[yt.vars.list, yt.shuffled, yt.loop]"), [LIST, True, True])
         self.page.evaluate("yt.mark = 'same player'")
-        self.frame.locator("a.cell", has_text="100").click()
+        self.frame.locator("button.cell", has_text="100").click()
         self.wait_playing(18)
         self.frame.locator("button.nobody, .ok").first.click()
         self.wait_playing(50)
         for value in ("200", "300"):  # a YouTube clip, and an audio file
             with self.subTest(value):
-                self.frame.locator("a.cell", has_text=value).click()
+                self.frame.locator("button.cell", has_text=value).click()
                 self.frame.locator(".music").wait_for()
                 self.wait_paused()
                 self.assertEqual(self.frame.locator(".playlist-controls").count(), 0)
@@ -104,7 +104,7 @@ class PlaylistTest(BrowserTest):
 
     def test_a_question_clip_plays_at_full_volume(self):
         self.start()
-        self.frame.locator("a.cell", has_text="200").click()
+        self.frame.locator("button.cell", has_text="200").click()
         self.frame.locator(".music-play:enabled").wait_for()
         inner = self.page.frame(name="game")
         inner.evaluate("yt.volume = 0")
@@ -117,7 +117,7 @@ class PlaylistTest(BrowserTest):
         self.wait_playing(50)
         self.frame.get_by_role("button", name="Musikk", exact=False).first.click()
         self.wait_paused()
-        self.frame.locator("a.cell", has_text="100").click()
+        self.frame.locator("button.cell", has_text="100").click()
         self.frame.get_by_text("← Brett").click()
         self.frame.locator(".board").wait_for()
         self.page.wait_for_timeout(600)
@@ -149,11 +149,35 @@ class PlaylistTest(BrowserTest):
 
     def test_a_reload_comes_back_to_the_same_page(self):
         self.start()
-        self.frame.locator("a.cell", has_text="100").click()
+        self.frame.locator("button.cell", has_text="100").click()
         self.frame.get_by_text("Fotball?").wait_for()
         self.page.reload()
         self.frame.get_by_text("Fotball?").wait_for()
         self.wait_playing(18)
+
+    def test_reload_keeps_an_admin_preview_read_only(self):
+        self.start()
+        self.frame.get_by_text("⚙").click()
+        self.frame.locator('a[href$="?test=1"]').first.click()
+        self.frame.locator("footer.judge.done").wait_for()
+        self.page.reload()
+        self.frame.locator("footer.judge.done").wait_for()
+        self.assertEqual(self.frame.locator("footer.judge form").count(), 0)
+        self.assertIsNone(self.app.config["KVISS"].latest().current)
+
+    def test_reload_restores_awards_and_rejects_other_games(self):
+        self.client.post("/nytt/kilde", headers=self.auth, data={"players": "Ada\nBo", "awards": "yes", "music": LIST})
+        game = self.app.config["KVISS"].latest()
+        for tile in game.tiles():
+            self.client.post(f"/rom/{game.code}/sporsmal/{tile.c}/{tile.r}/judge", headers=self.auth,
+                             data={"result": "correct", "player": "0"})
+        self.page.goto(f"/rom/{game.code}/musikk#/rom/OTHER/admin")
+        self.frame.locator("button.next-btn").click()
+        self.frame.locator("button.next-btn").click()
+        self.frame.locator(".awards-btn").click()
+        self.frame.locator(".awards-next").wait_for()
+        self.page.reload()
+        self.frame.locator(".awards-next").wait_for()
 
     def test_the_host_view_qr_code_keeps_the_music(self):
         self.start()
@@ -175,7 +199,7 @@ class PlaylistTest(BrowserTest):
         self.frame.locator("h1", has_text="Admin").wait_for()
         self.frame.get_by_text("⌂ Hjem").click()
         self.page.wait_for_url(self.base + "/")
-        self.page.goto(f"/brett/{self.code}")
+        self.page.goto(f"/rom/{self.code}/brett")
         self.page.click("text=🎵 Start musikk")
         self.frame.locator(".board").wait_for()
         self.wait_playing(50)
@@ -184,20 +208,20 @@ class PlaylistTest(BrowserTest):
         def deny(route):
             resp = route.fetch()
             route.fulfill(response=resp, headers={**resp.headers, "x-frame-options": "DENY"})
-        self.context.route(re.compile(r"/brett/\w{4}$"), deny)
+        self.context.route(re.compile(r"/rom/\w{4}/brett$"), deny)
         self.page.goto("/nytt/musikk")
         self.page.fill("#players", "A\nB")
         self.page.fill("#music", LIST)
         self.page.click("button.start")
         self.page.locator(".board").wait_for()
-        self.assertRegex(self.page.url, r"/brett/\w{4}$")
+        self.assertRegex(self.page.url, r"/rom/\w{4}/brett$")
 
     def test_a_single_video_plays_on_and_starts_over_at_its_end(self):
         self.start("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         self.wait_playing(50)
         self.assertEqual(self.page.evaluate("[yt.videoId, yt.vars.list, yt.shuffled]"), ["dQw4w9WgXcQ", None, False])
         self.assertTrue(self.frame.get_by_label("Neste sang").is_hidden())
-        self.frame.locator("a.cell", has_text="300").click()
+        self.frame.locator("button.cell", has_text="300").click()
         self.wait_paused()
         self.assertIsNone(self.page.evaluate("yt.sought"))  # it resumes where it was
         self.frame.get_by_text("← Brett").click()

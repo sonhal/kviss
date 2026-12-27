@@ -1,7 +1,7 @@
 """The audio files and pictures in the media folder: the builder's previews, pickers and uploads, and the media page
-(/mediefiler).
+(/media).
 
-/mediefiler lists the files with the quizzes that use them, and uploads, renames and deletes them. A file a game in
+/media lists the files with the quizzes that use them, and uploads, renames and deletes them. A file a game in
 progress uses can't be renamed or deleted (the game has its own copy of the quiz), and one a stored quiz uses can't
 be deleted; renaming it updates those quizzes. kviss.lock keeps a game from starting halfway through.
 """
@@ -11,7 +11,7 @@ import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
+from flask import Blueprint, abort, jsonify, render_template, request, send_from_directory
 from werkzeug.exceptions import RequestEntityTooLarge
 
 import audio
@@ -35,16 +35,16 @@ from .common import kviss, settings, store
 bp = Blueprint("media", __name__)
 
 
-@bp.get("/lag/lyd/<path:name>")
+@bp.get("/files/audio/<path:name>")
 def preview_audio(name):
     """Any audio file in the media folder, so the builder can test a clip before the quiz is saved.
-    /media/ only serves the files of the game in its URL. send_from_directory refuses paths outside the folder."""
+    /files/games/ only serves the files of the game in its URL. send_from_directory refuses paths outside the folder."""
     if Path(name).suffix.lower() not in AUDIO_TYPES:
         abort(404)
     return send_from_directory(kviss().media_dir, name)
 
 
-@bp.get("/lag/bilde/<path:name>")
+@bp.get("/files/images/<path:name>")
 def preview_image(name):
     """Any picture in the media folder, for the builder's preview (see preview_audio)."""
     if Path(name).suffix.lower() not in IMAGE_TYPES:
@@ -88,27 +88,27 @@ def upload_json(max_size, choose, **options):
     return jsonify(file=name, format=fmt.label, reused=reused), 200 if reused else 201
 
 
-@bp.post("/lag/lyd")
+@bp.post("/api/media/lyd")
 def upload_audio():
     """An audio file from the builder's upload button, for a question's "audio" field (see upload_json)."""
     return upload_json(MAX_AUDIO_UPLOAD, "Velg en lydfil.")
 
 
-@bp.post("/lag/bilde")
+@bp.post("/api/media/bilde")
 def upload_image():
     """A picture from the builder, for an "image" or "answer_image" field: converted by images.prepare
     (turned upright, scaled down, metadata such as GPS positions removed) before it is stored."""
     return upload_json(MAX_IMAGE_UPLOAD, "Velg et bilde.", prepare=images.prepare, fallback="bilde")
 
 
-@bp.post("/mediefiler/fil")
+@bp.post("/api/media")
 def upload_media():
     """One file from the media page's script, audio or a picture."""
     return upload_json(MAX_AUDIO_UPLOAD, "Velg en fil.", prepare=prepare_any, fallback="fil")
 
 
 # --- the audio files and pictures in the media folder -------------------------
-# /mediefiler lists them with the quizzes that use them, and uploads, renames and deletes them. A file the
+# /media lists them with the quizzes that use them, and uploads, renames and deletes them. A file the
 # game in progress uses can't be renamed or deleted (the game has its own copy of the quiz), and one a
 # stored quiz uses can't be deleted; renaming it updates those quizzes. kviss().lock keeps a game from
 # starting halfway through.
@@ -151,12 +151,17 @@ def media_file(files, name):
     return next((f for f in files if f["name"] == name), None)
 
 
-def file_list(kind):
+def file_list(kind=None):
     """[{"name", "size", "modified", "quizzes": [titles of the stored quizzes that use it]}], by name."""
     files, _ = media_files()
     return jsonify(sorted(({"name": f["name"], "size": f["size"], "modified": f["modified"],
-                            "quizzes": [q["title"] for q in f["quizzes"]]} for f in files if f["kind"] == kind),
+                            "quizzes": [q["title"] for q in f["quizzes"]]} for f in files if kind is None or f["kind"] == kind),
                           key=lambda f: f["name"].casefold()))
+
+
+@bp.get("/api/media")
+def list_media():
+    return file_list()
 
 
 @bp.get("/api/media/lyd")
@@ -171,20 +176,15 @@ def list_images():
     return file_list("image")
 
 
-@bp.get("/lydfiler")
-def old_media_list():
-    return redirect(url_for("media.media_list"), 301)  # the page's name before it also had pictures
-
-
-@bp.get("/mediefiler")
+@bp.get("/media")
 def media_list():
     return media_page()
 
 
-@bp.post("/mediefiler")
+@bp.post("/media")
 def media_upload():
     """Upload without JavaScript: one or more files in one request (the page's script sends them one at
-    a time to /mediefiler/fil instead, with progress)."""
+    a time to /api/media instead, with progress)."""
     request.max_content_length = MAX_AUDIO_UPLOAD + 64 * 1024
     try:
         uploads = [f for f in request.files.getlist("files") if f.filename]
@@ -225,7 +225,7 @@ def delete_media(name):
     return f
 
 
-@bp.post("/mediefiler/slett")
+@bp.post("/media/slett")
 def media_delete():
     try:
         f = delete_media(request.form.get("name", ""))
@@ -236,7 +236,7 @@ def media_delete():
     return media_page(notice=f"Slettet «{f['name']}».")
 
 
-@bp.post("/mediefiler/nytt-navn")
+@bp.post("/media/nytt-navn")
 def media_rename():
     new_name = request.form.get("new_name", "")[:200]
     with kviss().lock:
@@ -262,7 +262,7 @@ def media_rename():
     return media_page(notice=f"«{f['name']}» heter nå «{new}».{updated}")
 
 
-@bp.post("/mediefiler/rydd")
+@bp.post("/media/rydd")
 def media_clean():
     """Delete the files no quiz uses. First post: the page asks, listing them. With confirm=yes: deletes
     the files it listed that are still unused (a file put to use in the meantime is kept)."""

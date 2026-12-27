@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS games (
     started_at TEXT NOT NULL,
     ended_at   TEXT,                    -- when it was ended early (Avslutt, or a new game); NULL otherwise
     finished_at TEXT,                   -- when the winner was announced; NULL while unfinished (undo clears it)
-    code       TEXT                     -- the game's address: /brett/<code>, /spill/<code>, ... (see new_code)
+    code       TEXT                     -- the game's address: /rom/<code>/brett, /spill/<code>, ... (see new_code)
     music      TEXT                     -- JSON {"playlist" or "video": YouTube ID, "shuffle": bool}; NULL = none
 );
 CREATE INDEX IF NOT EXISTS games_by_quiz ON games (quiz_id);

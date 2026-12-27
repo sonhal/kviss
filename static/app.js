@@ -46,16 +46,16 @@
   // CSS gives the question page's clue the transition name "clue"; giving the
   // tapped tile the same name makes the browser morph one into the other.
   document.addEventListener("click", (e) => {
-    const tile = e.target.closest("a.cell");
+    const tile = e.target.closest(".board button.cell");
     if (tile) tile.style.viewTransitionName = "clue";
   });
   // Coming back with the browser's Back button can restore the old page from
   // cache with the name still set; clear it so names stay unique.
   // The same goes for forms already marked as submitted below.
   addEventListener("pageshow", (event) => {
-    // A cached board skips GET /brett, which normally closes the live turn.
+    // A cached board may still show tiles that have since been played.
     if (event.persisted && document.querySelector(".board[data-dynamic]")) location.reload();
-    document.querySelectorAll("a.cell").forEach((t) => { t.style.viewTransitionName = ""; });
+    document.querySelectorAll(".board button.cell").forEach((t) => { t.style.viewTransitionName = ""; });
     document.querySelectorAll("form[data-sent]").forEach((f) => { delete f.dataset.sent; });
   });
 
@@ -74,17 +74,17 @@
   }
 
   // --- Reveal the answer in place -------------------------------------------
-  const reveal = document.querySelector("a.reveal");
+  const reveal = document.querySelector(".reveal");
   const answer = document.querySelector(".clue-answer[hidden]");
   let clip = null; // a music question's clip, { pause, resume }
   const showAnswer = () => {
     if (!reveal || !answer || !answer.hidden) return;
-    reveal.remove();
+    (reveal.form || reveal).remove();
     answer.hidden = false;
     answer.classList.add("pop-in");
   };
 
-  // A music question stays on the page when the host taps ✗ or Vis svar: a new page would lose the clip and where it
+  // Reveal in place. For a music question do the same after ✗: a new page would lose the clip and where it
   // was, and may not be allowed to play sound by itself. The server's page is fetched, and its judge buttons put in.
   const judging = document.querySelector("footer.judge:not(.done)");
   let updating = false;
@@ -104,11 +104,14 @@
       }
       Object.assign(judging.dataset, next.dataset);
       judging.replaceChildren(...next.childNodes);
-      if (!page.querySelector("a.reveal")) showAnswer();
+      if (!page.querySelector(".reveal")) showAnswer();
+      if (next.dataset.turn) {
+        document.querySelectorAll('input[name="turn"]').forEach((input) => { input.value = next.dataset.turn; });
+      }
       history.replaceState(null, "", res.url);
       // Somebody may have buzzed again already: then it is their turn, and the music waits.
       const contestant = judging.querySelector("[data-contestant]");
-      if (revealing || !contestant || contestant.hidden) clip.resume();
+      if (revealing || !contestant || contestant.hidden) clip?.resume();
       document.dispatchEvent(new Event("kviss:release"));
     } catch (_) {
       location.reload(); // the server knows whether it was done
@@ -117,21 +120,16 @@
     }
   };
 
-  if (reveal && answer && document.querySelector("[data-buzz-judge]")) {
-    // The server has to know, to stop new buzzes. Without music, the link does that.
-    reveal.addEventListener("click", (e) => {
-      if (!clip) return;
-      e.preventDefault();
-      updateInPlace(reveal.href, {}, true);
-    });
-  } else if (reveal && answer) {
+  if (reveal && answer) {
     reveal.addEventListener("click", (e) => {
       e.preventDefault();
-      showAnswer();
-      if (clip) clip.resume();
-      // Judging a wrong answer reloads the page; keep the answer visible then.
-      document.querySelectorAll('input[name="reveal"]').forEach((i) => { i.value = "1"; });
-      history.replaceState(null, "", reveal.href);
+      if (reveal.form) {
+        updateInPlace(reveal.form.action, { method: "POST", body: new FormData(reveal.form) }, true);
+      } else {
+        showAnswer(); // read-only admin preview
+        clip?.resume();
+        history.replaceState(null, "", reveal.href);
+      }
     });
   }
 

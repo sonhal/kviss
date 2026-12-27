@@ -12,12 +12,12 @@ class HomeTest(BrowserTest):
         for name, players, day in (("Julekviss", "Ola\nKari", "2026-01-05"), ("Årsfest", "Per\nLiv\nOla", "2026-03-01"),
                                    ("Bølgen", "Åse\nBo", "2026-02-01"), ("Pågår nå", "A\nB", "2026-04-01")):
             resp = self.client.post("/nytt/kilde", data={"name": name, "players": players}, headers=self.auth)
-            self.codes[name] = resp.headers["Location"].rsplit("/", 1)[1]
+            self.codes[name] = resp.headers["Location"].split("/")[2]
             with sqlite3.connect(self.tmp / "kviss.db") as db:
                 db.execute("UPDATE games SET started_at = ? WHERE name = ?", (f"{day}T18:00:00+00:00", name))
             db.close()
         for name in ("Julekviss", "Årsfest", "Bølgen"):
-            self.client.post(f"/brett/{self.codes[name]}/avslutt", data={"confirm": "yes"}, headers=self.auth)
+            self.client.post(f"/rom/{self.codes[name]}/avslutt", data={"confirm": "yes"}, headers=self.auth)
         with sqlite3.connect(self.tmp / "kviss.db") as db:
             db.execute("UPDATE games SET finished_at = ended_at, ended_at = NULL WHERE name = 'Bølgen'")
         db.close()
@@ -48,7 +48,7 @@ class HomeTest(BrowserTest):
 
     def test_the_whole_line_opens_the_results(self):
         self.page.locator("tr", has_text="Bølgen").locator("td.date").click()
-        self.page.wait_for_url(f"**/resultat/{self.codes['Bølgen']}")
+        self.page.wait_for_url(f"**/rom/{self.codes['Bølgen']}/resultat")
 
     def test_fits_a_phone(self):
         self.page.set_viewport_size({"width": 390, "height": 844})
@@ -69,5 +69,5 @@ class HomeTest(BrowserTest):
     def test_the_host_view_opens_in_a_new_tab(self):
         with self.context.expect_page() as opened:
             self.page.get_by_role("link", name="Vertsvisning").click()
-        opened.value.wait_for_url(f"**/vert/{self.codes['Pågår nå']}")
+        opened.value.wait_for_url(f"**/rom/{self.codes['Pågår nå']}/vert")
         self.assertTrue(self.page.url.endswith("/"))

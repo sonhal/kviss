@@ -15,7 +15,7 @@
 </p>
 
 The host opens Kviss on a phone, mirrors it to the TV, and runs the game: pick a tile, read the question,
-tap ✓ or ✗ for each team. A second phone on `/vert/<code>` (right) shows the host the answer while the TV shows only
+tap ✓ or ✗ for each team. A second phone on `/rom/<code>/vert` (right) shows the host the answer while the TV shows only
 the question. The screens are in Norwegian; the code and docs are in English.
 
 ## Features
@@ -101,4 +101,4 @@ since the title decides the next release.
 | [Security](docs/security.md) | How the app is protected, and what to keep in mind when hosting it |
 | [UI guidelines](docs/ui-guidelines.md) | How the screens should look, read and behave, and the shared parts to build them from |
 | [CI and releases](docs/ci-and-releases.md) | The pipeline and how releases are cut |
-| [Architecture decisions](docs/adr/) | Where the code is headed and why: [0001](docs/adr/0001-architecture-direction.md) a typed game core, a command API and TypeScript clients |
+| [Architecture decisions](docs/adr/) | [0001 · Game core and clients](docs/adr/0001-architecture-direction.md) and [0002 · URL ownership and game navigation](docs/adr/0002-url-ownership.md) |

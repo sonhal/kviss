@@ -119,7 +119,7 @@
         : turn ? "Trykk for å svare!" : "Venter på neste spørsmål …";
       if (status.textContent !== message) status.textContent = message;
     } else {
-      // Never reload a stale question URL: that would switch the TV back to it.
+      // Stop polling a superseded turn. The host may still be reading this tab.
       if (data.turn !== view.dataset.turn || data.revealed !== (view.dataset.revealed === "yes")) {
         view.textContent = "Spørsmålet er endret. Gå tilbake til brettet.";
         return false;

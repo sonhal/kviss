@@ -55,7 +55,7 @@ players are judged. The results page includes the revealed answers and wagers.
 ## Screens and rules
 
 Every game has a four-letter **code** (such as `ATGH`, no `I`, `O`, `0` or `1`), and all its pages carry it:
-`/brett/ATGH` is its board, `/vert/ATGH` its host view, `/admin/ATGH` its admin page, `/resultat/ATGH` its
+`/rom/ATGH/brett` is its board, `/rom/ATGH/vert` its host view, `/rom/ATGH/admin` its admin page, `/rom/ATGH/resultat` its
 results and `/spill/ATGH` the invitation for players' devices (`/spill/K7XQ2M-ATGH` with a
 [join key](deploy.md#behind-authelia-players-join-by-link)). `/brett`, `/vert` and `/admin` without a code
 open the newest game. Any game can be opened again from its results page and played on, finished or not.
@@ -76,20 +76,22 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   results. Leave it empty to name the game after the quiz. The list shows how
   many times each quiz has been played and when. Starting a game leaves the others as they are, so several can
   be played at the same time. End one started by mistake with **Avslutt spill** on its admin page. When the podium is showing, the top bar gets a **Nytt spill** button.
-- **Lag kviss** (`/lag`, linked from the landing page, **Nytt spill**, upload and admin): write a quiz in the
+- **Lag kviss** (`/kviss`, linked from the landing page, **Nytt spill**, upload and admin): write a quiz in the
   browser, or open a stored one to change it. See [Building a quiz in the browser](quizzes.md#building-a-quiz-in-the-browser).
-- **Last opp kviss** (`/last-opp`, linked from the landing page, **Nytt spill** and admin): upload one or more quiz
+- **Last opp kviss** (`/kviss/importer`, linked from the landing page, **Nytt spill** and admin): upload one or more quiz
   JSON files from the browser. The page explains the format in Norwegian, with a downloadable template
   (`static/kviss-mal.json`) and a prompt for making questions with an AI. Each file is checked like an API upload:
   a valid one is saved (or replaces the quiz with the same slug) and links straight to starting a game, a broken
   one is listed with every problem and changes nothing.
-- **Board** (`/brett/<code>`): categories, point values, and live scores. Questions that have been played go dark.
+- **Board** (`/rom/<code>/brett`): categories, point values, and live scores. Questions that have been played go dark.
   The player who chooses the next question has a highlighted gold border and the word **Velger** by their score: the last one
   to answer right, or to find a Daily Double (whether they answered it right or wrong). When nobody gets a question,
   the choice stays where it was. Nobody is marked until the first right answer, unless you tick **Trekk hvem som starter** on **Nytt spill**: then
   the game draws a random player to choose first, when the game starts (with buzzers, when you close the lobby) and
   again after **Nullstill spill**.
-- **Question** (`/brett/<code>/q/<cat>/<row>`): the question in big text. Tap **Show answer** to reveal the answer to the room.
+- **Question** (`/rom/<code>/sporsmal/<cat>/<row>`): the question in big text. Tap **Vis svar** to reveal the answer to the room.
+  Use **← Brett** to close the live turn. Reloading a page or using the browser’s Back button leaves the turn open.
+  After a server restart, choose the tile again to open a fresh turn.
   Each player has ✓ / ✗ buttons in manual games. With buzzers, only the first player to buzz gets these controls:
   - ✓ adds the question's value and sends you back to the board.
   - ✗ subtracts the value. That player is locked out of the question and the others can still try.
@@ -144,7 +146,7 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   Buzz times run from when the question shows until the server gets the tap, so a slow network counts against a player.
   Only the first buzz on each question counts. Scores changed by hand on the admin page don't count towards the comeback
   and the lead. Changing a score or using **Angre** starts the reveal again.
-- **Resultat** (`/resultat/<code>`): one game's final ranking, when it started and when it was finished (or
+- **Resultat** (`/rom/<code>/resultat`): one game's final ranking, when it started and when it was finished (or
   ended early), and a grid of every
   question showing who answered it right (✓), wrong (✗), nobody, or that it was never played. Opened from the
   landing page or the admin history. **Fortsett** opens the game's board again.
@@ -168,8 +170,8 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
 
   A game only keeps the order of its last few actions (for **Angre**), so trends go game by game, not question
   by question. Manual score changes from the admin page count in the scores but not in any category.
-- **Regler** (`/brett/<code>/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
-- **Vertsvisning** (`/vert/<code>`): open this on a **second device** to see the answer while you host. It follows the TV
+- **Regler** (`/rom/<code>/regler`): a one-screen summary of the rules in Norwegian for the contestants, linked from the top bar.
+- **Vertsvisning** (`/rom/<code>/vert`): open this on a **second device** to see the answer while you host. It follows the TV
   live, updating about a second after you open a question. It shows the question, the answer in large text, their
   pictures (small), who
   has answered wrong and the scores. Its only game controls are for [missing wagers and answers](#final-jeopardy-on-player-devices) in a dynamic final.
@@ -184,7 +186,7 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
   See [Music questions](quizzes.md#music-questions).
 - **Background music** (optional): paste the link to a YouTube playlist, or to one long video such as a two-hour mix,
   under **Bakgrunnsmusikk** on **Nytt spill**. It must be public or unlisted. A playlist is shuffled unless you untick
-  **Tilfeldig rekkefølge**; a video starts over when it ends. The next game suggests the same music. The game then opens at `/brett/<code>/musikk`, with the music playing from the lobby on. It turns itself down
+  **Tilfeldig rekkefølge**; a video starts over when it ends. The next game suggests the same music. The game then opens at `/rom/<code>/musikk`, with the music playing from the lobby on. It turns itself down
   during a question, pauses for music questions and the final, and carries on when you are back on the board. The top bar has
   **❚❚ Musikk** / **▶ Musikk**, **⏭** (for a playlist) and a volume slider (not on a narrow screen). If the browser blocks the sound at first, tap **▶ Musikk**. A board opened
   without the music has a **🎵 Start musikk** button. Videos in a playlist that can't be played outside YouTube are skipped, and
@@ -194,7 +196,7 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
 - **Picture questions**: a picture is shown under the question, as big as fits above the buttons. A picture for the
   answer appears with the answer, in the question picture's place. In the final, pictures are shown on the TV only,
   never on the players' phones. See [Picture questions](quizzes.md#picture-questions).
-- **Admin** (`⚙`, `/admin/<code>`): start a new game, adjust scores by hand, undo, reset the game, and
+- **Admin** (`⚙`, `/rom/<code>/admin`): start a new game, adjust scores by hand, undo, reset the game, and
   **Avslutt spill** to end a game in progress without starting a new one (it moves to the history). It also lists
   every music question, so you can test that each clip plays before the game. **Historikk** lists the last 20
   games with their quiz, date and final standings, each linking to its results page.

@@ -11,7 +11,7 @@ already exists replaces it.** That is how you fix a typo. To keep both, give the
 
 ## Building a quiz in the browser
 
-Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category and one empty row (100 points);
+Open **Lag kviss** (`/kviss`). **＋ Ny kviss** starts an empty quiz with one category and one empty row (100 points);
 the list under it opens a stored quiz for editing. The form covers everything in [the quiz format](#the-quiz-format):
 the title, categories and questions with their pictures and music, and the final question.
 
@@ -51,13 +51,13 @@ the title, categories and questions with their pictures and music, and the final
   device or a private window doesn't see them, and clearing site data deletes them. If the browser blocks storage
   (some private modes), the page says so, and the quiz is lost if the page is closed before it is saved.
 - **Lagre kvissen** first checks what is missing, in Norwegian ("«Geografi», 300: Skriv svaret."), without sending
-  anything. Then the server (`POST /lag`) checks the quiz exactly like an upload; its messages are in English. The
+  anything. Then the server (`POST /api/quizzes?mode=editor`) checks the quiz exactly like an upload; its messages are in English. The
   problems are listed, the field each one is about is outlined (and the category, in the list), and a tap on a
   problem goes to its category (and opens the popup, if it is about music or a picture) and puts the cursor there. A saved quiz links straight
   to starting a game, and its draft is deleted, since the server has it now. The form stays editable while it is
   being saved: anything typed meanwhile is kept as a draft of the quiz that was just saved, and saving again
   replaces that quiz.
-- **Editing a stored quiz** (`/lag/<slug>`) makes a draft from it that keeps its slug, so saving replaces it. Coming
+- **Editing a stored quiz** (`/kviss/rediger/<slug>`) makes a draft from it that keeps its slug, so saving replaces it. Coming
   back later continues that draft, with a button to throw it away and start again from the stored version.
 - **⧉ Kopi** next to a stored quiz makes a new draft from it instead, titled "… (kopi)" and with no slug, so saving
   it adds a new quiz and leaves the original as it is. The list has one line per quiz, like the one on
@@ -86,9 +86,9 @@ the title, categories and questions with their pictures and music, and the final
 
 ## Uploading from the browser
 
-Open **Last opp kviss** (`/last-opp`), pick one or more `.json` files and tap **Last opp**. The checks, the
+Open **Last opp kviss** (`/kviss/importer`), pick one or more `.json` files and tap **Last opp**. The checks, the
 1 MB limit (for all the files together) and the replace-by-slug rule are the same as for the API below. Audio files
-the quiz names must already be on the server: upload them in the builder (or `POST /lag/lyd`, below), or copy them
+the quiz names must already be on the server: upload them in the builder (or `POST /api/media/lyd`, below), or copy them
 there.
 
 ## The API
@@ -183,7 +183,7 @@ Tap **▶ Test** to hear it, and set **Start** and **Slutt**.
 - **Nothing is deleted automatically.** A file stays in the media folder when the question or quiz that used it is
   removed. Rename and delete files on the **Mediefiler** page (below).
 
-The same upload works from a script: `curl -u ":$PW" -F "file=@take-on-me.mp3" "$URL/lag/lyd"` answers
+The same upload works from a script: `curl -u ":$PW" -F "file=@take-on-me.mp3" "$URL/api/media/lyd"` answers
 `{"file": "take-on-me.mp3", "format": "MP3", "reused": false}` (`201`; `200` with `reused: true` for a file
 that was already there), or `400`/`413` with an `error`. `curl -u ":$PW" "$URL/api/media/lyd"` lists the files, as the
 builder's **Lydfil** list does: `[{"name", "size", "modified", "quizzes": [titles]}]`, sorted by name.
@@ -208,7 +208,7 @@ builder's **Lydfil** list does: `[{"name", "size", "modified", "quizzes": [title
 
 ### Managing audio files and pictures (Mediefiler)
 
-**⚙ Admin → ♪ Mediefiler** (`/mediefiler`; `/lydfiler` takes you there) lists every audio file and picture in the
+**⚙ Admin → ♪ Mediefiler** (`/media`) lists every audio file and picture in the
 media folder, sub-folders included, whether it was uploaded or copied there by hand. Each file shows its size and
 date, a player to listen to it or a small picture, and the stored quizzes that use it, in a question or in the final
 (tap one to open it in the builder). **I spill som pågår** marks a file a game in progress uses.
@@ -301,7 +301,7 @@ picture takes the question's picture's place on the TV. Either can be left out, 
   can run scripts, not a picture.
 - **The final** takes the same two fields: `"final": { "category": …, "question": …, "answer": …, "image": "flagg.jpg" }`.
   Its pictures are shown **on the TV only**: the players' phones in a game with buzzers show the final question's
-  text, never its pictures (and `/media/` needs the host password, which the phones don't have). If the final has
+  text, never its pictures (and `/files/games/` needs the host password, which the phones don't have). If the final has
   only a question picture, it stays on the TV under the answer.
 - **The host view** (`/vert`) shows both pictures, small, with the question and the answer.
 
@@ -323,7 +323,7 @@ doesn't store the file as it came. It **decodes the picture and saves it again**
 - **Names** follow the same rules as audio: `Måke på taket.JPG` becomes `make-pa-taket.jpg`, the same picture
   uploaded again is reused, and a different one gets `-2`, `-3` … added.
 
-From a script: `curl -u ":$PW" -F "file=@maake.jpg" "$URL/lag/bilde"` answers
+From a script: `curl -u ":$PW" -F "file=@maake.jpg" "$URL/api/media/bilde"` answers
 `{"file": "maake.jpg", "format": "JPEG, 1920 × 1440", "reused": false}`, and `curl -u ":$PW" "$URL/api/media/bilde"`
 lists the pictures like `/api/media/lyd` lists the songs.
 

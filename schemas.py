@@ -412,7 +412,6 @@ class JudgeForm(_Form):
     turn: str = ""
     result: Literal["correct", "wrong", "nobody"]
     player: PlayerIndex | None = None  # not sent with "nobody"
-    reveal: bool = False  # "1" if the answer was showing when the host judged, else "0"
 
     @model_validator(mode="after")
     def _player_for_verdict(self):

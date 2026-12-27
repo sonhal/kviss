@@ -89,6 +89,19 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(after.state.scores, [100, 0])
         self.assertEqual(after.state.used, {Tile(0, 0): 0})
 
+    def test_a_late_close_or_reveal_cannot_replace_the_current_question(self):
+        game = make_game(room=True)
+        a, b = Tile(0, 0), Tile(0, 1)
+        game = apply(game, Show(tile=a), ctx())
+        turn = game.live.turn
+        game = apply(game, Show(tile=b), ctx())
+        for command in (Show(tile=a, reveal=True), Show(expected=a), Show(expected=b, turn=turn),
+                        Show(tile=Tile(-1, 0))):
+            with self.assertRaises(Stale):
+                apply(game, command, ctx())
+        self.assertIsNotNone(game.live.turn)
+        self.assertFalse(game.live.revealed)
+
     def test_wrong_then_right(self):
         game = make_game()
         game = apply(game, Judge(tile=Tile(0, 1), result="wrong", player=0), ctx())
