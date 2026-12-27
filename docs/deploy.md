@@ -179,12 +179,18 @@ in `compose.yaml` too), or `-e` for `docker run`.
 - `KVISS_MEDIA_MAX_MB`: the most uploads (audio and pictures) may fill the media folder with, in MB. No limit by
   default; a value that isn't a whole number stops the app from starting.
 - `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL`: both, to let Claude edit quizzes; see [claude.md](claude.md).
+- `KVISS_PUBLIC_URL`, `KVISS_OIDC_ISSUER`, `KVISS_OIDC_CLIENT_ID` and `KVISS_OIDC_CLIENT_SECRET`: all four, to let hosts
+  sign in at an OpenID Connect provider instead of with the password, and optionally `KVISS_OIDC_GROUPS`; see
+  [login.md](login.md).
 - `KVISS_CONFIG`: a quiz imported on first start (a path under `/data`).
 - `KVISS_DB` and `KVISS_MEDIA`: the database and media folder, already `/data/kviss.db` and `/data/media` in the
   image.
 - `KVISS_VERSION`: the version in the start page's footer, set from the `VERSION` build argument.
 
 ## Behind Authelia: players join by link
+
+> Kviss can also [sign hosts in with Authelia itself](login.md), and then knows who they are. That needs none of the
+> proxy rules below.
 
 If the whole site is behind a login proxy such as [Authelia](https://www.authelia.com/), players' phones get the
 login page too. A **join key** lets them in by link only, while everything else, and anyone without the link,

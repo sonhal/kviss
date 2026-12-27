@@ -6,7 +6,13 @@
 {% block content %}
 <header class="topbar">
   <h1>Kviss</h1>
-  <nav><a class="tool" href="{{ url_for('admin.latest_admin') }}" aria-label="Admin">⚙</a></nav>
+  <nav>
+    {% if user %}{# signed in with OIDC #}
+    <span class="signed-in muted" title="{{ user.name }}">{{ user.name }}</span>
+    <form method="post" action="{{ url_for('auth.logout') }}"><button class="tool">Logg ut</button></form>
+    {% endif %}
+    <a class="tool" href="{{ url_for('admin.latest_admin') }}" aria-label="Admin">⚙</a>
+  </nav>
 </header>
 
 <main class="admin home">

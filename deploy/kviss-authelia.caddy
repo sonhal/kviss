@@ -1,3 +1,5 @@
+# For kviss behind forward_auth. Not needed when kviss signs hosts in with Authelia itself (docs/login.md): use
+# kviss.caddy then.
 # Site block for kviss behind Authelia (or another forward_auth login), with players let in by link only.
 # Replace kviss.example.com with your own domain.
 # See "Behind Authelia" in docs/deploy.md. Import it from your main Caddyfile instead of kviss.caddy.

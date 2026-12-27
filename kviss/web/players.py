@@ -4,7 +4,6 @@ device with the host's link.
 These are the only pages reachable without the host password (see `guard` in kviss.web).
 """
 
-import hashlib
 import secrets
 from datetime import UTC, datetime
 
@@ -15,7 +14,7 @@ from schemas import MAX_NAME, FinalEntryForm, FormError, JoinForm, parse_form
 
 from ..game import GUEST, Buzz, ConnectDevice, Refused, Register, Stale, SubmitFinal, player_actor
 from ..store import CODE_LENGTH
-from .common import kviss
+from .common import kviss, secret_hash
 
 bp = Blueprint("players", __name__)
 
@@ -54,11 +53,6 @@ def invited_game():
     if not game or not game.room or game.ended_at:
         abort(410, "Spillet er ikke lenger tilgjengelig.")
     return game
-
-
-def secret_hash(token):
-    """What the game keeps of a device's cookie or a reconnect link's secret: never the secret itself."""
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def device_player(game):

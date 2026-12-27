@@ -1,4 +1,4 @@
-"""The SQLite database: the quiz library and every game played.
+"""The SQLite database: the quiz library, every game played, and who is signed in.
 
 Every call opens its own short-lived connection, which is cheap for SQLite and keeps it safe across gunicorn's
 threads. A game's state is stored as JSON (kviss.game.State.to_json), with a frozen copy of its quiz.
@@ -41,7 +41,22 @@ CREATE TABLE IF NOT EXISTS games (
     music      TEXT                     -- JSON {"playlist" or "video": YouTube ID, "shuffle": bool}; NULL = none
 );
 CREATE INDEX IF NOT EXISTS games_by_quiz ON games (quiz_id);
-PRAGMA user_version = 6;
+CREATE TABLE IF NOT EXISTS users (      -- everyone who has signed in with OIDC (docs/login.md); empty without it
+    id         INTEGER PRIMARY KEY,
+    issuer     TEXT NOT NULL,           -- the provider, without a slash at the end
+    subject    TEXT NOT NULL,           -- the provider's lasting id for the user ("sub")
+    name       TEXT NOT NULL,           -- for display only, updated at every login
+    created_at TEXT NOT NULL,
+    last_login_at TEXT NOT NULL,
+    UNIQUE (issuer, subject)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,        -- SHA-256 of the secret in the browser's cookie
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+PRAGMA user_version = 7;
 """
 
 
@@ -180,6 +195,33 @@ class Store:
     def is_empty(self):
         with self._db() as db:
             return db.execute("SELECT COUNT(*) FROM quizzes").fetchone()[0] == 0
+
+    # --- users -------------------------------------------------------------
+
+    def sign_in(self, who, token_hash, expires, replaces=None):
+        """A login by `who` (a kviss.oidc.Identity): remember the user, and the session until `expires`.
+        `replaces`: the browser's earlier session, which ends. Sessions that have run out are cleared too."""
+        stamp = now()
+        with self._db() as db:
+            user_id = db.execute(
+                "INSERT INTO users (issuer, subject, name, created_at, last_login_at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT (issuer, subject) DO UPDATE SET name = excluded.name, "
+                "last_login_at = excluded.last_login_at RETURNING id",
+                (who.issuer.rstrip("/"), who.subject, who.name, stamp, stamp)).fetchone()["id"]
+            db.execute("DELETE FROM sessions WHERE token_hash = ? OR expires_at <= ?", (replaces, stamp))
+            db.execute("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                       (token_hash, user_id, stamp, expires.astimezone(UTC).isoformat(timespec="seconds")))
+
+    def session_user(self, token_hash, issuer):
+        """The user a session belongs to, or None if it has ended or is from another provider."""
+        with self._db() as db:
+            return db.execute("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
+                              "WHERE s.token_hash = ? AND s.expires_at > ? AND u.issuer = ?",
+                              (token_hash, now(), issuer.rstrip("/"))).fetchone()
+
+    def sign_out(self, token_hash):
+        with self._db() as db:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
 
     # --- games -------------------------------------------------------------
 

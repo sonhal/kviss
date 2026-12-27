@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% set heading = {"logged_out": "Du er logget ut", "expired": "Du må logge inn igjen", "denied": "Du har ikke tilgang",
+                  "failed": "Innloggingen gikk ikke", "unavailable": "Innloggingen svarer ikke"}[kind] %}
+{% block title %}{{ heading }} · Kviss{% endblock %}
+{% block body_class %}page-admin{% endblock %}
+{% block content %}
+<header class="topbar"><h1>Kviss</h1></header>
+
+<main class="admin workspace">
+  <section>
+    <h2>{{ heading }}</h2>
+    {% if kind == "logged_out" %}
+    <p>Du kan fortsatt være logget inn hos innloggingstjenesten. Logg ut der også hvis andre bruker denne enheten.</p>
+    {% elif kind == "expired" %}
+    <p>Det du nettopp gjorde, ble ikke utført. Logg inn, og prøv på nytt.</p>
+    {% elif kind == "denied" %}
+    <p>Brukeren din kan ikke bruke Kviss. Be den som driver siden, om tilgang.</p>
+    {% elif kind == "unavailable" %}
+    <p>Kviss får ikke kontakt med innloggingstjenesten. Vent litt, og prøv på nytt.</p>
+    {% else %}
+    <p>Innloggingen ble avbrutt eller tok for lang tid. Prøv på nytt.</p>
+    {% endif %}
+    {# _top: the page can be inside the frame that keeps the music playing #}
+    <p class="actions"><a class="start" target="_top" href="{{ url_for('auth.login', next=next) }}">
+      {{- "Logg inn" if kind in ("logged_out", "expired") else "Prøv igjen" }}</a></p>
+  </section>
+</main>
+{% endblock %}

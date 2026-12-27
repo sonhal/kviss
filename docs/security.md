@@ -30,6 +30,18 @@
   6), so the key can't change what the proxy rule matches; the app won't start with any other value. To change it,
   set the new key in both places and restart kviss and Caddy between games: the old links stop working, and so
   do the cookies of players who joined with them.
+- **Login with OpenID Connect** ([login.md](login.md), off unless it is configured). Kviss guards every page but the
+  players' ones itself; a test goes through all routes to check it. The sign-in is the authorization code flow with
+  PKCE. `state`, `nonce` and the PKCE secret are in a short-lived cookie, so an answer only works in the browser that
+  asked. The ID token must be signed with a key the provider publishes (asymmetric algorithms only), and have the
+  right issuer, audience and nonce. The client secret is only sent to the addresses in the provider's discovery
+  document, over https and without following redirects. The page to return to must be on kviss itself.
+  A login is a random 256-bit secret in a `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`), so another site on
+  the same domain can neither read nor replace it. The database keeps its SHA-256 hash, and logging out deletes it.
+  Users are known by issuer and `sub`, never by name. Kviss stores the name but not the e-mail address, and none of
+  the provider's tokens. A login lasts 7 days, also for somebody the provider has removed since.
+  `Remote-User` and similar proxy headers are never trusted. Combinations that could leave kviss open by mistake (half
+  a setup, or a password next to OIDC) stop it from starting.
 - **The MCP endpoint for Claude** (`/mcp`, off unless `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL` are set) doesn't
   use the host password. It accepts only signed JWT access tokens (`typ: at+jwt`) from the configured
   authorization server: the signature must match a key the server publishes (fetched from its metadata;

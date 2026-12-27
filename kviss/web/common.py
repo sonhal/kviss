@@ -1,5 +1,6 @@
 """What the blueprints share: the app's settings, the game in the URL, and running commands."""
 
+import hashlib
 from dataclasses import dataclass
 from datetime import tzinfo
 
@@ -31,6 +32,11 @@ def store() -> Store:
 
 def settings() -> Settings:
     return current_app.config["KVISS_SETTINGS"]
+
+
+def secret_hash(token):
+    """What is stored of a device's cookie, a reconnect link's secret or a login: never the secret itself."""
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def form(model):
