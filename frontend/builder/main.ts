@@ -7,11 +7,12 @@
 import { setupActions } from "./actions";
 import { setupAudio } from "./audio";
 import { flushDraft } from "./autosave";
+import { closeBank, setupBank } from "./bank";
 import { setupBoard } from "./board";
 import { must } from "./dom";
 import { draftHref, drafts, findDraft, KEY, newId, putDraft, reloadDrafts, storageWorks } from "./drafts";
 import { fromQuiz } from "./form";
-import { setupImport } from "./importer";
+import { closeImport, setupImport } from "./importer";
 import { page, readPage, state } from "./page";
 import { closePart, setupPart } from "./part";
 import { setupPicker } from "./picker";
@@ -24,6 +25,8 @@ import type { Draft } from "./types";
 function route(): void {
   flushDraft(); // before re-reading storage, or a pending edit is lost
   reloadDrafts();
+  closeBank();
+  closeImport();
   closePart(); // a modal dialog would keep the rest of the page out of reach
   const [, id, ci, other] = /^#utkast\/([\w-]+)(?:\/k\/(\d+)|\/(finale))?$/.exec(location.hash) ?? [];
   const view = other ? "final" : "cat";
@@ -45,6 +48,7 @@ function start(root: HTMLElement): void {
   setupPictures();
   setupPart();
   setupImport();
+  setupBank();
   setupBoard();
   setupStart();
   setupSave();

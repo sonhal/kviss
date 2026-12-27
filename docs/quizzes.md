@@ -11,7 +11,7 @@ already exists replaces it.** That is how you fix a typo. To keep both, give the
 
 ## Building a quiz in the browser
 
-Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category of five questions (100–500);
+Open **Lag kviss** (`/lag`). **＋ Ny kviss** starts an empty quiz with one category and one empty row (100 points);
 the list under it opens a stored quiz for editing. The form covers everything in [the quiz format](#the-quiz-format):
 the title, categories and questions with their pictures and music, and the final question.
 
@@ -30,13 +30,18 @@ the title, categories and questions with their pictures and music, and the final
   **Lag en kopi** (to just under it). The category has the same beside its name. The limits (12 categories, 20 questions in each) turn
   the buttons off. **Angre** in the message that comes up (or Ctrl/⌘+Z outside a text field) undoes these, up to 20
   steps back, while the draft is open.
-- **📥 Hent fra annen kviss** copies categories and questions from a stored quiz into the draft. Search the stored
-  quizzes by title (drafts in other browsers aren't there), pick one, and either **Legg til hele kategorien** or
-  tick questions, choose where they go (a category of the draft, or a new one) and **Legg til**. A ticked question
-  keeps its points unless you change them first, and copies its music: the YouTube video or the audio file's name,
-  with Start and Slutt (the file itself is not copied). A question the draft already has is pointed out, but can
-  still be copied. The limits are checked first, so nothing is cut off, and **Angre** takes the copy back out. The
-  copies are independent: editing them doesn't change the quiz they came from, and the other way around.
+- **🔍 in an empty row opens Spørsmålsbanken**: every question in the stored quizzes, the final ones too. Search the
+  questions, answers, categories and quiz titles (each word must be found somewhere), and pick one with a tap, or
+  with ↓ ↑ and Enter. **Musikk** and **Bilde** under the search show only questions with (**Med**) or without
+  (**Uten**) them, and can be combined; they stay as set until the page is reloaded. Picking one fills the row with the question, answer, pictures and music (with Start and Slutt), and the
+  row keeps its own points. The same question in several quizzes is listed once. The button goes away when something
+  is written in the row, so nothing is replaced, and **Angre** takes the question out again. Like the ones below,
+  it is an independent copy.
+- **📥 Hent kategori** copies a whole category from a stored quiz into the draft, after the ones it has. Search all the
+  stored quizzes (not drafts) by category, quiz title or what is in the questions, look through the questions, and
+  tap **Legg til**. The points, pictures and music come along (the YouTube video, or the file's name; the file itself
+  is not copied). Questions the draft already has are pointed out. The copy is independent: editing it doesn't change
+  the quiz it came from, and the other way around. **Angre** takes it out again.
 - **The bar at the top** stays in view: "18 av 25 spørsmål utfylt", whether the draft is stored, **📺 Se brettet**,
   **⋯ Mer** and **Lagre kvissen**. A question counts as filled in when it has points, a question and an answer, and its
   video or audio file if it has music. That is not the full check: the server also checks e.g. that the audio file
@@ -101,6 +106,7 @@ curl -u ":$PW" -H 'Content-Type: application/json' --data-binary @fredagskviss.j
 
 curl -u ":$PW" "$URL/api/quizzes"                         # list: slug, title, size, times played
 curl -u ":$PW" "$URL/api/quizzes/fredagskviss" > f.json   # download, edit, upload again
+curl -u ":$PW" "$URL/api/questions"                       # every question in every quiz, with where it is
 curl -u ":$PW" -X DELETE "$URL/api/quizzes/fredagskviss"  # 204; old games keep their copy
 ```
 
