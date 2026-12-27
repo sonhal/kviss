@@ -46,7 +46,10 @@ def main(argv):
         print("usage: python app.py [import QUIZ.json ...]", file=sys.stderr)
         return 2
     # Local development only; use gunicorn in production (see docs/deploy.md).
-    create_app().run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000")), debug=True)
+    host = os.environ.get("HOST", "127.0.0.1")
+    if host in ("127.0.0.1", "localhost", "::1"):
+        os.environ.setdefault("KVISS_AUTH", "none")  # only this machine can reach it; anywhere else, say so yourself
+    create_app().run(host=host, port=int(os.environ.get("PORT", "8000")), debug=True)
     return 0
 
 

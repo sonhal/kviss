@@ -134,7 +134,7 @@ internet over https, directly: proxy settings aren't used for those downloads.
 ### 3. Caddy
 
 `/mcp` must get past Authelia's `forward_auth`, since Claude can't log in through it. `deploy/kviss-authelia.caddy`
-already has the block. If you wrote your own site block, add this before the `forward_auth` part:
+already has the block. (Not needed when kviss [signs hosts in itself](login.md): then there is no `forward_auth`.) If you wrote your own site block, add this before the `forward_auth` part:
 
 ```caddy
 @mcp path /mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp

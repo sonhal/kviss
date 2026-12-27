@@ -1122,6 +1122,7 @@ a.next-btn { text-decoration: none; }
 .page-admin .topbar { padding: 0.5rem max(1rem, 2vmin); }
 .page-admin .topbar h1 { min-width: 0; overflow: hidden; font-size: clamp(16px, 3.5vmin, 28px); text-overflow: ellipsis; white-space: nowrap; }
 .page-admin .topbar nav { flex: none; }
+.signed-in { max-width: min(12rem, 32vw); overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .page-admin .topbar .tool { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; }
 
 .workspace { padding: 1rem max(1rem, 3vmin) 3rem; line-height: 1.45; color-scheme: dark; }

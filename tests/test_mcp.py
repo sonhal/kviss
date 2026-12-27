@@ -18,7 +18,8 @@ from PIL import Image
 from app import create_app
 from kviss import download
 from kviss import mcp as mcp_server
-from kviss.mcp import AuthError, ConfigurationError, KeysUnavailable, PublishedKeys, TokenVerifier
+from kviss.mcp import TokenVerifier
+from kviss.oauth import KEYS_REFRESH_GAP, AuthError, ConfigurationError, KeysUnavailable, PublishedKeys
 
 ISSUER = "https://auth.example.com"
 URL = "https://kviss.example.com/mcp"
@@ -417,7 +418,7 @@ class PublishedKeysTest(unittest.TestCase):
                 return JWKS
             raise OSError("not found")
 
-        patcher = mock.patch("kviss.mcp._fetch_json", side_effect=fetch)
+        patcher = mock.patch("kviss.oauth.fetch_json", side_effect=fetch)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.keys = PublishedKeys(ISSUER)
@@ -435,7 +436,7 @@ class PublishedKeysTest(unittest.TestCase):
             with self.assertRaises(AuthError):
                 self.keys.get("forged")
         self.assertEqual(len(self.fetched), 2)
-        later = time.monotonic() + mcp_server.KEYS_REFRESH_GAP + 1
+        later = time.monotonic() + KEYS_REFRESH_GAP + 1
         with mock.patch("time.monotonic", return_value=later), self.assertRaises(AuthError):
             self.keys.get("forged")
         self.assertEqual(len(self.fetched), 4)

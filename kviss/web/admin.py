@@ -9,8 +9,7 @@ from schemas import AdjustForm, ConfirmForm, UndoForm
 
 from ..game import INVITE_MINUTES, AdjustScore, InviteDevice, Reset, Stale, Undo
 from ..games import Game
-from .common import current_game, form, kviss, phone_link, run, store
-from .players import secret_hash
+from .common import current_game, form, kviss, phone_link, run, secret_hash, store
 
 bp = Blueprint("admin", __name__)
 

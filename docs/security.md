@@ -4,7 +4,7 @@
   Without HTTPS, the Basic Auth password would travel in plain text.
 - POSTs whose `Origin` header points at a different site are rejected, which blocks cross-site form
   attacks (CSRF) from other pages open in the same browser.
-- Set `KVISS_PASSWORD` to keep host controls and answers private. The invitation at `/spill/<code>`, its
+- Use `KVISS_AUTH=password` or `oidc` ([login.md](login.md)) to keep host controls and answers private. The invitation at `/spill/<code>`, its
   status and buzzer endpoints and the static files the player page loads are accessible without that password.
   Anyone with the link can register while the lobby is open. A random HttpOnly cookie, kept for 30
   days, identifies the player for status and buzz requests. Keep the invitation within the group. The code in the link is the game's code:
@@ -30,6 +30,19 @@
   6), so the key can't change what the proxy rule matches; the app won't start with any other value. To change it,
   set the new key in both places and restart kviss and Caddy between games: the old links stop working, and so
   do the cookies of players who joined with them.
+- **Login with OpenID Connect** ([login.md](login.md), only with `KVISS_AUTH=oidc`). Kviss guards every page but the
+  players' ones itself; a test goes through all routes to check it. The sign-in is the authorization code flow with
+  PKCE. `state`, `nonce` and the PKCE secret are in a short-lived cookie, so an answer only works in the browser that
+  asked. The ID token must be signed with a key the provider publishes (asymmetric algorithms only), and have the
+  right issuer, audience and nonce. The client secret is only sent to the addresses in the provider's discovery
+  document, over https and without following redirects. The page to return to must be on kviss itself.
+  A login is a random 256-bit secret in a `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`), so another site on
+  the same domain can neither read nor replace it. The database keeps its SHA-256 hash, and logging out deletes it.
+  Users are known by issuer and `sub`, never by name. Kviss stores the name but not the e-mail address, and none of
+  the provider's tokens. A login lasts 7 days, also for somebody the provider has removed since.
+  `Remote-User` and similar proxy headers are never trusted. Kviss doesn't start
+  without `KVISS_AUTH`, with half a setup, or with `none` next to a password or an OIDC login, so a mistake can't
+  leave it open.
 - **The MCP endpoint for Claude** (`/mcp`, off unless `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL` are set) doesn't
   use the host password. It accepts only signed JWT access tokens (`typ: at+jwt`) from the configured
   authorization server: the signature must match a key the server publishes (fetched from its metadata;

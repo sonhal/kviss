@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from flask import Blueprint, Response, current_app, jsonify, request
 
 from .. import mcp
+from ..oauth import AuthError, KeysUnavailable
 from ..quizzes import validate_quiz
 from . import media
 from .api import api_error, downloadable, summary
@@ -56,9 +57,9 @@ def metadata():
 def handle():
     try:
         claims = endpoint().verifier.verify(request.headers.get("Authorization"))
-    except mcp.AuthError as e:
+    except AuthError as e:
         return unauthorized(e)
-    except mcp.KeysUnavailable as e:
+    except KeysUnavailable as e:
         current_app.logger.error("MCP: %s", e)
         return api_error("can't check tokens right now: the authorization server didn't answer", 503)
     if request.method != "POST":
