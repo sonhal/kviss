@@ -997,7 +997,8 @@ class KvissTest(unittest.TestCase):
         code = self.code
         self.assertIn(code, self.client.get("/").text)
         self.assertNotIn("Ingen statistikk ennå", self.client.get("/statistikk").text)
-        self.assertIn("Slett spill", self.client.get(f"/rom/{code}/admin").text)
+        for page in ("admin", "resultat"):
+            self.assertIn(f'action="/rom/{code}/slett"', self.client.get(f"/rom/{code}/{page}").text)
         self.client.post(f"/rom/{code}/slett", data={"confirm": "yes"})
         self.assertIsNone(self.game)
         self.assertIn("Ingen ferdige spill", self.client.get("/").text)

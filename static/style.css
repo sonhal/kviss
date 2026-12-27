@@ -1077,6 +1077,7 @@ a.next-btn { text-decoration: none; }
 .results-ranking .place-1 { font-weight: 700; }
 .admin section.results-wide { max-width: none; }
 .results-scroll { overflow-x: auto; }
+.admin .results-delete { padding: 0; } /* only this part of the page looks like the workspace pages */
 .results-board { border-collapse: separate; border-spacing: 4px; min-width: 100%; }
 .results-board th { padding: 0.4rem; color: var(--gold); font-size: 0.9em; text-transform: uppercase; }
 .results-board td {

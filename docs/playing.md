@@ -199,8 +199,8 @@ new game. They don't switch by themselves, so a question on the screen isn't pul
 - **Admin** (`⚙`, `/rom/<code>/admin`): start a new game, adjust scores by hand, undo, reset the game, and
   **Avslutt spill** to end a game in progress without starting a new one (it moves to the history).
   **Slett spill** deletes a game for good, in progress or over: it leaves the history and the statistics, and can't be
-  brought back. The quiz it was started from stays. To delete an earlier game, open it from **Tidligere spill**, go to
-  its board and then **⚙**. The admin page also lists
+  brought back. The quiz it was started from stays. The same button is at the bottom of the
+  game's results page, which **Tidligere spill** links to. The admin page also lists
   every music question, so you can test that each clip plays before the game. **Historikk** lists the last 20
   games with their quiz, date and final standings, each linking to its results page.
 - **Undo** reverts the last scoring action (up to 50 steps), for when you mis-tap.

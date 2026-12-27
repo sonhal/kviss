@@ -71,3 +71,10 @@ class HomeTest(BrowserTest):
             self.page.get_by_role("link", name="Vertsvisning").click()
         opened.value.wait_for_url(f"**/rom/{self.codes['Pågår nå']}/vert")
         self.assertTrue(self.page.url.endswith("/"))
+
+    def test_a_past_game_is_deleted_from_its_results(self):
+        self.page.goto(f"/rom/{self.codes['Bølgen']}/resultat")
+        self.page.get_by_label("Ja, slett «Bølgen» for godt").check()
+        self.page.get_by_role("button", name="Slett spill").click()
+        self.page.locator(".home-past").wait_for()
+        self.assertNotIn("Bølgen", self.page.locator(".home-past").text_content())
