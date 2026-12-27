@@ -2,9 +2,12 @@
 
 import { stopClip, stopClipOf, testClip } from "./clip";
 import { cancelSave, changed, flushDraft, saveNow } from "./autosave";
+import { openBank } from "./bank";
 import { h, isField, must, targetOf } from "./dom";
 import { dropDraft, drafts, nextRev } from "./drafts";
-import { blankCategory, fromQuiz, isSource, MAX_CATEGORIES, MAX_QUESTIONS, setPath, toQuiz, youtubeId } from "./form";
+import {
+  blankCategory, fromQuiz, isBlank, isSource, MAX_CATEGORIES, MAX_QUESTIONS, setPath, toQuiz, youtubeId,
+} from "./form";
 import { openBoard } from "./board";
 import { openImport } from "./importer";
 import { editing, inEditor, page, state } from "./page";
@@ -52,8 +55,6 @@ interface Done {
 }
 type Action = (index: number, ci: number) => Done | false;
 
-const hasText = (q: FormQuestion): boolean =>
-  [q.question, q.answer, q.youtube, q.audio, q.image, q.answer_image].some((v) => v.trim());
 const catName = (ci: number): string => {
   const name = editing().quiz.categories[ci]?.name.trim();
   return name || `Kategori ${ci + 1}`;
@@ -115,6 +116,10 @@ const actions: Record<string, Action> = {
   "q-music": (i, ci) => openMedia(i, ci, "music"),
   "q-image": (i, ci) => openMedia(i, ci, "image"),
   "q-answer-image": (i, ci) => openMedia(i, ci, "answer_image"),
+  "q-bank": (i, ci) => {
+    openBank(ci, i);
+    return false;
+  },
   "part-close": () => {
     closePart();
     return false;
@@ -150,7 +155,7 @@ const actions: Record<string, Action> = {
     const cat = cats[i];
     if (!cat) return false;
     const name = catName(i);
-    if ((cat.name.trim() || cat.questions.some(hasText))
+    if ((cat.name.trim() || !cat.questions.every(isBlank))
         && !confirm(`Slette kategorien «${name}» med alle spørsmålene?`)) return false;
     remember(`slettet «${name}»`);
     cats.splice(i, 1);
@@ -171,7 +176,7 @@ const actions: Record<string, Action> = {
   "q-delete": (i, ci) => {
     const questions = questionsOf(ci);
     const q = questions[i];
-    if (!q || (hasText(q) && !confirm("Slette spørsmålet?"))) return false;
+    if (!q || (!isBlank(q) && !confirm("Slette spørsmålet?"))) return false;
     const name = qName(q);
     remember(`slettet spørsmål ${name}`.trim());
     questions.splice(i, 1);
@@ -289,7 +294,7 @@ export function setupActions(): void {
   });
 
   document.addEventListener("keydown", (e) => {
-    if (page.views.editor.hidden || page.importDialog.open || page.boardDialog.open
+    if (page.views.editor.hidden || page.importDialog.open || page.bankDialog.open || page.boardDialog.open
       || page.partDialog.open) return;
     if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
     if (targetOf(e)?.closest("input, textarea, [contenteditable]")) return; // the field's own undo

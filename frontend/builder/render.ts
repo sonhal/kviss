@@ -6,7 +6,7 @@ import { stopClip } from "./clip";
 import { draftHref } from "./drafts";
 import { h, isField, must, type Attrs } from "./dom";
 import { mediaUrl } from "./files";
-import { blankQuestion, getPath, hasPicture, MAX_CATEGORIES, MAX_QUESTIONS } from "./form";
+import { blankQuestion, getPath, hasPicture, isBlank, MAX_CATEGORIES, MAX_QUESTIONS } from "./form";
 import { closePart, openPart, partButton, type PartKey } from "./part";
 import { pictureFields } from "./pictures";
 import { editing, inEditor, page, state, type View } from "./page";
@@ -84,8 +84,8 @@ export function renderEditor(): void {
   renderNav();
   inEditor(".builder-categories").replaceChildren(cat ? categoryEl(cat, state.activeCat)
     : h("div", { class: "builder-empty" },
-      h("p", { class: "muted", text: "Ingen kategorier ennå. Lag en ny, eller hent en fra en annen kviss." }),
-      h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "📥 Hent fra annen kviss" }))));
+      h("p", { class: "muted", text: "Ingen kategorier ennå. Lag en ny, eller hent en du har brukt før." }),
+      h("p", {}, h("button", { type: "button", class: "tool", "data-action": "import", text: "📥 Hent kategori" }))));
   markProblems();
   renderProgress();
 }
@@ -129,7 +129,8 @@ export function renderNav(): void {
 export function renderProgress(): void {
   const questions = editing().quiz.categories.flatMap((c) => c.questions);
   const done = questions.filter(isDone).length;
-  inEditor(".builder-progress").textContent = `${done} av ${count(questions.length, "spørsmål", "spørsmål")} utfylt`;
+  inEditor(".builder-progress").textContent = questions.length
+    ? `${done} av ${count(questions.length, "spørsmål", "spørsmål")} utfylt` : "Ingen spørsmål ennå";
   const link = inEditor(".builder-problems-link");
   const n = state.problems.length;
   link.hidden = !n;
@@ -174,7 +175,7 @@ function categoryEl(cat: FormCategory, ci: number): HTMLElement {
     h("ol", { class: "builder-questions" }, ...rows, ghostEl(cat, ci)),
     h("p", { class: "muted builder-hint" },
       cat.questions.length >= MAX_QUESTIONS ? `Kategorien er full (maks ${MAX_QUESTIONS} spørsmål).`
-        : "Enter går til neste felt. Shift + Enter gir ny linje i spørsmålet."));
+        : "Enter går til neste felt. Shift + Enter gir ny linje i spørsmålet. 🔍 henter et spørsmål du har brukt før."));
 }
 
 // The empty row at the end: a question from the moment something is written in it (see addFromGhost).
@@ -217,8 +218,10 @@ function questionEl(q: FormQuestion, ci: number, qi: number, length: number): HT
   const el = h("li", { class: "builder-question", "data-loc": path, "data-qi": qi },
     h("input", { type: "number", class: "builder-q-value", min: 1, step: 1, inputmode: "numeric", placeholder: "–",
       "aria-label": `Poeng, rad ${qi + 1}`, "data-path": `${path}.value`, value: q.value }),
-    h("textarea", { class: "builder-q-question", rows: 2, maxlength: 1000, placeholder: "Mangler spørsmål",
-      "aria-label": `Spørsmål, rad ${qi + 1}`, "data-path": `${path}.question`, value: q.question }),
+    h("div", { class: "builder-q-ask" },
+      h("textarea", { class: "builder-q-question", rows: 2, maxlength: 1000, placeholder: "Mangler spørsmål",
+        "aria-label": `Spørsmål, rad ${qi + 1}`, "data-path": `${path}.question`, value: q.question }),
+      toolButton("q-bank", qi, "🔍", `Hent fra spørsmålsbanken til rad ${qi + 1}`, { class: "tool builder-q-bank" })),
     h("button", { type: "button", class: "builder-q-picture", "data-action": "q-image", "data-index": qi, "data-part": `${path}.image` }),
     h("textarea", { class: "builder-q-answer", rows: 1, maxlength: 1000, placeholder: "Mangler svar",
       "aria-label": `Svar, rad ${qi + 1}`, "data-path": `${path}.answer`, value: q.answer }),
@@ -230,9 +233,13 @@ function questionEl(q: FormQuestion, ci: number, qi: number, length: number): HT
       item("q-down", "↓ Flytt ned", { disabled: qi === length - 1 }),
       item("q-dup", "Lag en kopi", { disabled: length >= MAX_QUESTIONS })),
     item("q-delete", "Slett", { class: "tool bad builder-q-delete", "aria-label": `Slett spørsmålet i rad ${qi + 1}` }));
+  showBlank(el, q);
   showMedia(el, q);
   return el;
 }
+
+// Only a row with nothing in it offers the question bank: a fetched question never replaces a written one.
+const showBlank = (row: HTMLElement, q: FormQuestion): void => { row.classList.toggle("unfilled", isBlank(q)); };
 
 // The row's buttons for the pictures and the music, which say what is there.
 function showMedia(row: HTMLElement, q: FormQuestion): void {
@@ -271,7 +278,9 @@ export function refreshQuestion(part: FormQuestion | FormFinal, ...keys: string[
     if (q !== part) return;
     path = `categories.${ci}.questions.${qi}`;
     const row = page.editor.querySelector<HTMLElement>(`.builder-question[data-loc="${path}"]`);
-    if (row) showMedia(row, q);
+    if (!row) return;
+    showBlank(row, q);
+    showMedia(row, q);
   }));
   fixed(...keys.map((key) => `${path}.${key}`));
   renderNav();
@@ -282,9 +291,10 @@ export function refreshQuestion(part: FormQuestion | FormFinal, ...keys: string[
 export function refreshSummaries(path: string): void {
   const [kind, ci, , qi, key] = path.split(".");
   const q = kind === "categories" ? editing().quiz.categories[Number(ci)]?.questions[Number(qi)] : undefined;
-  if (q && MEDIA.includes(key ?? "")) {
-    const row = page.editor.querySelector<HTMLElement>(`.builder-question[data-qi="${qi}"]`);
-    if (row) showMedia(row, q);
+  const row = q && page.editor.querySelector<HTMLElement>(`.builder-question[data-qi="${qi}"]`);
+  if (row) {
+    showBlank(row, q);
+    if (MEDIA.includes(key ?? "")) showMedia(row, q);
   }
   if (kind === "categories" || kind === "finalOn") renderNav();
   renderProgress();

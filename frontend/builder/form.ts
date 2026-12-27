@@ -2,7 +2,8 @@
 // number survives a reload. toQuiz turns it into quiz JSON for the server.
 
 import type {
-  Form, FormCategory, FormFinal, FormQuestion, MusicSource, Pictures, Quiz, QuizFinal, QuizIn, QuizQuestion, Typed,
+  Form, FormCategory, FormFinal, FormQuestion, MusicSource, Pictures, Quiz, QuizFinal, QuizIn, QuizQuestion, QuizQuestionIn,
+  Typed,
 } from "./types";
 
 export const MAX_CATEGORIES = 12;
@@ -17,9 +18,21 @@ export const blankQuestion = (value?: number): FormQuestion => ({
   source: "", youtube: "", audio: "", start: "", end: "", image: "", answer_image: "",
 });
 
-export const blankCategory = (): FormCategory => ({ name: "", questions: [100, 200, 300, 400, 500].map(blankQuestion) });
+// No questions: the editor always shows an empty row after the last one, which is then the first question (render.ts).
+export const blankCategory = (): FormCategory => ({ name: "", questions: [] });
+
+// Nothing is filled in but, maybe, the points.
+export const isBlank = (q: FormQuestion): boolean =>
+  ![q.question, q.answer, q.youtube, q.audio, q.image, q.answer_image].some((v) => v.trim());
 
 const text = (v: unknown): string => (v == null ? "" : String(v));
+
+export const fromQuestion = (q: QuizQuestionIn): FormQuestion => ({
+  value: text(q.value), question: text(q.question), answer: text(q.answer),
+  source: q.youtube ? "youtube" : q.audio ? "audio" : "",
+  youtube: text(q.youtube), audio: text(q.audio), start: text(q.start), end: text(q.end),
+  image: text(q.image), answer_image: text(q.answer_image),
+});
 
 export function fromQuiz(quiz: QuizIn): Form {
   const final = quiz.final ?? undefined;
@@ -28,12 +41,7 @@ export function fromQuiz(quiz: QuizIn): Form {
     slug: text(quiz.slug),
     categories: (quiz.categories ?? [blankCategory()]).map((c) => ({
       name: text(c.name),
-      questions: (c.questions ?? []).map((q) => ({
-        value: text(q.value), question: text(q.question), answer: text(q.answer),
-        source: q.youtube ? "youtube" : q.audio ? "audio" : "",
-        youtube: text(q.youtube), audio: text(q.audio), start: text(q.start), end: text(q.end),
-        image: text(q.image), answer_image: text(q.answer_image),
-      })),
+      questions: (c.questions ?? []).map(fromQuestion),
     })),
     finalOn: Boolean(quiz.final),
     final: {

@@ -283,7 +283,7 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(self.client.get(self.invite + "/status").status_code, 403)
         self.assertEqual(self.client.post(self.invite + "/buzz").status_code, 403)
         self.assertEqual(a.post(self.invite + "/buzz", headers={"Origin": "https://other.example"}).status_code, 403)
-        for url in (f"/vert/{self.code}", f"/brett/{self.code}", self.live, "/api/quizzes"):
+        for url in (f"/vert/{self.code}", f"/brett/{self.code}", self.live, "/api/quizzes", "/api/questions"):
             self.assertEqual(a.get(url).status_code, 401)
         self.assertEqual(a.post(self.begin).status_code, 401)
 
@@ -1078,6 +1078,21 @@ class KvissTest(unittest.TestCase):
         self.assertEqual(quiz["categories"], QUIZ["categories"])
         self.assertEqual(self.upload(quiz).status_code, 200)  # round trip: same slug, replaced
         self.assertEqual(self.client.get("/api/quizzes/nope").status_code, 404)
+
+    def test_api_questions_across_quizzes(self):
+        final = {"category": "Elver", "question": "Lengst?", "answer": "Nilen"}
+        self.upload({"title": "Andre", "categories": [{"name": "Musikk", "questions": [
+            {"value": 300, "question": "Artist?", "answer": "a-ha", "youtube": "dQw4w9WgXcQ", "start": 5}]}],
+            "final": final})
+        found = [q for q in self.client.get("/api/questions").get_json() if q["quiz"]["slug"] == "andre"]
+        source = {"slug": "andre", "title": "Andre"}
+        self.assertEqual(found, [
+            {"quiz": source, "category": "Musikk", "category_index": 0, "final": False, "question": {
+                "value": 300, "question": "Artist?", "answer": "a-ha", "youtube": "dQw4w9WgXcQ", "start": 5}},
+            {"quiz": source, "category": "Elver", "category_index": None, "final": True,
+             "question": {"question": "Lengst?", "answer": "Nilen"}}])
+        everything = self.client.get("/api/questions").get_json()
+        self.assertEqual({q["quiz"]["slug"] for q in everything}, {"andre", "test"})
 
     def test_api_rejects_bad_quizzes(self):
         resp = self.client.post("/api/quizzes", data="{nope")

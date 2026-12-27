@@ -34,6 +34,7 @@ statistics are in between: they share the top bar, and should move to `.workspac
 | pick one of a list that varies (up to about 12) | Chips in a row that scrolls sideways | `.choices.choices-row`; the builder's category list |
 | pick one of many files by name | A field that searches, with a list under it | `audioPicker()` in `frontend/builder/picker.ts` |
 | pick one of many pictures | Thumbnails in a grid, with a search field above | `.builder-pick`; `frontend/builder/pictures.ts` |
+| find one of very many by what is in it | A popup with a search field that stays put over a list that scrolls. ↓ ↑ and Enter pick | `frontend/builder/bank.ts` |
 | pick one of many, each with details | A list of cards, with search if it can get long | `.quiz-list` > `.quiz-pick` |
 | get an overview of a long list and pick from it | A table with one line each, with search and filters above, and headings that sort. On a phone, only the columns needed to choose, and chips for the order | `.quiz-table`, `.wide` on the columns a phone leaves out, `.narrow` on what only a phone shows; `.col-action` for a button at the end of the line; `quizzes.js` (Nytt spill, Lag kviss, and Tidligere spill on the start page) |
 | turn something on or off | A checkbox where the whole line can be tapped | `.check` |
@@ -99,7 +100,7 @@ A menu or list that opens on top of the page closes on Escape and on a tap outsi
 - The screens are in Norwegian (bokmål): short, friendly and direct, and they say "du". Jokes belong in the game, not in
   error messages.
 - An emoji goes **before** a word and helps people find it again: 📺 Se brettet, 📁 Last opp. It never replaces the word.
-  Only signs everyone knows can stand alone (✕, ↑, ↓, ⋯), and they need an `aria-label`.
+  Only signs everyone knows can stand alone (✕, ↑, ↓, ⋯, and 🔍 inside a field), and they need an `aria-label`.
 - One emoji per label, the same one for the same thing everywhere, and none on most buttons. If everything has one,
   none of them helps.
 - Use real emoji rather than rare technical symbols (⤒, ⇲, ⊞), which many fonts lack.
