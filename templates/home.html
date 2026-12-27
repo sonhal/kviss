@@ -6,8 +6,7 @@
 {% block content %}
 <header class="topbar">
   <h1>Kviss</h1>
-  <nav><a class="tool" href="{{ url_for('pages.stats_page') }}">📊 Statistikk</a>
-    <a class="tool" href="{{ url_for('admin.latest_admin') }}" aria-label="Admin">⚙</a></nav>
+  <nav><a class="tool" href="{{ url_for('admin.latest_admin') }}" aria-label="Admin">⚙</a></nav>
 </header>
 
 <main class="admin home">
@@ -39,16 +38,26 @@
       {% endfor %}
     </section>
 
-    <section class="home-card">
-      <h2>Nytt spill</h2>
-      <p class="muted">Velg en kviss og hvordan deltakerne skal bli med.
+    <div class="home-column">
+      <section class="home-card">
+        <h2>Nytt spill</h2>
+        <p class="muted">Velg en kviss og hvordan deltakerne skal bli med.
 </p>
-      <a class="home-btn start" href="{{ url_for('library.new_game') }}">Nytt spill →</a>
-      <div class="actions home-create">
-        <a class="tool" href="{{ url_for('library.build_quiz') }}">✏️ Lag en kviss</a>
-        <a class="tool" href="{{ url_for('library.upload_quiz') }}">📁 Last opp en kviss</a>
-      </div>
-    </section>
+        <a class="home-btn start" href="{{ url_for('library.new_game') }}">Nytt spill →</a>
+        <div class="actions home-create">
+          <a class="tool" href="{{ url_for('library.build_quiz') }}">✏️ Lag en kviss</a>
+          <a class="tool" href="{{ url_for('library.upload_quiz') }}">📁 Last opp en kviss</a>
+        </div>
+      </section>
+
+      <section class="home-card">
+        <h2>Statistikk</h2>
+        <p class="muted">Se hvem som vinner oftest, og sammenlign deltakerne på tvers av spill.</p>
+        <div class="actions">
+          <a class="tool" href="{{ url_for('pages.stats_page') }}">📊 Se statistikk</a>
+        </div>
+      </section>
+    </div>
   </div>
 
   <section class="home-past">
