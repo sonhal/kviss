@@ -7,7 +7,7 @@
 import { remember } from "./actions";
 import { choice, getJson, h, must, targetOf } from "./dom";
 import { mediaUrl } from "./files";
-import { fromQuestion, hasPicture, isBlank, MAX_QUESTIONS } from "./form";
+import { fromQuestion, hasPicture, hasPlace, isBlank, MAX_QUESTIONS } from "./form";
 import { finishImport, inDraft, markFresh, noteImport, sameText } from "./importer";
 import { editing, page } from "./page";
 import { MAX_OPTIONS } from "./picker";
@@ -99,7 +99,7 @@ function optionEl(entry: Entry, i: number, words: string[], have: Map<string, st
   const { q, place, also } = entry;
   const dup = have.get(sameText(q));
   const media = [q.image || q.answer_image ? "🖼 Bilde" : "",
-    q.source === "youtube" ? "♪ YouTube" : q.source === "audio" ? "♪ Lydfil" : ""].filter(Boolean).join(" · ");
+    q.source === "youtube" ? "♪ YouTube" : q.source === "audio" ? "♪ Lydfil" : "", hasPlace(q) ? "📍 Kart" : ""].filter(Boolean).join(" · ");
   const picture = q.image || q.answer_image;
   const img = picture ? h("img", { src: mediaUrl(page.urls.image, picture), alt: "", loading: "lazy" }) : null;
   if (img) img.onerror = () => { img.hidden = true; };

@@ -117,6 +117,13 @@ final question. The screens are in Norwegian, so write quizzes in Norwegian unle
 - Pictures: `image` (shown with the question) and `answer_image` (shown with the answer), files from list_media.
   To use a picture or an audio file from the internet, add it first with add_media_from_url, then use the file
   name it returns. For music, a YouTube video ID needs no download.
+- Location questions ("Hvor er dette?"): `location` with `lat` and `lng` (degrees) and `radius_km`, how far from the
+  place still counts as right. The players put a pin on a map on their own devices, everyone at once. `answer` is still
+  required: the name of the place. Without `image` the TV shows the map; with it, the picture. Choose the radius
+  by how hard it is to be exact: about 25 for a town, 100 for a landmark, 300 for a region. Check the coordinates.
+  For "Where in Oslo is this?", add `area` inside `location` (`south`, `west`, `north`, `east` in degrees): the
+  part of the map the players start with, instead of the world. Use a smaller radius then, such as 0.5 or 1, and
+  don't put the place in the middle of the area, which gives it away.
 - `final` (optional): `category`, `question`, `answer`, and optionally `image` and `answer_image`.
 - The checks are strict: numbers must be JSON numbers (100, not "100"), unknown fields are refused, and text
   can't be empty. A refused quiz changes nothing and every problem is listed at once.

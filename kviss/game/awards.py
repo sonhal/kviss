@@ -149,8 +149,11 @@ class _Facts:
             wrong = game.wrong_players(tile)
             for p in wrong:
                 yield _Answer(p, i, tile.c, points, correct=False, rescue=False, top=top)
-            if winner is not None:
-                yield _Answer(winner, i, tile.c, points, correct=True, rescue=bool(wrong), top=top)
+            pins = game.state.pins.get(tile)
+            # With pins, several can be right, and nobody is saved by the others' mistakes: all answer at once.
+            right = [p for p in pins if p not in wrong] if pins is not None else [] if winner is None else [winner]
+            for p in right:
+                yield _Answer(p, i, tile.c, points, correct=True, rescue=bool(wrong) and pins is None, top=top)
 
     def _of(self, player: Player) -> list[_Answer]:
         return [a for a in self.answers if a.player == player]

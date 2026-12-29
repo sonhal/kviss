@@ -73,6 +73,11 @@
 - Background music: only the ID of a playlist or video (`A-Z a-z 0-9 _ -`) is kept from the link the host pastes, so it can't point
   the player at anything else. `/rom/<code>/musikk` shows the game in a frame on the same origin. If your proxy sends
   `X-Frame-Options: DENY` or a CSP with `frame-ancestors 'none'`, that page falls back to the board without music; use `SAMEORIGIN` or `'self'`.
+- **The map of location questions** comes from an outside server (OpenStreetMap, unless `KVISS_MAP_TILES` says otherwise).
+  That server sees the IP address of every device that shows the map, which part of the map it looks at, and the address of
+  your kviss (`Referer`, which OpenStreetMap requires), but only the site: never the page, so not the join key. A
+  player's pin is only sent to kviss. The right place, the answer and the others' pins are not sent to a player's device (only the area its map starts with), or put
+  in the TV's page, before the host shows the answer. A token in `KVISS_MAP_TILES` is visible to everyone who gets the map.
 - A `youtube` value must be exactly an 11-character ID (`A-Z a-z 0-9 _ -`), so the quiz file can't point the
   player at anything else. `/files/games/<code>/` serves only the audio files and pictures that game's quiz names, from
   inside the `media/` folder, and is behind the same password as everything else, so the players' phones can't load

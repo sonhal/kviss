@@ -12,7 +12,8 @@ bp = Blueprint("host", __name__)
 def host_context():
     game = current_game(allow_lobby=True)
     ctx = {"current": None, "version": game.version}
-    if game.current:
+    # A revealed location question stays on the TV after its verdict. It must not hide the final or the podium.
+    if game.current and not (game.board_done() and game.revealed):
         c, r, test = game.current
         tile = Tile(c, r)
         ctx["current"] = {
@@ -22,7 +23,8 @@ def host_context():
             "category": game.quiz["categories"][c]["name"],
             "wrong": [game.players[p] for p in game.wrong_players(tile)],
             "used": game.is_used(tile), "winner": game.winner(tile),
-            "buzzer": game.buzzer,
+            "buzzer": game.buzzer, "pin_players": game.pin_players(tile) if game.pin_question(tile) else [],
+            "pin_results": game.pin_results(tile),
         }
     return ctx
 

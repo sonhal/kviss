@@ -10,11 +10,11 @@ from datetime import UTC, datetime
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.routing import BaseConverter, ValidationError
 
-from schemas import MAX_NAME, FinalEntryForm, FormError, JoinForm, parse_form
+from schemas import MAX_NAME, FinalEntryForm, FormError, JoinForm, PinForm, parse_form
 
-from ..game import GUEST, Buzz, ConnectDevice, Refused, Register, Stale, SubmitFinal, player_actor
+from ..game import GUEST, Buzz, ConnectDevice, PlacePin, Refused, Register, Stale, SubmitFinal, player_actor
 from ..store import CODE_LENGTH
-from .common import kviss, secret_hash
+from .common import form, kviss, secret_hash
 
 bp = Blueprint("players", __name__)
 
@@ -23,7 +23,8 @@ bp = Blueprint("players", __name__)
 COOKIE_MAX_AGE = 30 * 24 * 60 * 60  # seconds
 
 # No host login. A proxy in front lets the same paths through (deploy/kviss-authelia.caddy).
-ENDPOINTS = {"players.join", "players.player_status", "players.buzz", "players.player_final", "players.reconnect"}
+ENDPOINTS = {"players.join", "players.player_status", "players.buzz", "players.place_pin", "players.player_final",
+             "players.reconnect"}
 
 
 def invitation_converter(join_key):
@@ -134,6 +135,22 @@ def buzz():
             game.execute(Buzz(player=player, turn=request.form.get("turn") or ""), player_actor(player))
         except Stale:
             pass  # a late tap, or another player was first: the status says so
+        return jsonify(game.buzz_status(player))
+
+
+@bp.post("/spill/<invitation:code>/plassering")
+def place_pin():
+    """A location question: where on the map the player thinks it is."""
+    game = invited_game()
+    player = device_player(game)
+    if player is None:
+        abort(403)
+    entry = form(PinForm)
+    with game.lock:
+        try:
+            game.execute(PlacePin(player=player, turn=entry.turn, lat=entry.lat, lng=entry.lng), player_actor(player))
+        except Stale:
+            pass  # too late, or a double tap: the status says so
         return jsonify(game.buzz_status(player))
 
 

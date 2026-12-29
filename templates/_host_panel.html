@@ -16,6 +16,10 @@
   <p class="host-question">{{ current.q.question }}</p>
   {% if current.q.image %}<img class="host-image" src="{{ url_for('board.media', name=current.q.image) }}"
                                alt="Bilde til spørsmålet">{% endif %}
+  {% if current.q.location %}
+  <p class="host-music">📍 {% if current.pin_players %}Svarene kommer på kartet.{% else %}Hvor er dette?{% endif %}
+    Riktig innen {{ current.q.location.radius_km|distance }}.</p>
+  {% endif %}
   {% if current.q.youtube or current.q.audio %}
   {% set q = current.q %}
   <p class="host-music">♪ {% if q.youtube %}YouTube {{ q.youtube }}{% else %}{{ q.audio }}{% endif %},
@@ -28,7 +32,20 @@
   {% if current.buzzer is not none %}
   <p class="host-status">{{ quiz.players[current.buzzer] }} svarer</p>
   {% endif %}
-  {% if current.used %}
+  {% if current.pin_results %}
+  <ul class="host-final">
+    {% for p in current.pin_results %}
+    <li>{{ "✓" if p.right else "✗" }} {{ quiz.players[p.player] }}: {{ p.km|distance if p.pin else "ikke svart" }}</li>
+    {% endfor %}
+  </ul>
+  {% elif current.pin_players and not current.used %}
+  <p class="host-status">{{ game.live.pins|length }} av {{ current.pin_players|length }} har svart</p>
+  <ul class="host-final">
+    {% for p in current.pin_players %}
+    <li>{{ quiz.players[p] }}: {% if p in game.live.pins %}<span class="gold">✓ Levert</span>{% else %}Venter{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% elif current.used %}
   <p class="host-status">
     {% if current.winner is not none %}✓ {{ quiz.players[current.winner] }} svarte riktig{% else %}Ingen svarte riktig{% endif %}
   </p>

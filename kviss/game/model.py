@@ -64,6 +64,14 @@ class BuzzTime:
     ms: int
 
 
+@dataclass(frozen=True)
+class Pin:
+    """A place on the map, in degrees."""
+
+    lat: float
+    lng: float
+
+
 @dataclass
 class Final:
     """Final Jeopardy. It goes through these phases once the board is empty:
@@ -171,6 +179,7 @@ class Snapshot:
     picker: Player | None = None
     has_picker: bool = False  # whether "picker" was recorded (None is a recorded value: not known)
     buzzes: dict[Tile, BuzzTime] = field(default_factory=dict)  # not recorded means there were none yet
+    pins: dict[Tile, dict[Player, Pin]] = field(default_factory=dict)  # the same
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Snapshot:
@@ -185,6 +194,7 @@ class Snapshot:
             picker=data.get("picker"),
             has_picker="picker" in data,
             buzzes=_buzzes_from_json(data.get("buzzes", {})),
+            pins=_pins_from_json(data.get("pins", {})),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -203,6 +213,8 @@ class Snapshot:
             data["picker"] = self.picker
         if self.buzzes:
             data["buzzes"] = _buzzes_to_json(self.buzzes)
+        if self.pins:
+            data["pins"] = _pins_to_json(self.pins)
         data["actor"] = self.actor
         return data
 
@@ -212,7 +224,7 @@ class State:
     """Everything about a game that is saved after each action."""
 
     scores: list[int]
-    used: dict[Tile, Player | None] = field(default_factory=dict)  # played tiles -> who was right, or None
+    used: dict[Tile, Player | None] = field(default_factory=dict)  # played tiles -> who was right (the closest pin), or None
     wrong: dict[Tile, list[Player]] = field(default_factory=dict)  # tiles -> who answered wrong, in order
     daily_doubles: list[Tile] = field(default_factory=list)  # hidden until the tile is opened
     wagers: dict[Tile, Wager] = field(default_factory=dict)  # bets on Daily Doubles
@@ -224,6 +236,8 @@ class State:
     awards: bool = False  # the game ends with awards (awards.py), after the podium
     awards_shown: int = 0  # how many of them the TV has revealed
     buzzes: dict[Tile, BuzzTime] = field(default_factory=dict)  # players' devices: the first buzz on each question
+    # Location questions played on devices -> every pin, once they are revealed. Those not in `wrong` were right.
+    pins: dict[Tile, dict[Player, Pin]] = field(default_factory=dict)
 
     @classmethod
     def fresh(cls, n_players: int, daily_doubles: list[Tile] | None = None, final_seconds: int = 0) -> State:
@@ -248,6 +262,7 @@ class State:
             awards=data.get("awards", False),
             awards_shown=data.get("awards_shown", 0),
             buzzes=_buzzes_from_json(data.get("buzzes", {})),
+            pins=_pins_from_json(data.get("pins", {})),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -272,6 +287,8 @@ class State:
             data["awards_shown"] = self.awards_shown
         if self.buzzes:
             data["buzzes"] = _buzzes_to_json(self.buzzes)
+        if self.pins:
+            data["pins"] = _pins_to_json(self.pins)
         return data
 
     def snapshot(self, actor: Actor) -> Snapshot:
@@ -280,7 +297,7 @@ class State:
                         wrong={t: list(ps) for t, ps in self.wrong.items()},
                         wagers={t: Wager(w.player, w.amount) for t, w in self.wagers.items()},
                         final=copy.deepcopy(self.final), has_final=True, picker=self.picker, has_picker=True,
-                        buzzes=dict(self.buzzes))
+                        buzzes=dict(self.buzzes), pins={t: dict(pins) for t, pins in self.pins.items()})
 
     def restore(self, snap: Snapshot) -> None:
         """Go back to a snapshot. Parts it didn't record stay as they are."""
@@ -297,6 +314,7 @@ class State:
         if snap.has_picker:
             self.picker = snap.picker
         self.buzzes = dict(snap.buzzes)
+        self.pins = {t: dict(pins) for t, pins in snap.pins.items()}
 
 
 @dataclass(frozen=True)
@@ -317,6 +335,7 @@ class Live:
     buzzer: Player | None = None  # who buzzed first in this turn
     buzz_ms: int = 0  # how long after the turn opened
     revealed: bool = False  # the answer to the current question is showing
+    pins: dict[Player, Pin] = field(default_factory=dict)  # a location question's pins so far; secret until revealed
 
 
 def _used_from_json(data: dict[str, Player | None]) -> dict[Tile, Player | None]:
@@ -349,3 +368,11 @@ def _buzzes_from_json(data: dict[str, dict[str, int]]) -> dict[Tile, BuzzTime]:
 
 def _buzzes_to_json(buzzes: dict[Tile, BuzzTime]) -> dict[str, dict[str, int]]:
     return {t.key: {"player": b.player, "ms": b.ms} for t, b in buzzes.items()}
+
+
+def _pins_from_json(data: dict[str, dict[str, list[float]]]) -> dict[Tile, dict[Player, Pin]]:
+    return {Tile.parse(k): {int(p): Pin(lat, lng) for p, (lat, lng) in pins.items()} for k, pins in data.items()}
+
+
+def _pins_to_json(pins: dict[Tile, dict[Player, Pin]]) -> dict[str, dict[str, list[float]]]:
+    return {t.key: {str(p): [pin.lat, pin.lng] for p, pin in placed.items()} for t, placed in pins.items()}

@@ -99,13 +99,14 @@
       });
       view.querySelector("[data-advance]").disabled = !data.ready;
     } else if (button) {
+      document.dispatchEvent(new CustomEvent("kviss:status", { detail: data })); // the map (frontend/map/phone.ts)
       turn = data.turn;
       button.disabled = !turn;
       const awards = data.awards || [];
       renderAwards(awards);
-      button.hidden = !!data.final || awards.length > 0;
+      button.hidden = !!data.final || !!data.pin || awards.length > 0;
       finalPanel.hidden = !data.final;
-      view.querySelector(".turn-status").hidden = !!data.final;
+      view.querySelector(".turn-status").hidden = !!data.final || !!data.pin;
       if (data.final) return renderFinal(data.final);
       button.classList.toggle("first", data.mine);
       button.textContent = data.mine ? "Først!" : "Svar";
@@ -123,6 +124,15 @@
       if (data.turn !== view.dataset.turn || data.revealed !== (view.dataset.revealed === "yes")) {
         view.textContent = "Spørsmålet er endret. Gå tilbake til brettet.";
         return false;
+      }
+      const count = view.querySelector("[data-pin-count]");
+      if (count) { // a location question: who has answered, never where
+        const message = data.pinned.length + " av " + count.dataset.of + " har svart";
+        if (count.textContent !== message) count.textContent = message;
+        view.querySelectorAll("[data-pin-player]").forEach((el) => {
+          el.classList.toggle("sent", data.pinned.includes(Number(el.dataset.pinPlayer)));
+        });
+        return;
       }
       view.querySelector("[data-waiting]").hidden = data.first !== null;
       const form = view.querySelector("[data-contestant]");

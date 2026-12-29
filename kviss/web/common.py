@@ -20,6 +20,8 @@ class Settings:
     media_max: int | None  # bytes of uploaded media the folder may hold; None: no limit
     tz: tzinfo  # for dates on the pages
     version: str | None  # shown on the start page
+    map_tiles: str  # the address of the map's tiles, with {z}, {x} and {y}
+    map_credit: str  # HTML, from the server's own settings
 
 
 def kviss() -> Kviss:

@@ -1,4 +1,4 @@
-// The popup with the music or the pictures of one question, opened from the question's row. Everything else is
+// The popup with the music, the pictures or the map of one question, opened from the question's row. Everything else is
 // edited in the row itself. The dialog is inside the form, so its fields have a data-path and are saved while
 // typing like the rest; closing it only closes it.
 
@@ -8,10 +8,11 @@ import { picturesAt, questionAt } from "./form";
 import { editing, page } from "./page";
 import { audioPicker, pickerId } from "./picker";
 import { pictureFields, showSide } from "./pictures";
+import { closePlace, openPlace, placeFields } from "./place";
 import { categoryName, focusFirst } from "./render";
 import type { FormFinal, FormQuestion, MusicSource, Pictures } from "./types";
 
-export type PartKey = "music" | keyof Pictures;
+export type PartKey = "music" | "place" | keyof Pictures;
 
 let opener = ""; // the button in the row that opened it: gets the focus back
 
@@ -30,14 +31,20 @@ export function openPart(ci: number, qi: number, key: PartKey): void {
   closePart();
   const dialog = page.partDialog;
   const music = key === "music";
-  must("h2", dialog).textContent = music ? "Musikk" : "Bilder";
+  must("h2", dialog).textContent = music ? "Musikk" : key === "place" ? "Hvor er dette?" : "Bilder";
   must(".builder-part-about", dialog).textContent =
     `${categoryName(cat, ci)} · ${q.value.trim() || "uten poeng"}${q.question.trim() ? `: ${q.question.trim()}` : ""}`;
   dialog.classList.toggle("builder-part-music", music);
   must(".builder-dialog-body", dialog).replaceChildren(
-    h("div", { class: "builder-part", "data-loc": path }, ...(music ? [musicFields(q, path)] : pictureFields(path, q, key))));
+    h("div", { class: "builder-part", "data-loc": path }, ...(key === "music" ? [musicFields(q, path)]
+      : key === "place" ? [placeFields(q, path)] : pictureFields(path, q, key))));
   opener = partButton(path, key);
   dialog.showModal();
+  if (key === "place") {
+    openPlace(dialog);
+    must(".builder-place-map", dialog).focus();
+    return;
+  }
   must(music ? ":checked" : `[data-key="${key}"] [data-action="picture-upload"]`, dialog).focus();
 }
 
@@ -96,6 +103,7 @@ export function setupPart(): void {
   });
   dialog.addEventListener("close", () => {
     stopClip();
+    closePlace();
     must(".builder-dialog-body", dialog).replaceChildren();
     focusFirst(opener);
   });

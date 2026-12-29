@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Bli med · {{ game_name }}{% endblock %}
-{% block scripts %}<script defer src="{{ url_for('static', filename='buzz.js') }}"></script>{% endblock %}
+{% block scripts %}<script defer src="{{ url_for('static', filename='buzz.js') }}"></script>
+{% if player and game.has_pin_questions() %}{% include "_map_files.html" %}{% endif %}{% endblock %}
 {% block content %}
 <main class="admin handset">
   <section>
@@ -29,6 +30,15 @@
          data-buzz-url="{{ url_for('players.buzz') }}">
       <p class="turn-status" role="status">Venter på spillet …</p>
       <button type="button" class="buzzer" disabled>Svar</button>
+      {% if game.has_pin_questions() %}
+      {# A location question: frontend/map/phone.ts fills it in from the same status as the buzzer. #}
+      <div data-pin-panel data-pin-url="{{ url_for('players.place_pin') }}" hidden>
+        <p class="pin-status" role="status"></p>
+        <div class="pin-map map" data-tiles="{{ map_tiles }}" data-credit="{{ map_credit }}"></div>
+        <button type="button" class="start pin-send" disabled>Lås svaret</button>
+        <p class="form-error" role="alert" hidden></p>
+      </div>
+      {% endif %}
       <div data-awards role="status" hidden></div>
       <div data-player-final hidden>
         <h2 class="gold"></h2>

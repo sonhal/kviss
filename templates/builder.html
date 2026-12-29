@@ -2,7 +2,8 @@
 {% from "_chip.html" import chip, show_quizzes %}
 {% block title %}Lag kviss{% endblock %}
 {% block body_class %}page-admin{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='build/builder.js') }}" defer></script>
+{% block scripts %}<link rel="stylesheet" href="{{ url_for('static', filename='build/map.css') }}">
+  <script src="{{ url_for('static', filename='build/builder.js') }}" defer></script>
   <script src="{{ url_for('static', filename='quizzes.js') }}" defer></script>{% endblock %}
 {% block content %}
 <header class="topbar">
@@ -24,6 +25,7 @@
 
   <div id="builder"{% if new %} data-new{% endif %}
        data-save-url="{{ url_for('api.api_save_quiz', mode='editor') }}" data-home-url="{{ url_for('library.build_quiz') }}"
+       data-map-tiles="{{ map_tiles }}" data-map-credit="{{ map_credit }}"
        data-audio-url="{{ url_for('media.preview_audio', name='') }}" data-audio-list-url="{{ url_for('media.list_audio') }}"
        data-quizzes-url="{{ url_for('api.api_quizzes') }}"
        data-questions-url="{{ url_for('api.api_questions') }}"

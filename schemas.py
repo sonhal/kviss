@@ -39,6 +39,7 @@ MAX_QUESTIONS = 20  # per category
 MAX_TEXT = 1000     # a question or an answer
 MAX_SCORE_CHANGE = 100_000  # one manual adjustment on the admin page
 MAX_DAILY_DOUBLES = 10
+MAX_RADIUS_KM = 5000  # location questions: a wider circle is most of the map
 FINAL_SECONDS = 30  # the Final Jeopardy countdown, unless the host picks another
 MIN_FINAL_SECONDS, MAX_FINAL_SECONDS = 5, 600
 MIN_WAGER = 100  # the TV show uses 5, but kviss boards count in hundreds
@@ -121,6 +122,35 @@ def _image_file(cls, image, info: ValidationInfo):
     return _media_file(image, info, IMAGE_TYPES, "image")
 
 
+class MapArea(_Strict):
+    """The part of the map the players start with, in degrees. It can't cross the date line."""
+    south: Annotated[float, Field(ge=-90, le=90)]
+    west: Annotated[float, Field(ge=-180, le=180)]
+    north: Annotated[float, Field(ge=-90, le=90)]
+    east: Annotated[float, Field(ge=-180, le=180)]
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.south >= self.north or self.west >= self.east:
+            raise _fail("'south' must be less than 'north', and 'west' less than 'east'")
+        return self
+
+
+class Location(_Strict):
+    """The right place on the map for a "where is this?" question, and how far from it still counts as right."""
+    lat: Annotated[float, Field(ge=-90, le=90)]
+    lng: Annotated[float, Field(ge=-180, le=180)]
+    radius_km: Annotated[float, Field(gt=0, le=MAX_RADIUS_KM)]
+    area: MapArea | None = None  # e.g. a city; left out: the whole world
+
+    @model_validator(mode="after")
+    def _inside(self):
+        a = self.area
+        if a and not (a.south <= self.lat <= a.north and a.west <= self.lng <= a.east):
+            raise _fail("the place must be inside 'area'")
+        return self
+
+
 class Question(_Strict):
     value: Annotated[int, Field(gt=0, le=1_000_000)]
     question: Text(MAX_TEXT)
@@ -133,6 +163,8 @@ class Question(_Strict):
     # Pictures in the media folder: `image` is shown with the question, `answer_image` with the answer.
     image: Text(255) | None = None
     answer_image: Text(255) | None = None
+    # "Where is this?": the players put a pin on a map, on their own devices.
+    location: Location | None = None
 
     _images = field_validator("image", "answer_image")(_image_file)
 
@@ -391,6 +423,13 @@ class NewGameForm(_Form):
         if len({n.casefold() for n in names}) < len(names):
             raise _fail("To deltakere har samme navn.")
         return names
+
+
+class PinForm(_Form):
+    """A player's pin on the map. The page only sends places that exist."""
+    turn: str = ""
+    lat: Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
+    lng: Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
 
 
 class JoinForm(_Form):

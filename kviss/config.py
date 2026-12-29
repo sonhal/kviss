@@ -3,6 +3,7 @@
 import os
 import subprocess
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .store import CODE_ALPHABET
 
@@ -46,6 +47,27 @@ def default_media_max_mb():
     if not value.isdigit() or int(value) < 1:
         raise ValueError(f"KVISS_MEDIA_MAX_MB must be a whole number of megabytes, got {value!r}")
     return int(value)
+
+
+OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+OSM_CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+MAPBOX_CREDIT = '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a>'
+
+
+def map_tiles():
+    """Where location questions get their map: the address of the tiles, and the credit shown on the map.
+    KVISS_MAP_TILES is an https address with {z}, {x} and {y} in it (docs/deploy.md), by default OpenStreetMap's.
+    A bad value stops the app from starting, like KVISS_MEDIA_MAX_MB."""
+    url = os.environ.get("KVISS_MAP_TILES", "").strip() or OSM_TILES
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or not all(f"{{{key}}}" in url for key in "zxy"):
+        # The address isn't repeated: it can hold an access token, and this ends up in a log.
+        raise ValueError("KVISS_MAP_TILES must be an https:// address with {z}, {x} and {y} in it")
+    credit = os.environ.get("KVISS_MAP_ATTRIBUTION", "").strip()
+    if not credit:
+        mapbox = parts.hostname == "mapbox.com" or parts.hostname.endswith(".mapbox.com")
+        credit = f"{MAPBOX_CREDIT} {OSM_CREDIT}" if mapbox else OSM_CREDIT
+    return url, credit
 
 
 def check_join_key(value):

@@ -17,6 +17,7 @@ export interface Page {
     save: string; home: string; audio: string; audioList: string; quizzes: string; questions: string; upload: string;
     image: string; imageList: string; imageUpload: string;
   };
+  map: { tiles: string; credit: string }; // where the map comes from (frontend/map/base.ts)
   maxAudioMb: number;
   maxImageMb: number;
   source: StoredQuiz | null; // the stored quiz, on /kviss/rediger/<slug>
@@ -47,6 +48,7 @@ export function readPage(root: HTMLElement): void {
       upload: data(root, "uploadUrl"),
       image: data(root, "imageUrl"), imageList: data(root, "imageListUrl"), imageUpload: data(root, "imageUploadUrl"),
     },
+    map: { tiles: data(root, "mapTiles"), credit: data(root, "mapCredit") },
     maxAudioMb: Number(root.dataset.audioMaxMb) || 25,
     maxImageMb: Number(root.dataset.imageMaxMb) || 20,
     source: sourceEl?.textContent ? (JSON.parse(sourceEl.textContent) as StoredQuiz) : null,

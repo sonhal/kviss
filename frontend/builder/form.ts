@@ -1,6 +1,7 @@
 // The form: the quiz as the inputs hold it. Every value is the text in its input, so a half-typed
 // number survives a reload. toQuiz turns it into quiz JSON for the server.
 
+import type { Area } from "../map/base";
 import type {
   Form, FormCategory, FormFinal, FormQuestion, MusicSource, Pictures, Quiz, QuizFinal, QuizIn, QuizQuestion, QuizQuestionIn,
   Typed,
@@ -8,6 +9,7 @@ import type {
 
 export const MAX_CATEGORIES = 12;
 export const MAX_QUESTIONS = 20;
+export const MAX_RADIUS_KM = 5000;
 export const AUDIO_TYPES = [".mp3", ".m4a", ".aac", ".wav"];
 export const IMAGE_TYPES = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
 
@@ -16,6 +18,7 @@ const PICTURE_KEYS = ["image", "answer_image"] as const;
 export const blankQuestion = (value?: number): FormQuestion => ({
   value: value ? String(value) : "", question: "", answer: "",
   source: "", youtube: "", audio: "", start: "", end: "", image: "", answer_image: "",
+  place: "", radius: "", area: "",
 });
 
 // No questions: the editor always shows an empty row after the last one, which is then the first question (render.ts).
@@ -23,7 +26,16 @@ export const blankCategory = (): FormCategory => ({ name: "", questions: [] });
 
 // Nothing is filled in but, maybe, the points.
 export const isBlank = (q: FormQuestion): boolean =>
-  ![q.question, q.answer, q.youtube, q.audio, q.image, q.answer_image].some((v) => v.trim());
+  ![q.question, q.answer, q.youtube, q.audio, q.image, q.answer_image, q.place].some((v) => v.trim());
+
+export const areaText = (a: Partial<Area>): string => [a.south, a.west, a.north, a.east].join(", ");
+
+// The text of areaText -> the area. Only the map's buttons write it, so anything else means the whole world.
+export function areaOf(value: string): Area | null {
+  const [south, west, north, east] = value.split(", ").map(Number);
+  if (south === undefined || west === undefined || north === undefined || east === undefined) return null;
+  return [south, west, north, east].every(Number.isFinite) ? { south, west, north, east } : null;
+}
 
 const text = (v: unknown): string => (v == null ? "" : String(v));
 
@@ -32,6 +44,8 @@ export const fromQuestion = (q: QuizQuestionIn): FormQuestion => ({
   source: q.youtube ? "youtube" : q.audio ? "audio" : "",
   youtube: text(q.youtube), audio: text(q.audio), start: text(q.start), end: text(q.end),
   image: text(q.image), answer_image: text(q.answer_image),
+  place: q.location ? `${text(q.location.lat)}, ${text(q.location.lng)}` : "", radius: text(q.location?.radius_km),
+  area: q.location?.area ? areaText(q.location.area) : "",
 });
 
 export function fromQuiz(quiz: QuizIn): Form {
@@ -53,7 +67,7 @@ export function fromQuiz(quiz: QuizIn): Form {
 
 export const blankForm = (): Form => fromQuiz({});
 
-// Drafts from before pictures existed lack their fields, and older ones have players, which quizzes no longer do.
+// Drafts from before pictures or locations existed lack their fields, and older ones have players, which quizzes no longer do.
 export function upgradeForm(form: Form & { players?: string }): Form {
   delete form.players;
   const parts: Partial<Pictures>[] = [...form.categories.flatMap((c) => c.questions), form.final];
@@ -61,12 +75,35 @@ export function upgradeForm(form: Form & { players?: string }): Form {
     part.image ??= "";
     part.answer_image ??= "";
   }
+  const questions: Partial<FormQuestion>[] = form.categories.flatMap((c) => c.questions);
+  for (const q of questions) {
+    q.place ??= "";
+    q.radius ??= "";
+    q.area ??= "";
+  }
   return form;
 }
 
 export const hasMusic = (q: FormQuestion): boolean => Boolean(q.source && q[q.source]?.trim());
 
 export const hasPicture = (part: Partial<Pictures>): boolean => Boolean(part.image?.trim() || part.answer_image?.trim());
+
+export const hasPlace = (q: FormQuestion): boolean => Boolean(q.place.trim());
+
+// "59.9139, 10.7522", as maps give it when a place is copied -> the place, or null if it isn't one.
+export function coordinates(value: string): { lat: number; lng: number } | null {
+  const m = /^\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(value);
+  if (!m) return null;
+  const [lat, lng] = [Number(m[1]), Number(m[2])];
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+
+// "50" or "2,5" kilometres. Empty means left out.
+export function radiusKm(value: string): Typed | null {
+  value = value.trim().replace(",", ".");
+  if (!value) return null;
+  return /^\d+(\.\d+)?$/.test(value) ? Number(value) : value;
+}
 
 // The picture fields that are filled in, as the quiz names them.
 function withPictures<T extends Partial<Pictures>>(out: T, part: Pictures): T {
@@ -130,6 +167,11 @@ export function toQuiz(form: Form): Quiz {
         const end = seconds(q.end);
         if (start !== null) out.start = start;
         if (end !== null) out.end = end;
+      }
+      if (hasPlace(q)) {
+        const at = coordinates(q.place);
+        const area = areaOf(q.area);
+        out.location = at ? { ...at, radius_km: radiusKm(q.radius), ...(area && { area }) } : q.place.trim();
       }
       return withPictures(out, q);
     }),

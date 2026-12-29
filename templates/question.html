@@ -2,9 +2,13 @@
 {% block body_class %}page-question{% endblock %}
 {% block scripts %}
 {% if game.room %}<script defer src="{{ url_for('static', filename='buzz.js') }}"></script>{% endif %}
+{% if q.location %}{% include "_map_files.html" %}{% endif %}
 {% endblock %}
 {% block content %}
 {% set bet = game.wager(tile(c, r)) if game.is_daily_double(tile(c, r)) and not test else none %}
+{# A location question answered with pins on the players' devices. #}
+{% set pins = game.pin_question(tile(c, r)) and not test %}
+{% set pin_results = game.pin_results(tile(c, r)) if not test else [] %}
 <header class="topbar">
   {% if bet %}
   <h1>{{ category }} · <span class="gold">Dagens dobbel</span> · {{ quiz.players[bet.player] }} satser
@@ -13,7 +17,8 @@
   <h1>{{ category }} · <span class="gold">{{ q.value }}</span></h1>
   {% endif %}
   <nav>
-    {% if test or game.is_used(tile(c, r)) %}
+    {# After the pins are revealed the question is still the live one, until the host leaves it. #}
+    {% if test or (game.is_used(tile(c, r)) and game.current != (c, r, false)) %}
     <a class="tool" href="{{ url_for('board.board') }}">← Brett</a>
     {% else %}
     <form method="post" action="{{ url_for('board.return_to_board', c=c, r=r) }}">
@@ -24,9 +29,16 @@
   </nav>
 </header>
 
-<main class="clue">
+<main class="clue{% if q.location %} clue-location{% endif %}">
   <p class="clue-text">{{ q.question }}</p>
   {% if q.image %}<img class="clue-image" src="{{ url_for('board.media', name=q.image) }}" alt="Bilde til spørsmålet">{% endif %}
+  {% if q.location %}
+  {# frontend/map/tv.ts draws it. The right place is only in the page when the answer is, too. #}
+  <div class="clue-map map" data-tv-map data-tiles="{{ map_tiles }}" data-credit="{{ map_credit }}"
+       {% if q.location.area %}data-area='{{ q.location.area|tojson }}'{% endif %}
+       {% if reveal or not pins %}data-place='{{ q.location|tojson }}' data-answer="{{ q.answer }}"{% endif %}
+       {% if pin_results %}data-pins='{{ pin_table(pin_results)|tojson }}'{% endif %}></div>
+  {% endif %}
   {% if q.youtube or q.audio %}
   {# Music: app.js drives playback with the buttons. The YouTube video is never shown. #}
   <div class="music" data-start="{{ q.start or 0 }}"{% if q.end %} data-end="{{ q.end }}"{% endif %}
@@ -48,15 +60,18 @@
   </div>
   {% endif %}
   {# The answer is always in the page; app.js reveals it in place. The form also works without JavaScript.
-     The answer's picture is part of it, and takes the question's picture's place (style.css). #}
+     The answer's picture is part of it, and takes the question's picture's place (style.css).
+     Not with pins: revealing also scores them, so the server answers with the whole page. #}
+  {% if reveal or not pins %}
   <p class="clue-answer"{% if not reveal %} hidden{% endif %}>{{ q.answer }}
     {%- if q.answer_image %}<img class="clue-image" src="{{ url_for('board.media', name=q.answer_image) }}"
                                 alt="Bilde til svaret">{% endif %}</p>
+  {% endif %}
   {% if not reveal %}
   {% if test %}
   <a class="reveal" href="{{ url_for('board.question', c=c, r=r, test=1, reveal=1) }}">Vis svar</a>
   {% else %}
-  <form method="post" action="{{ url_for('board.reveal_answer', c=c, r=r) }}">
+  <form method="post" action="{{ url_for('board.reveal_pins' if pins else 'board.reveal_answer', c=c, r=r) }}">
     <input type="hidden" name="turn" value="{{ game.turn or '' }}">
     <button class="reveal">Vis svar</button>
   </form>
@@ -68,6 +83,16 @@
 <footer class="judge done">
   <p>Test: poengene endres ikke. <a class="gold" href="{{ url_for('admin.admin') }}">← Admin</a></p>
 </footer>
+{% elif pin_results %}
+<footer class="judge done">
+  <ul class="pin-results">
+    {% for p in pin_results %}
+    <li class="player {{ 'right' if p.right else 'wrong' }}"><span class="player-name">{{ quiz.players[p.player] }}</span>
+      <span>{{ p.km|distance if p.pin else "ikke svart" }}</span>
+      <strong>{{ "✓ +" if p.right else "✗ −" }}{{ p.points|abs }}</strong></li>
+    {% endfor %}
+  </ul>
+</footer>
 {% elif game.is_used(tile(c, r)) %}
 <footer class="judge done">
   {% set w = game.winner(tile(c, r)) %}
@@ -77,6 +102,16 @@
   {% else %}
   <p>{% if w is not none %}{{ quiz.players[w] }} svarte riktig.{% else %}Ingen svarte riktig.{% endif %}</p>
   {% endif %}
+</footer>
+{% elif pins %}
+{% set players = game.pin_players(tile(c, r)) %}
+<footer class="judge" data-live-url="{{ url_for('game_api.board_live') }}" data-turn="{{ game.turn }}" data-revealed="no">
+  <p data-connection role="alert" hidden></p>
+  <p class="player" role="status"><span data-pin-count data-of="{{ players|length }}">{{ game.live.pins|length }} av {{ players|length }} har svart</span></p>
+  {% for p in players %}
+  <span class="player pin-player{% if p in game.live.pins %} sent{% endif %}" data-pin-player="{{ p }}">
+    <span class="player-name">{{ quiz.players[p] }}</span></span>
+  {% endfor %}
 </footer>
 {% elif bet %}
 {# Daily Double: only the player who bet answers, once. #}

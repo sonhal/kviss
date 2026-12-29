@@ -30,11 +30,13 @@ from .commands import (
     InviteDevice,
     Judge,
     JudgeFinal,
+    PlacePin,
     PlaceWager,
     Register,
     Reset,
     RevealAward,
     RevealFinal,
+    RevealPins,
     SetFinalWagers,
     Show,
     ShowFinalQuestion,
@@ -50,6 +52,7 @@ from .model import (
     FinalPhase,
     Invite,
     Live,
+    Pin,
     Player,
     Quiz,
     Room,
@@ -65,6 +68,8 @@ GUEST: Actor = "guest"
 
 INVITE_MINUTES = 10
 """How long a reconnect link works."""
+
+EARTH_RADIUS_KM = 6371.0
 
 UNDO_LIMIT = 50
 """Undo steps kept per game."""
@@ -161,6 +166,37 @@ def game_over(quiz: Quiz, state: State) -> bool:
     return len(state.used) >= total and (state.final is None or state.final.phase == "done")
 
 
+# --- the map ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PinResult:
+    """How a player did on a location question. pin and km are None without an answer."""
+
+    player: Player
+    pin: Pin | None
+    km: float | None
+    right: bool
+    points: int  # as added to the score, so negative for a wrong answer
+
+
+def distance_km(a: Pin, b: Pin) -> float:
+    """Along the surface, taking the earth as a ball (within 0.5 % of the real distance)."""
+    lat_a, lat_b = math.radians(a.lat), math.radians(b.lat)
+    h = (math.sin((lat_b - lat_a) / 2) ** 2
+         + math.cos(lat_a) * math.cos(lat_b) * math.sin(math.radians(b.lng - a.lng) / 2) ** 2)
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(min(1.0, h)))
+
+
+def distance_text(km: float) -> str:
+    """As the screens show it: 350 m, 3,4 km, 1 240 km."""
+    if round(km * 100) < 100:
+        return f"{round(km * 100) * 10} m"
+    if round(km, 1) < 10:
+        return f"{km:.1f} km".replace(".", ",")
+    return f"{round(km):,} km".replace(",", "\u00a0")
+
+
 # --- queries -------------------------------------------------------------------------------
 
 
@@ -244,6 +280,63 @@ class Queries:
         """Your whole score, or the highest value on the board if that is more (as on the TV show)."""
         return max(self.state.scores[player], self.top_value())
 
+    # Location questions. On the players' devices everyone puts a pin on the map; without devices they are
+    # answered out loud and judged like any other question.
+
+    def pin_question(self, tile: Tile) -> bool:
+        """Answered with pins, not with the buzzer."""
+        q = self.question(tile)
+        return bool(self.room and q and q.get("location"))
+
+    def has_pin_questions(self) -> bool:
+        return any(self.pin_question(t) for t in self.tiles())
+
+    def pin_players(self, tile: Tile) -> list[Player]:
+        """Who answers: everyone, or only the player who bet on a Daily Double."""
+        if not self.is_daily_double(tile):
+            return list(range(len(self.players)))
+        bet = self.wager(tile)
+        return [bet.player] if bet else []
+
+    def pin_results(self, tile: Tile) -> list[PinResult]:
+        """Every player who scored or lost points on a revealed location question, the closest first."""
+        q, pins = self.question(tile), self.state.pins.get(tile)
+        if pins is None or q is None:
+            return []
+        where = Pin(q["location"]["lat"], q["location"]["lng"])
+        bet, wrong = self.wager(tile), self.wrong_players(tile)
+        points: int = bet.amount if bet else q["value"]
+        results = [PinResult(p, pin, distance_km(pin, where), p not in wrong, -points if p in wrong else points)
+                   for p, pin in pins.items()]
+        results.sort(key=lambda r: (r.km or 0, r.player))
+        return results + [PinResult(p, None, None, False, -points) for p in wrong if p not in pins]
+
+    def _pin_status(self, player: Player) -> dict[str, Any] | None:
+        """The location question on the TV as this player's device shows it: never the right place, or how anyone
+        else did, before the reveal. None while there is no such question."""
+        shown, live = self.live.current, self.live
+        if shown is None or shown.test or not self.pin_question(shown.tile):
+            return None
+        tile, players, q = shown.tile, self.pin_players(shown.tile), self.question(shown.tile)
+        if q is None or not players:  # a Daily Double nobody has bet on yet
+            return None
+        mine = self.state.pins.get(tile, live.pins).get(player)
+        status: dict[str, Any] = {
+            "turn": live.turn if player in players and mine is None else None,
+            "only": None if player in players else self.players[players[0]],
+            "mine": None if mine is None else {"lat": mine.lat, "lng": mine.lng},
+            "area": q["location"].get("area"),  # the part of the map to start with: the author's hint to everyone
+            "result": None,
+        }
+        if live.revealed:
+            result = next((r for r in self.pin_results(tile) if r.player == player), None)
+            status["result"] = {
+                **{k: q["location"][k] for k in ("lat", "lng", "radius_km")}, "answer": q["answer"], "right": result.right if result else None,
+                "distance": distance_text(result.km) if result and result.km is not None else None,
+                "points": result.points if result else 0,
+            }
+        return status
+
     # Players on their own devices
 
     @property
@@ -271,6 +364,8 @@ class Queries:
         live = self.live
         if not live.turn or live.revealed or live.buzzer is not None or live.current is None:
             return None
+        if self.pin_question(live.current.tile):
+            return None
         return None if player in self.wrong_players(live.current.tile) else live.turn
 
     def buzz_status(self, player: Player, now: datetime | None = None) -> dict[str, Any]:
@@ -283,6 +378,8 @@ class Queries:
             "first": self.players[live.buzzer] if live.buzzer is not None else None,
             "mine": live.buzzer == player, "out": player in wrong,
         }
+        if pin := self._pin_status(player):
+            status["pin"] = pin
         if self.device_final() and self.final_on():
             phase = self.final_phase()
             status["final"] = {
@@ -408,9 +505,9 @@ def apply(game: GameData, command: Command, ctx: Context | None = None) -> GameD
     return new
 
 
-# Players may only buzz and send their own final entries, and a device that hasn't joined may only register or
+# Players may only buzz, place their own pin and send their own final entries, and a device that hasn't joined may only register or
 # take over a player with the host's link. The host may do the rest, and fill in a final entry for a device.
-_PLAYER_COMMANDS = (Buzz, SubmitFinal)
+_PLAYER_COMMANDS = (Buzz, PlacePin, SubmitFinal)
 _GUEST_COMMANDS = (Register, ConnectDevice)
 _LOBBY_COMMANDS = (Register, InviteDevice, ConnectDevice, CloseLobby)  # the only ones while players are joining
 
@@ -423,7 +520,7 @@ def _check_actor(command: Command, actor: Actor) -> None:
     elif player is not None:
         if not isinstance(command, _PLAYER_COMMANDS) or command.player != player:
             raise Forbidden(f"{actor} may not send {command.kind} for this player")
-    elif isinstance(command, (Register, ConnectDevice, Buzz)):
+    elif isinstance(command, (Register, ConnectDevice, Buzz, PlacePin)):
         raise Forbidden(f"{actor} may not send {command.kind}")
 
 
@@ -433,15 +530,18 @@ def _checkpoint(game: GameData, ctx: Context) -> None:
 
 
 def _new_turn(game: GameData, ctx: Context) -> None:
-    """Close the buzzer turn, and open a new one if the TV shows a question the players' devices can buzz on.
+    """Close the buzzer turn, and open a new one if the TV shows a question the players' devices can buzz on, or
+    put pins on the map for (which is also how the player who bet answers a Daily Double about a location).
     A late tap must never win a different question, or a retry after a wrong answer."""
     live = game.live
     live.buzzer = None
     live.turn = None
     live.turn_at = None
+    live.pins = {}
     if game.room and live.current and not game.waiting:
         tile = live.current.tile
-        if not live.current.test and not game.is_daily_double(tile) and not game.is_used(tile):
+        for_devices = game.pin_players(tile) if game.pin_question(tile) else not game.is_daily_double(tile)
+        if for_devices and not live.current.test and not game.is_used(tile):
             live.turn = ctx.token()
             live.turn_at = ctx.now
 
@@ -498,6 +598,8 @@ def _show(game: GameData, cmd: Show, ctx: Context) -> None:
     current = None if cmd.tile is None else Shown(cmd.tile, cmd.test)
     if cmd.reveal and (current is None or live.current != current):
         raise Stale("only the current question can be revealed")
+    if cmd.reveal and not cmd.test and cmd.tile is not None and game.pin_question(cmd.tile):
+        raise Stale("the pins are revealed with the answer, by reveal_pins")
     if current != live.current:
         live.current = current
         live.revealed = False
@@ -514,6 +616,41 @@ def _buzz(game: GameData, cmd: Buzz, ctx: Context) -> None:
         game.live.buzz_ms = max(0, round((ctx.now - game.live.turn_at).total_seconds() * 1000))
 
 
+def _place_pin(game: GameData, cmd: PlacePin, ctx: Context) -> None:
+    live = game.live
+    if not cmd.turn or cmd.turn != live.turn or live.current is None or not game.pin_question(live.current.tile):
+        raise Stale("no location question is open")
+    if cmd.player not in game.pin_players(live.current.tile) or cmd.player in live.pins:
+        raise Stale("not this player's question, or the pin is already placed")
+    live.pins = {**live.pins, cmd.player: Pin(cmd.lat, cmd.lng)}
+
+
+def _reveal_pins(game: GameData, cmd: RevealPins, ctx: Context) -> None:
+    """Judge every pin at once. A player without one neither wins nor loses, except on a Daily Double, where the bet is
+    lost. The question stays on the TV with its answer, so everyone sees where the pins were."""
+    tile, state, live = cmd.tile, game.state, game.live
+    q = game.question(tile)
+    if q is None or not game.pin_question(tile) or live.current != Shown(tile) or not cmd.turn or cmd.turn != live.turn:
+        raise Stale("this location question isn't open")
+    _checkpoint(game, ctx)
+    where = Pin(q["location"]["lat"], q["location"]["lng"])
+    km = {p: distance_km(pin, where) for p, pin in live.pins.items()}
+    right = sorted((p for p in km if km[p] <= q["location"]["radius_km"]), key=lambda p: (km[p], p))
+    wrong = sorted(p for p in km if p not in right)
+    if game.is_daily_double(tile):
+        wrong = [p for p in game.pin_players(tile) if p not in right]
+    state.pins[tile] = live.pins
+    if wrong:
+        state.wrong[tile] = wrong
+    state.used[tile] = right[0] if right else None
+    if right:
+        state.picker = right[0]
+    for result in game.pin_results(tile):
+        state.scores[result.player] += result.points
+    _new_turn(game, ctx)
+    live.revealed = True
+
+
 def _place_wager(game: GameData, cmd: PlaceWager, ctx: Context) -> None:
     tile, state = cmd.tile, game.state
     if not game.is_daily_double(tile) or tile in state.used or tile in state.wagers:
@@ -526,6 +663,8 @@ def _place_wager(game: GameData, cmd: PlaceWager, ctx: Context) -> None:
     _checkpoint(game, ctx)
     state.wagers[tile] = Wager(cmd.player, cmd.amount)
     state.picker = cmd.player  # they found it, and choose again whether they answer right or wrong
+    if game.pin_question(tile):
+        _new_turn(game, ctx)  # now it is known who answers, on their device
 
 
 def _judge(game: GameData, cmd: Judge, ctx: Context) -> None:
@@ -537,6 +676,8 @@ def _judge(game: GameData, cmd: Judge, ctx: Context) -> None:
         raise Stale("another question is on the TV")
     if cmd.turn and cmd.turn != live.turn:
         raise Stale("judged a buzzer turn that is over")
+    if game.pin_question(tile):
+        raise Stale("the pins are judged by reveal_pins")
     if game.is_daily_double(tile):
         _judge_daily_double(game, cmd, ctx)
     elif game.room and (live.current != Shown(tile) or not cmd.turn
@@ -727,7 +868,8 @@ def _reveal_award(game: GameData, cmd: RevealAward, ctx: Context) -> None:
 
 
 _HANDLERS: dict[type, Callable[[GameData, Any, Context], None]] = {
-    Register: _register, InviteDevice: _invite_device, ConnectDevice: _connect_device, CloseLobby: _close_lobby, Show: _show, Buzz: _buzz, PlaceWager: _place_wager,
+    Register: _register, InviteDevice: _invite_device, ConnectDevice: _connect_device, CloseLobby: _close_lobby, Show: _show, Buzz: _buzz,
+    PlacePin: _place_pin, RevealPins: _reveal_pins, PlaceWager: _place_wager,
     Judge: _judge, AdjustScore: _adjust_score, Undo: _undo, Reset: _reset,
     ShowFinalQuestion: _show_final_question, SubmitFinal: _submit_final, StartFinalBets: _start_final_bets,
     SetFinalWagers: _set_final_wagers, RevealFinal: _reveal_final, JudgeFinal: _judge_final,
@@ -759,6 +901,8 @@ def allowed_actions(game: GameData, actor: Actor = HOST, now: datetime | None = 
 def _player_actions(game: GameData, player: Player, now: datetime) -> Iterator[str]:
     if game.available_turn(player):
         yield "buzz"
+    if (pin := game._pin_status(player)) and pin["turn"]:
+        yield "place_pin"
     if game.device_final() and game.final_on() and _may_submit_final(game, player, now, by_host=False):
         yield "submit_final"
 
@@ -787,7 +931,9 @@ def _host_actions(game: GameData, now: datetime) -> Iterator[str]:
     doubles = [t for t in unused if game.is_daily_double(t)]
     if any(game.wager(t) is None for t in doubles):
         yield "place_wager"
-    candidates = [live.current.tile] if live.current else unused
+    if live.turn and live.current and game.pin_question(live.current.tile):
+        yield "reveal_pins"
+    candidates = [t for t in ([live.current.tile] if live.current else unused) if not game.pin_question(t)]
     if any(game.wager(t) is not None if game.is_daily_double(t) else (live.turn or not game.room)
            for t in candidates):
         yield "judge"

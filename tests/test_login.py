@@ -22,6 +22,7 @@ from kviss.web import PLAYER_STATIC, players
 from kviss.web.auth import local_page
 from tests.provider import CLIENT_ID, CLIENT_SECRET, OTHER_KEY, Provider
 
+ROOT = Path(__file__).resolve().parents[1]
 SITE = "https://kviss.example.com"
 SESSION, LOGIN = "__Host-kviss_session", "__Host-kviss_login"
 QUIZ = {"title": "Test", "categories": [{"name": "C", "questions": [{"value": 100, "question": "Q", "answer": "A"}]}]}
@@ -277,7 +278,9 @@ class GuardTest(LoginTest):
     def test_static_files(self):
         for name in PLAYER_STATIC:
             with self.get(f"/static/{name}") as r:
-                self.assertEqual(r.status_code, 200, name)
+                # The bundles are only there after `npm run build`. Either way the login doesn't stop them.
+                built = (ROOT / "static" / name).exists() or not name.startswith("build/")
+                self.assertEqual(r.status_code, 200 if built else 404, name)
         self.assertEqual(self.get("/static/media.js").status_code, 302)
 
     def test_scripts_get_json_and_forms_get_a_page(self):

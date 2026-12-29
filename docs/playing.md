@@ -23,6 +23,26 @@ How each screen behaves, in detail. The screens are in Norwegian; their names ar
 Returning to the board cancels the live turn. Reloading a question keeps the turn. After a server restart,
 players keep their places and scores, but the host needs to reopen the question for a fresh buzz.
 
+### Location questions
+
+On a [location question](quizzes.md#location-questions) (**Hvor er dette?**) the buzzer is replaced by a map, and everyone
+answers at the same time. Tap the map to place the pin, tap again to move it, and **Lås svaret** to answer; after that it
+can't be moved. The TV and **Vertsvisning** show who has answered, but not where.
+
+**Vis svar** ends the question when the host decides, whether or not everyone has answered. The TV shows the right place,
+the circle around it that counts as right, and every pin, and the scores change at once:
+
+- A pin inside the circle gets the question's points, however many players that is.
+- A pin outside it loses them, as a wrong answer does.
+- A player who hasn't locked a pin neither gets nor loses points.
+- The closest of those who were right chooses the next question.
+
+Each device shows how far away its own pin was until the host goes back to the board. **Angre** takes back the whole
+question. On a Daily Double only the player who bet answers, and loses the bet without a locked pin.
+
+In a game without players' devices, the TV shows the map or the picture, players answer out loud, and the host judges with
+✓ and ✗ as usual. The map needs internet access on every device, see [The map](deploy.md#the-map).
+
 ### A player who can't get back in
 
 A player who opens the link in another browser or app, on another phone, or after clearing site data gets
