@@ -1,6 +1,8 @@
 // The shapes the builder works with: the form as its inputs hold it, the drafts in localStorage,
 // and the JSON the server sends and takes.
 
+import type { Area } from "../map/base";
+
 // --- the form (see form.ts): every value is the text in its input ---
 
 export type MusicSource = "" | "youtube" | "audio";
@@ -19,6 +21,9 @@ export interface FormQuestion extends Pictures {
   audio: string;
   start: string;
   end: string;
+  place: string; // the right place on the map, "59.9139, 10.7522"; empty: not a location question
+  radius: string; // km
+  area: string; // where the players' map starts, "south, west, north, east"; empty: the whole world
 }
 
 export interface FormCategory {
@@ -73,6 +78,7 @@ export interface QuizQuestionIn {
   end?: unknown;
   image?: unknown;
   answer_image?: unknown;
+  location?: { lat?: unknown; lng?: unknown; radius_km?: unknown; area?: Partial<Area> | null } | null;
 }
 
 export interface QuizIn {
@@ -101,6 +107,7 @@ export interface QuizQuestion {
   end?: Typed;
   image?: string;
   answer_image?: string;
+  location?: { lat: number; lng: number; radius_km: Typed | null; area?: Area } | string; // text: not a place, for the server to explain
 }
 
 export interface QuizFinal {

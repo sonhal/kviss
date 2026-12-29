@@ -511,7 +511,7 @@ class BankTest(BrowserTest):
         self.assertEqual(self.questions()[1], {
             "value": "250", "question": "Hvem laget Haisommer?", "answer": "Spielberg", "source": "youtube",
             "youtube": "dQw4w9WgXcQ", "audio": "", "start": "3", "end": "9", "image": "hai.jpg",
-            "answer_image": "fasit.jpg"})
+            "answer_image": "fasit.jpg", "place": "", "radius": "", "area": ""})
         self.assertEqual(self.drafts()[0]["imports"][0]["slug"], "filmkveld")
         self.page.click('.builder-announce [data-action="undo"]')
         self.assertEqual(self.questions()[1]["question"], "")

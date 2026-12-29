@@ -2,7 +2,9 @@
 // server's check (schemas.py) stays the authority: it also checks e.g. that an audio file exists.
 
 import { audioFiles, imageFiles } from "./files";
-import { AUDIO_TYPES, IMAGE_TYPES, isVideoId, positive, seconds, youtubeId } from "./form";
+import {
+  areaOf, AUDIO_TYPES, coordinates, hasPlace, IMAGE_TYPES, isVideoId, MAX_RADIUS_KM, positive, radiusKm, seconds, youtubeId,
+} from "./form";
 import type { Form, FormQuestion, Location, Pictures, Problem } from "./types";
 
 type Add = (message: string, ...location: Location) => void;
@@ -27,6 +29,21 @@ export function musicMissing(q: FormQuestion): string {
   return q.source === "audio" && !q.audio.trim() ? "fil" : "";
 }
 
+const goodRadius = (q: FormQuestion): boolean => {
+  const km = radiusKm(q.radius);
+  return typeof km === "number" && km > 0 && km <= MAX_RADIUS_KM;
+};
+
+// What a location question still lacks.
+export function placeMissing(q: FormQuestion): string {
+  if (!hasPlace(q)) return "";
+  const at = coordinates(q.place);
+  if (!at) return "sted";
+  if (!goodRadius(q)) return "avstand";
+  const area = areaOf(q.area);
+  return !area || (at.lat >= area.south && at.lat <= area.north && at.lng >= area.west && at.lng <= area.east) ? "" : "utsnitt";
+}
+
 // What a question still lacks, as the board preview says it.
 export function missing(q: FormQuestion): string[] {
   const out: string[] = [];
@@ -35,6 +52,8 @@ export function missing(q: FormQuestion): string[] {
   if (!q.answer.trim()) out.push("svar");
   const music = musicMissing(q);
   if (music) out.push(music === "fil" ? "lydfil" : "YouTube-lenke");
+  const place = placeMissing(q);
+  if (place) out.push(`${place} på kartet`);
   return out;
 }
 
@@ -78,6 +97,10 @@ export function check(form: Form): Problem[] {
           add("Slutt må være etter start.", ...at, "end");
         }
       }
+      const place = placeMissing(q);
+      if (place === "sted") add("Stedet må være bredde- og lengdegrad, f.eks. 59.9139, 10.7522. Du kan også trykke på kartet.", ...at, "place");
+      if (place === "avstand") add(`Skriv hvor mange kilometer unna som er riktig (over 0, maks ${MAX_RADIUS_KM}).`, ...at, "radius");
+      if (place === "utsnitt") add("Stedet er utenfor utsnittet spillerne starter med. Velg utsnittet på nytt.", ...at, "area");
       checkPictures(q, add, ...at);
     });
   });

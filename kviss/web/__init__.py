@@ -29,8 +29,17 @@ from stats import join_names
 
 from .. import access, oidc
 from .. import mcp as mcp_server
-from ..config import BASE_DIR, app_version, check_join_key, default_db, default_media, default_media_max_mb, env_path
-from ..game import CommandError, Forbidden, Refused, Tile
+from ..config import (
+    BASE_DIR,
+    app_version,
+    check_join_key,
+    default_db,
+    default_media,
+    default_media_max_mb,
+    env_path,
+    map_tiles,
+)
+from ..game import CommandError, Forbidden, Refused, Tile, distance_text
 from ..games import Kviss
 from ..quizzes import load_quiz
 from ..store import Store
@@ -42,7 +51,8 @@ MAX_UPLOAD = 1024 * 1024  # bytes; a big quiz is well under 100 kB
 
 # What players may load without the host password: their pages, and the static files those pages use. A proxy that
 # lets players past its own login must let through these same paths (deploy/kviss-authelia.caddy).
-PLAYER_STATIC = {"style.css", "app.js", "buzz.js", "icon.svg", "icon-180.png", "manifest.webmanifest"}
+PLAYER_STATIC = {"style.css", "app.js", "buzz.js", "build/map.js", "build/map.css", "icon.svg", "icon-180.png",
+                 "manifest.webmanifest"}
 
 # Host pages show a banner when a newer game has started, so nobody keeps scoring last game's board.
 MONTHS = ("jan.", "feb.", "mars", "apr.", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des.")
@@ -101,9 +111,10 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
                     app.logger.warning("Not importing %s: %s", path, e)
     kviss = Kviss(store, media_dir)
     app.config["KVISS"] = kviss
+    tiles, credit = map_tiles()
     app.config["KVISS_SETTINGS"] = Settings(password=password,
                                             media_max=media_max_mb * 1024 * 1024 if media_max_mb else None,
-                                            tz=tz, version=app_version())
+                                            tz=tz, version=app_version(), map_tiles=tiles, map_credit=credit)
 
     for blueprint in (pages.bp, players.bp, board.bp, host.bp, admin.bp, library.bp, media.bp, api.bp, game_api.bp):
         app.register_blueprint(blueprint)
@@ -164,6 +175,9 @@ def create_app(db_path=None, password=None, media_dir=None, seed=None, media_max
         return f"{date.day}. {MONTHS[date.month - 1]} {date.year}"
 
     app.add_template_filter(join_names, "names")  # A, B og C
+    app.add_template_filter(distance_text, "distance")  # 3,4 km
+    app.jinja_env.globals["pin_table"] = board.pin_table
+    app.jinja_env.globals["map_tiles"], app.jinja_env.globals["map_credit"] = tiles, credit
     app.jinja_env.globals["tile"] = Tile  # a board position in templates: game.is_used(tile(c, r))
 
     # Every page of a game has its code in the URL. This loads the game before the view runs (g.game,

@@ -27,12 +27,14 @@ from kviss.game import (
     InviteDevice,
     Judge,
     JudgeFinal,
+    PlacePin,
     PlaceWager,
     Refused,
     Register,
     Reset,
     RevealAward,
     RevealFinal,
+    RevealPins,
     SetFinalWagers,
     Show,
     ShowFinalQuestion,
@@ -59,6 +61,9 @@ QUIZ = {
     ],
     "final": {"category": "F", "question": "FQ", "answer": "FA"},
 }
+WITH_MAP = {**QUIZ, "categories": [  # the same board, where the questions worth 100 are about a location
+    {**cat, "questions": [{**q, "location": {"lat": 60.0, "lng": 10.0, "radius_km": 50}} if q["value"] == 100 else q
+                          for q in cat["questions"]]} for cat in QUIZ["categories"]]}
 NOW = datetime(2026, 12, 13, 20, 0, tzinfo=UTC)
 
 
@@ -480,6 +485,9 @@ class AllowedActionsTest(unittest.TestCase):
             "close_lobby": lambda: [CloseLobby()],
             "show": lambda: [Show()],
             "buzz": lambda: [Buzz(player=p, turn=t) for p in players for t in turns],
+            "place_pin": lambda: [PlacePin(player=p, turn=t, lat=lat, lng=10) for p in players for t in turns
+                                  for lat in (60, 0)],
+            "reveal_pins": lambda: [RevealPins(tile=t, turn=turn) for t in tiles for turn in turns],
             "place_wager": lambda: [PlaceWager(tile=t, player=p, amount=a)
                                     for t in tiles for p in players for a in (100, 10_000)],
             "judge": lambda: [Judge(tile=t, result=v, player=p, turn=turn) for t in tiles
@@ -516,12 +524,12 @@ class AllowedActionsTest(unittest.TestCase):
                 self.assertEqual(kind in allowed, works,
                                  f"{actor} {kind}: allowed={kind in allowed}, applies={works}\n{game}")
 
-    def play(self, seed, room, final_seconds, daily_doubles):
+    def play(self, seed, room, final_seconds, daily_doubles, quiz=QUIZ):
         rng = random.Random(seed)
         if room:
-            game = GameData({**QUIZ, "players": []}, new_state(QUIZ, 0, daily_doubles, final_seconds, dynamic=True, awards=True))
+            game = GameData({**quiz, "players": []}, new_state(quiz, 0, daily_doubles, final_seconds, dynamic=True, awards=True))
         else:
-            game = GameData({**QUIZ, "players": ["Ada", "Bo", "Cy"]}, new_state(QUIZ, 3, daily_doubles, final_seconds,
+            game = GameData({**quiz, "players": ["Ada", "Bo", "Cy"]}, new_state(quiz, 3, daily_doubles, final_seconds,
                                                                                          awards=True))
         now = NOW
         for _ in range(30):
@@ -540,6 +548,8 @@ class AllowedActionsTest(unittest.TestCase):
             for room, final_seconds, daily_doubles in [(False, 0, 0), (False, 30, 1), (True, 30, 1), (True, 0, 2)]:
                 with self.subTest(seed=seed, room=room, final=final_seconds, doubles=daily_doubles):
                     self.play(seed, room, final_seconds, daily_doubles)
+                with self.subTest("with a map", seed=seed, room=room, final=final_seconds, doubles=daily_doubles):
+                    self.play(seed, room, final_seconds, daily_doubles, WITH_MAP)
 
 
 if __name__ == "__main__":

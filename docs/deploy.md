@@ -179,6 +179,9 @@ in `compose.yaml` too), or `-e` for `docker run`.
 - `KVISS_JOIN_KEY`: a secret the players' links start with, see [Behind Authelia](#behind-authelia-players-join-by-link).
 - `KVISS_MEDIA_MAX_MB`: the most uploads (audio and pictures) may fill the media folder with, in MB. No limit by
   default; a value that isn't a whole number stops the app from starting.
+- `KVISS_MAP_TILES`: where the map of [location questions](quizzes.md#location-questions) comes from, see
+  [The map](#the-map). OpenStreetMap by default; anything but an `https` address with `{z}`, `{x}` and `{y}` stops the
+  app from starting. `KVISS_MAP_ATTRIBUTION` is the credit shown on the map (HTML), filled in for OpenStreetMap and Mapbox.
 - `KVISS_OIDC_ISSUER` and `KVISS_MCP_URL`: both, to let Claude edit quizzes; see [claude.md](claude.md).
 - `KVISS_PUBLIC_URL`, `KVISS_OIDC_ISSUER`, `KVISS_OIDC_CLIENT_ID` and `KVISS_OIDC_CLIENT_SECRET`: for
   `KVISS_AUTH=oidc`, and optionally `KVISS_OIDC_GROUPS`; see [login.md](login.md).
@@ -187,7 +190,31 @@ in `compose.yaml` too), or `-e` for `docker run`.
   image.
 - `KVISS_VERSION`: the version in the start page's footer, set from the `VERSION` build argument.
 
+## The map
+
+[Location questions](quizzes.md#location-questions) draw their map with [Leaflet](https://leafletjs.com/), which is
+part of kviss. The map itself comes as small pictures (tiles) from an outside server, which every browser that shows
+the map fetches from directly: the players' devices, the TV and the quiz builder. They all need internet access.
+
+- **OpenStreetMap** is the default and needs no account. Its servers are run on donations and are meant for light use, such
+  as a game night; read their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) before
+  using them for anything bigger.
+- **Mapbox** needs an account and an access token:
+
+  ```
+  KVISS_MAP_TILES=https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}@2x?access_token=pk.your-token
+  ```
+
+  Players can see the token, so use a public one (`pk.`), and limit it to your own address in your Mapbox account.
+  Another style in the same address gives another map, also one of your own without place names.
+- **Any other server** with tiles in the same system (256 pixels, Web Mercator) works. Set `KVISS_MAP_ATTRIBUTION` to the
+  credit it asks for.
+
 ## Behind Authelia: players join by link
+
+> Upgrading from a version without location questions? Add `/static/build/map.js` and `/static/build/map.css` to the
+> `@player` line in your Caddyfile, as in [kviss-authelia.caddy](../deploy/kviss-authelia.caddy). Without them the players
+> don't get the map.
 
 > Kviss can also [sign hosts in with Authelia itself](login.md), and then knows who they are. That needs none of the
 > proxy rules below.

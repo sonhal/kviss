@@ -82,6 +82,26 @@ class Buzz(_Command):
     turn: str
 
 
+class PlacePin(_Command):
+    """A player's device answers a location question with a pin on the map. It can't be moved afterwards.
+    turn: the token of the turn the player saw."""
+
+    kind: Literal["place_pin"] = "place_pin"
+    player: Player
+    turn: str
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    lng: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
+class RevealPins(_Command):
+    """Show the right place and every pin on the TV, and score them all at once: a pin inside the question's radius is
+    right, one outside is wrong. turn: the turn the host saw."""
+
+    kind: Literal["reveal_pins"] = "reveal_pins"
+    tile: Tile
+    turn: str
+
+
 class PlaceWager(_Command):
     """The bet on a Daily Double, by the player who found it."""
 
@@ -187,7 +207,8 @@ class RevealAward(_Command):
 
 
 type Command = Annotated[
-    Register | InviteDevice | ConnectDevice | CloseLobby | Show | Buzz | PlaceWager | Judge | AdjustScore | Undo | Reset
+    Register | InviteDevice | ConnectDevice | CloseLobby | Show | Buzz | PlacePin | RevealPins | PlaceWager | Judge
+    | AdjustScore | Undo | Reset
     | ShowFinalQuestion | SubmitFinal | StartFinalBets | SetFinalWagers | RevealFinal | JudgeFinal | FinishFinal
     | RevealAward,
     Field(discriminator="kind"),
@@ -196,7 +217,8 @@ type Command = Annotated[
 _adapter: TypeAdapter[Command] = TypeAdapter(Command)
 
 KINDS: tuple[str, ...] = (
-    "register", "invite_device", "connect_device", "close_lobby", "show", "buzz", "place_wager", "judge", "adjust_score", "undo", "reset",
+    "register", "invite_device", "connect_device", "close_lobby", "show", "buzz", "place_pin",
+    "reveal_pins", "place_wager", "judge", "adjust_score", "undo", "reset",
     "show_final_question", "submit_final", "start_final_bets", "set_final_wagers", "reveal_final", "judge_final",
     "finish_final", "reveal_award",
 )

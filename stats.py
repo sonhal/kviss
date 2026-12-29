@@ -72,7 +72,7 @@ def parse_game(row, tz=UTC):
     """The facts of a games row, or None if nothing was scored in it. tz: for the date shown."""
     quiz = json.loads(row["quiz"])
     names = json.loads(row["players"])
-    state = {"daily_doubles": [], "wagers": {}, "final": None, **json.loads(row["state"])}
+    state = {"daily_doubles": [], "wagers": {}, "final": None, "pins": {}, **json.loads(row["state"])}
     scores = state["scores"]
     if not state["used"] and not state["wrong"] and not any(scores):
         return None
@@ -101,10 +101,14 @@ def parse_game(row, tz=UTC):
         bet = state["wagers"].get(tile)
         points = bet["amount"] if bet else categories[c]["questions"][r]["value"]
         cat = categories[c]["name"]
-        winner = state["used"].get(tile)
-        if winner is not None and player(winner):
-            player(winner).answers.append(Answer(cat, points, True, bool(bet)))
-        for p in state["wrong"].get(tile, []):
+        winner, wrong = state["used"].get(tile), state["wrong"].get(tile, [])
+        right = set() if winner is None else {winner}
+        if tile in state["pins"]:  # a location question on the players' devices: several can be right
+            right = {int(p) for p in state["pins"][tile]} - set(wrong)
+        for p in sorted(right):
+            if player(p):
+                player(p).answers.append(Answer(cat, points, True, bool(bet)))
+        for p in wrong:
             if player(p):
                 player(p).answers.append(Answer(cat, points, False, bool(bet)))
     final = state["final"]

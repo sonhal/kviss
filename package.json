@@ -4,13 +4,17 @@
   "description": "The TypeScript for kviss's pages, bundled into static/build/ (docs/adr/0001-architecture-direction.md).",
   "type": "module",
   "scripts": {
-    "build": "esbuild frontend/builder/main.ts --bundle --format=iife --target=es2022 --sourcemap --minify --outfile=static/build/builder.js",
+    "build": "esbuild builder=frontend/builder/main.ts map=frontend/map/main.ts map=frontend/map/map.css --bundle --format=iife --target=es2022 --loader:.png=dataurl --sourcemap --minify --outdir=static/build",
     "watch": "npm run build -- --watch",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run build"
   },
   "devDependencies": {
+    "@types/leaflet": "1.9.23",
     "esbuild": "0.28.2",
     "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "leaflet": "1.9.4"
   }
 }

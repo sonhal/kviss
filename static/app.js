@@ -82,6 +82,7 @@
     (reveal.form || reveal).remove();
     answer.hidden = false;
     answer.classList.add("pop-in");
+    document.dispatchEvent(new Event("kviss:answer")); // the map (frontend/map/tv.ts)
   };
 
   // Reveal in place. For a music question do the same after ✗: a new page would lose the clip and where it

@@ -16,7 +16,7 @@ the list under it opens a stored quiz for editing. The form covers everything in
 the title, categories and questions with their pictures and music, and the final question.
 
 - **One category at a time.** The list of categories (a row to swipe through on a phone) shows each one's name, how
-  many of its questions are filled in (`4/5`), ♪ when it has music and 🖼 when it has pictures; pick one to edit it.
+  many of its questions are filled in (`4/5`), ♪ when it has music, 🖼 when it has pictures and 📍 when it has a map; pick one to edit it.
   **Finale** is last in the list: tick **Med finale** there to add a final question. The page remembers the place
   (`#utkast/<id>/k/2`, `#utkast/<id>/finale`), so a reload comes back to it.
 - **Write straight in the rows.** Each question is a row with its points, question and answer, and there is nothing
@@ -26,6 +26,11 @@ the title, categories and questions with their pictures and music, and the final
 - **Pictures and music open in a popup** from the row: **＋ Bilde** beside the question and beside the answer, and
   **＋ Musikk**. When there is one, the button shows a thumbnail or the song. What you choose is kept in the draft as
   you go; **Ferdig**, ✕ or Escape closes the popup.
+- **＋ Kart** makes it a [location question](#location-questions). Tap the map where the right place is (or paste its
+  coordinates, as map services copy them), and set **Riktig innen (km)**; the circle on the map shows how far that is.
+  For a question within a city, zoom to the city and tap **Start med utsnittet på kartet**: the players' map then starts
+  there (the dashed frame), and a tap on a zoomed map suggests a smaller radius.
+  **Fjern stedet** makes it an ordinary question again.
 - **Move, copy and delete.** **Slett** at the end of a row deletes the question, and **⋯** beside it has ↑ ↓ and
   **Lag en kopi** (to just under it). The category has the same beside its name. The limits (12 categories, 20 questions in each) turn
   the buttons off. **Angre** in the message that comes up (or Ctrl/⌘+Z outside a text field) undoes these, up to 20
@@ -141,7 +146,8 @@ Rules: a `title`, at least 1 category, and every question needs a positive integ
 `answer`. Who plays is not part of the quiz: you type the names when you start a game (those from the last game are
 pre-filled), or the players join on their own devices. Files from older versions may have a `players` list; it is
 accepted and ignored. `slug` is optional (see above). A question can also play a song (see
-[Music questions](#music-questions)) and show pictures (see [Picture questions](#picture-questions)). `final` is
+[Music questions](#music-questions)) and show pictures (see [Picture questions](#picture-questions)), or be answered
+on a map (see [Location questions](#location-questions)). `final` is
 optional: a Final Jeopardy question with a `category`, a `question` and an `answer`, and optionally pictures,
 played after the board (see **Finale** above), e.g.
 `"final": { "category": "Norsk historie", "question": "I dette året ble unionen med Sverige oppløst.", "answer": "1905" }`. Categories can have different numbers of questions. Missing slots show
@@ -157,6 +163,34 @@ example `category 'Science', question #3, 'answer' is required`. The checks are 
   questions and answers up to 1000.
 
 The rules are in `schemas.py` (Pydantic models).
+
+## Location questions
+
+"Hvor er dette?": every player gets a map on their own device, and puts a pin on it. A pin close enough to the right place
+wins the question's points, and one too far away loses them. See
+[Location questions](playing.md#location-questions) for how it plays.
+
+```json
+{ "value": 400, "question": "Hvor er dette?", "answer": "Preikestolen", "image": "utsikt.jpg",
+  "location": { "lat": 58.9864, "lng": 6.1904, "radius_km": 50 } }
+```
+
+- `lat` and `lng` are the place in degrees (south and west are negative), and `radius_km` is how far from it still counts
+  as right: over 0, at most 5000. All three are required.
+- **Within a city or a country**, e.g. "Hvor i Oslo er dette?": add an `area` to the `location`, the part of the map
+  the players (and the TV) start with instead of the world. They can still move and zoom. Use a small radius with it:
+
+  ```json
+  "location": { "lat": 59.9270, "lng": 10.7009, "radius_km": 0.5,
+                "area": { "south": 59.88, "west": 10.62, "north": 59.97, "east": 10.86 } }
+  ```
+
+  The place must be inside the area, but not in the middle of it: that gives it away. An area can't cross the date line.
+- `answer` is the name of the place, shown on the map with the answer.
+- With an `image`, such as a photo of a street, the TV shows the picture, and the map comes with the answer. Without
+  one, the TV shows the same map as the players have. Music works too.
+- The map has place names on it. Ask for something a player has to recognise, not only find.
+- The final question can't be a location question.
 
 ## Music questions
 

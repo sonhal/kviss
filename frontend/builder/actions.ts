@@ -114,6 +114,7 @@ const actions: Record<string, Action> = {
     return false;
   },
   "q-music": (i, ci) => openMedia(i, ci, "music"),
+  "q-place": (i, ci) => openMedia(i, ci, "place"),
   "q-image": (i, ci) => openMedia(i, ci, "image"),
   "q-answer-image": (i, ci) => openMedia(i, ci, "answer_image"),
   "q-bank": (i, ci) => {

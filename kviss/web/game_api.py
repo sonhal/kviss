@@ -39,6 +39,7 @@ class HostSnapshot(BaseModel):
     turn: str | None
     buzzer: int | None
     revealed: bool
+    pinned: list[int]  # who has answered the location question on the TV; never where
 
 
 class HostRequest(BaseModel):
@@ -53,7 +54,8 @@ def snapshot(game: Game):
     view = HostSnapshot(code=game.code, name=game.name, version=game.version, allowed_actions=sorted(actions),
                         waiting=game.waiting, players=game.players, scores=game.state.scores,
                         current=game.live.current.tile if game.live.current else None, turn=game.turn,
-                        buzzer=game.buzzer, revealed=game.revealed)
+                        buzzer=game.buzzer, revealed=game.revealed,
+                        pinned=sorted(game.live.pins))
     return jsonify(view.model_dump(mode="json"))
 
 
@@ -118,7 +120,8 @@ def board_live():
             return jsonify(phase=game.final_phase(), ready=game.final_ready(),
                            sent=[p for p in game.final_players() if game.final_sent(p)])
         name = game.players[game.buzzer] if game.buzzer is not None else None
-        return jsonify(turn=game.turn, first=game.buzzer, name=name, revealed=game.revealed)
+        return jsonify(turn=game.turn, first=game.buzzer, name=name, revealed=game.revealed,
+                       pinned=sorted(game.live.pins))
 
 
 @bp.get("/<code>/newer")

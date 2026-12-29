@@ -23,6 +23,7 @@ from ..game import (
     Refused,
     RevealAward,
     RevealFinal,
+    RevealPins,
     SetFinalWagers,
     Show,
     ShowFinalQuestion,
@@ -144,6 +145,21 @@ def reveal_answer(c, r):
     game = current_game()
     with game.lock:
         run(game, Show(tile=Tile(c, r), reveal=True, turn=request.form.get("turn", "")))
+        return live_screen(game)
+
+
+def pin_table(results):
+    """The pins of a revealed location question, for the map on the TV (frontend/map/tv.ts)."""
+    names = g.game.players
+    return [{"name": names[p.player], "lat": p.pin.lat, "lng": p.pin.lng, "right": p.right} for p in results if p.pin]
+
+
+@bp.post("/rom/<code>/sporsmal/<int:c>/<int:r>/vis-kart")
+def reveal_pins(c, r):
+    """A location question: the answer, and every player's pin, scored."""
+    game = current_game()
+    with game.lock:
+        run(game, RevealPins(tile=Tile(c, r), turn=request.form.get("turn", "")))
         return live_screen(game)
 
 

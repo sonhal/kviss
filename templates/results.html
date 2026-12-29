@@ -78,6 +78,7 @@
               {% if g.daily_double_shown(tile(c, r)) %}{% set bet = g.wager(tile(c, r)) %}
               <span class="results-dd">Dagens dobbel{% if bet %} · satset {{ bet.amount }}{% endif %}</span>{% endif %}
               {% if not g.is_used(tile(c, r)) %}<span class="muted">–</span>
+              {% elif g.state.pins.get(tile(c, r)) and w is not none %}<span>✓ {% for p in g.pin_results(tile(c, r)) if p.right %}{{ g.quiz.players[p.player] }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
               {% elif w is not none %}<span>✓ {{ g.quiz.players[w] }}</span>
               {% else %}<span class="muted">Ingen</span>{% endif %}
               {% if wrong %}<span class="results-wrong">✗ {% for p in wrong %}{{ g.quiz.players[p] }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}

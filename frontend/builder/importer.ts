@@ -8,7 +8,7 @@ import { remember } from "./actions";
 import { changed } from "./autosave";
 import { marked, wordsOf } from "./bank";
 import { getJson, h, must, targetOf } from "./dom";
-import { fromQuestion, hasPicture, MAX_CATEGORIES } from "./form";
+import { fromQuestion, hasPicture, hasPlace, MAX_CATEGORIES } from "./form";
 import { editing, page, state } from "./page";
 import { announce, categoryName, focusFirst, placeHref, renderCategories } from "./render";
 import { count, folded, listing } from "./text";
@@ -96,6 +96,7 @@ export function inDraft(): Map<string, string> {
 function categoryEl({ cat, from, also }: Entry, i: number, words: string[], have: Map<string, string>): HTMLElement {
   const about = [from.title, count(cat.questions.length, "spørsmål", "spørsmål"),
     cat.questions.some((q) => q.source) ? "♪" : "", cat.questions.some(hasPicture) ? "🖼" : "",
+    cat.questions.some(hasPlace) ? "📍" : "",
     also.length ? `også i ${listing(also.map((t) => `«${t}»`))}` : ""].filter(Boolean).join(" · ");
   return h("section", { class: "builder-import-cat" },
     h("div", { class: "builder-import-head" },
@@ -106,7 +107,7 @@ function categoryEl({ cat, from, also }: Entry, i: number, words: string[], have
     h("ul", { class: "builder-import-list" }, ...cat.questions.map((q) => {
       const dup = have.get(sameText(q));
       return h("li", {}, h("span", { class: "builder-q-points", text: q.value }),
-        h("span", {}, ...marked(q.question, words), q.source ? " ♪" : null, hasPicture(q) ? " 🖼" : null,
+        h("span", {}, ...marked(q.question, words), q.source ? " ♪" : null, hasPicture(q) ? " 🖼" : null, hasPlace(q) ? " 📍" : null,
           dup ? h("span", { class: "builder-import-dup", text: `Finnes allerede i «${dup}»` }) : null));
     })));
 }

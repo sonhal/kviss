@@ -231,6 +231,9 @@ lines, with the same behaviour and the same page (`templates/builder.html`). `ts
   own one part of the page, and set up their own listeners from `main.ts`. No module touches the page when it loads.
 - **The server's JSON is typed by hand** in `types.ts` for now. Step 3 replaces those types with ones generated
   from the Pydantic models.
+- **A second bundle, for the map.** Location questions added `frontend/map/`: Leaflet (the first runtime dependency) with
+  the map on the TV and on the players' devices, bundled into `static/build/map.js` and `map.css`. The builder uses the
+  same modules. `static/buzz.js` still does the polling, and passes each status on to the map as an event.
 - **The build.** CI has a Frontend job (`npm run typecheck`, `npm run build`), and the browser tests build the
   bundle first. The `Dockerfile` has a `node:26-slim` stage that runs `npm ci` and `npm run check`, and only
   `static/build/` is copied into the Python image. The stage runs on the build machine's platform, so the arm64

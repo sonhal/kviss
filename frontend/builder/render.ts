@@ -1,12 +1,12 @@
 // Drawing the editor: the category shown, with its questions as rows of fields, the list of categories beside it,
 // the final, the progress, and the problems from the last save.
 
-import { isDone, musicMissing, placeOf } from "./check";
+import { isDone, musicMissing, placeMissing, placeOf } from "./check";
 import { stopClip } from "./clip";
 import { draftHref } from "./drafts";
 import { h, isField, must, type Attrs } from "./dom";
 import { mediaUrl } from "./files";
-import { blankQuestion, getPath, hasPicture, isBlank, MAX_CATEGORIES, MAX_QUESTIONS } from "./form";
+import { blankQuestion, getPath, hasPicture, hasPlace, isBlank, MAX_CATEGORIES, MAX_QUESTIONS } from "./form";
 import { closePart, openPart, partButton, type PartKey } from "./part";
 import { pictureFields } from "./pictures";
 import { editing, inEditor, page, state, type View } from "./page";
@@ -97,7 +97,7 @@ export function renderNav(): void {
   const summary = (cat: FormCategory): string => {
     const done = cat.questions.filter(isDone).length;
     return [`${done}/${cat.questions.length}`, cat.questions.some((q) => q.source) ? "♪" : null,
-      cat.questions.some(hasPicture) ? "🖼" : null].filter(Boolean).join(" · ");
+      cat.questions.some(hasPicture) ? "🖼" : null, cat.questions.some(hasPlace) ? "📍" : null].filter(Boolean).join(" · ");
   };
   const shown = state.view === "cat" ? state.activeCat : -1;
   const flagged = new Set(state.problems.filter((p) => p.location[0] === "categories").map((p) => p.location[1]));
@@ -171,7 +171,7 @@ function categoryEl(cat: FormCategory, ci: number): HTMLElement {
         item("cat-delete", "Slett kategorien", { class: "tool bad" }))),
     h("div", { class: "builder-q-labels", "aria-hidden": "true" },
       h("span", { text: "Poeng" }), h("span", { text: "Spørsmål (hintet) og bilde" }), h("span", { text: "Svar og bilde" }),
-      h("span", { text: "Musikk" })),
+      h("span", { text: "Musikk og kart" })),
     h("ol", { class: "builder-questions" }, ...rows, ghostEl(cat, ci)),
     h("p", { class: "muted builder-hint" },
       cat.questions.length >= MAX_QUESTIONS ? `Kategorien er full (maks ${MAX_QUESTIONS} spørsmål).`
@@ -227,7 +227,9 @@ function questionEl(q: FormQuestion, ci: number, qi: number, length: number): HT
       "aria-label": `Svar, rad ${qi + 1}`, "data-path": `${path}.answer`, value: q.answer }),
     h("button", { type: "button", class: "builder-q-picture builder-q-picture-answer", "data-action": "q-answer-image",
       "data-index": qi, "data-part": `${path}.answer_image` }),
-    item("q-music", "", { class: "tool builder-q-music", "data-part": `${path}.music` }),
+    h("div", { class: "builder-q-extras" },
+      item("q-music", "", { class: "tool builder-q-music", "data-part": `${path}.music` }),
+      item("q-place", "", { class: "tool builder-q-music builder-q-place", "data-part": `${path}.place` })),
     moreMenu(`Flytt eller kopier spørsmålet i rad ${qi + 1}`, "builder-q-more",
       item("q-up", "↑ Flytt opp", { disabled: qi === 0 }),
       item("q-down", "↓ Flytt ned", { disabled: qi === length - 1 }),
@@ -262,12 +264,19 @@ function showMedia(row: HTMLElement, q: FormQuestion): void {
   music.classList.toggle("has-music", Boolean(q.source));
   music.classList.toggle("lacks", Boolean(lack));
   music.textContent = !q.source ? "＋ Musikk" : lack ? `♪ Mangler ${lack}` : q.source === "youtube" ? "♪ YouTube" : "♪ Lydfil";
+  const place = must(".builder-q-place", row);
+  const lost = placeMissing(q);
+  place.classList.toggle("has-music", hasPlace(q));
+  place.classList.toggle("lacks", Boolean(lost));
+  place.textContent = !hasPlace(q) ? "＋ Kart" : lost ? `📍 Mangler ${lost}` : "📍 Kart";
 }
 
-const MEDIA = ["image", "answer_image", "source", "youtube", "audio", "start", "end"];
+const MEDIA = ["image", "answer_image", "source", "youtube", "audio", "start", "end", "place", "radius", "area"];
 // The button in the row that opens the popup with this field.
 const partKey = (key: Location[number] | undefined): PartKey | null =>
-  key === "image" || key === "answer_image" ? key : MEDIA.includes(String(key)) ? "music" : null;
+  key === "image" || key === "answer_image" ? key
+    : key === "place" || key === "radius" || key === "area" || key === "location" ? "place" // "location": as the server names it
+    : MEDIA.includes(String(key)) ? "music" : null;
 
 // The question's picture or music changed: its row, the list of categories, the progress, and the problems that were
 // about it. keys: what changed.

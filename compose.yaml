@@ -18,6 +18,8 @@ services:
       TZ: ${KVISS_TZ:-Europe/Oslo}         # timestamps in `docker compose logs` (otherwise UTC)
       KVISS_JOIN_KEY: ${KVISS_JOIN_KEY:-}  # players' links become /spill/<key>-<code>; see docs/deploy.md
       KVISS_MEDIA_MAX_MB: ${KVISS_MEDIA_MAX_MB:-}  # MB of uploads (audio and pictures) may fill /data/media with; empty: no limit
+      KVISS_MAP_TILES: ${KVISS_MAP_TILES:-}  # the map of location questions; empty: OpenStreetMap; see docs/deploy.md
+      KVISS_MAP_ATTRIBUTION: ${KVISS_MAP_ATTRIBUTION:-}
       KVISS_OIDC_ISSUER: ${KVISS_OIDC_ISSUER:-}  # with KVISS_MCP_URL: Claude can edit quizzes; see docs/claude.md
       KVISS_MCP_URL: ${KVISS_MCP_URL:-}
       KVISS_PUBLIC_URL: ${KVISS_PUBLIC_URL:-}  # this and the next three: for KVISS_AUTH=oidc

@@ -1,0 +1,2 @@
+/* Leaflet's own styles, bundled with its pictures into static/build/map.css. Kviss's are in static/style.css. */
+@import "leaflet/dist/leaflet.css";

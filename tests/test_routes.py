@@ -53,6 +53,7 @@ class RoutesTest(unittest.TestCase):
                 "/spill/<invitation:code>": {"GET", "POST"},
                 "/spill/<invitation:code>/status": {"GET"},
                 "/spill/<invitation:code>/buzz": {"POST"},
+                "/spill/<invitation:code>/plassering": {"POST"},
                 "/spill/<invitation:code>/finale": {"POST"},
                 "/spill/<invitation:code>/ny-enhet/<token>": {"GET", "POST"},
             })
