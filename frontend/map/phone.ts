@@ -57,7 +57,7 @@ export function setupPhone(panel: HTMLElement): void {
 
   const open = (): L.Map => {
     if (map) return map;
-    map = createMap(mapEl);
+    map = createMap(mapEl, true);
     layer.addTo(map);
     onPick(map, pick);
     return map;

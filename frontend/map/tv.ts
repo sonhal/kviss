@@ -7,7 +7,7 @@ import { addPin, addPlace, createMap, nearest, showAll, showArea } from "./base"
 type NamedPin = Point & { name: string; right: boolean };
 
 export function setupTv(el: HTMLElement): void {
-  const map = createMap(el);
+  const map = createMap(el, false); // large names, to be read from across the room
   if (el.dataset.area) showArea(map, JSON.parse(el.dataset.area) as Area);
   const show = (): void => {
     if (!el.dataset.place) return;

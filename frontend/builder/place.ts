@@ -45,7 +45,7 @@ export function openPlace(fields: HTMLElement): void {
   const place = must<HTMLInputElement>('[data-path$=".place"]', fields);
   const radius = must<HTMLInputElement>('[data-path$=".radius"]', fields);
   const area = must<HTMLInputElement>('[data-path$=".area"]', fields);
-  const opened = map = createMap(must(".builder-place-map", fields));
+  const opened = map = createMap(must(".builder-place-map", fields), true);
   const layer = L.layerGroup().addTo(opened);
 
   const draw = (): L.LatLngLiteral | null => {

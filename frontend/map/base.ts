@@ -28,13 +28,21 @@ const WORLD: L.LatLngBoundsLiteral = [[-55, -170], [75, 170]];
 const ZOOM = { closest: 18, onPins: 16 };
 
 // el has the tiles' address in data-tiles, and their credit in data-credit: HTML from the server's own settings.
-export function createMap(el: HTMLElement): L.Map {
+// detailed: on a sharp screen, draw the tiles of the next zoom level at half the size. That shows the streets of a whole
+// city, with smaller names. Not for tiles that are made for sharp screens already (@2x).
+export function createMap(el: HTMLElement, detailed: boolean): L.Map {
+  const tiles = el.dataset.tiles ?? "";
+  const halved = detailed && L.Browser.retina && !tiles.includes("@2x");
   const map = L.map(el, { minZoom: 1, maxZoom: ZOOM.closest, worldCopyJump: true, zoomSnap: 0.5,
     maxBounds: [[-88, -Infinity], [88, Infinity]], maxBoundsViscosity: 1 });
   map.attributionControl.setPrefix(false);
-  L.tileLayer(el.dataset.tiles ?? "", {
+  L.tileLayer(tiles, {
     attribution: el.dataset.credit ?? "",
-    maxZoom: ZOOM.closest,
+    detectRetina: halved,
+    // Leaflet takes one off maxZoom and adds one to the tiles' zoom level when it halves them: the closest view is still
+    // drawn, and no server is asked for tiles beyond ZOOM.closest.
+    maxZoom: halved ? ZOOM.closest + 1 : ZOOM.closest,
+    maxNativeZoom: halved ? ZOOM.closest - 1 : ZOOM.closest,
     // OpenStreetMap wants to know which site asks. Only the site: the players' addresses have the join key in them.
     referrerPolicy: "origin",
   }).addTo(map);

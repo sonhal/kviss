@@ -37,9 +37,10 @@ class LocationTest(BrowserTest):
         self.game = self.app.config["KVISS"].latest()
         self.room = f"/rom/{self.game.code}"
 
-    def join(self, name):
+    def join(self, name, sharpness=1):
         """A player's phone, without the host's password."""
-        context = self.browser.new_context(base_url=self.base, viewport={"width": 390, "height": 750}, has_touch=True)
+        context = self.browser.new_context(base_url=self.base, viewport={"width": 390, "height": 750}, has_touch=True,
+                                           device_scale_factor=sharpness)
         self.addCleanup(context.close)
         self.stub(context)
         phone = context.new_page()
@@ -116,6 +117,30 @@ class LocationTest(BrowserTest):
         pin = self.game.live.pins[0]
         self.assertAlmostEqual(pin.lng, 0, delta=3)  # the world is in the middle of the map
         self.assertTrue(-10 < pin.lat < 50, pin)
+
+    def test_a_sharp_phone_shows_the_streets(self):
+        """A sharp screen gets the next zoom level at half the size, but never a level the server doesn't have."""
+        area = {"south": 59.89, "west": 10.70, "north": 59.94, "east": 10.80}
+        question = QUIZ["categories"][0]["questions"][0]
+        self.api_save({**QUIZ, "categories": [{"name": "Steder", "questions": [
+            {**question, "location": {**OSLO, "radius_km": 1, "area": area}}]}]})
+        self.start(dynamic="yes")
+        plain, sharp = self.join("Liv"), self.join("Bo", sharpness=3)
+        self.open_question()
+        levels, sizes = [], []
+        for phone in (plain, sharp):
+            tile = phone.locator(".pin-map .leaflet-tile-loaded").first
+            tile.wait_for(state="attached")
+            levels.append(int(tile.get_attribute("src").split("/")[3]))
+            sizes.append(tile.evaluate("t => t.offsetWidth"))
+        self.assertEqual(levels[1], levels[0] + 1)
+        self.assertEqual(sizes, [256, 128])
+        zoom_in = sharp.locator(".pin-map .leaflet-control-zoom-in")
+        while "leaflet-disabled" not in zoom_in.get_attribute("class"):
+            zoom_in.click()
+            sharp.wait_for_timeout(300)  # the zoom animation
+        sharp.locator('.pin-map .leaflet-tile-loaded[src*="/18/"]').first.wait_for(state="attached")
+        self.assertLessEqual(max(int(r.url.split("/")[3]) for r in self.tiles), 18)
 
     def test_a_question_within_a_city(self):
         area = {"south": 59.88, "west": 10.62, "north": 59.97, "east": 10.86}
