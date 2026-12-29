@@ -150,10 +150,11 @@ class _Facts:
             for p in wrong:
                 yield _Answer(p, i, tile.c, points, correct=False, rescue=False, top=top)
             pins = game.state.pins.get(tile)
-            # With pins, several can be right, and nobody is saved by the others' mistakes: all answer at once.
+            # Before location questions became a race, everybody's pins were judged at once: several could be right, and
+            # nobody was saved by the others' mistakes.
             right = [p for p in pins if p not in wrong] if pins is not None else [] if winner is None else [winner]
             for p in right:
-                yield _Answer(p, i, tile.c, points, correct=True, rescue=bool(wrong) and pins is None, top=top)
+                yield _Answer(p, i, tile.c, points, correct=True, rescue=bool(wrong) and len(right) == 1, top=top)
 
     def _of(self, player: Player) -> list[_Answer]:
         return [a for a in self.answers if a.player == player]

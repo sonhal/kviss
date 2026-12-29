@@ -156,7 +156,7 @@ def pin_table(results):
 
 @bp.post("/rom/<code>/sporsmal/<int:c>/<int:r>/vis-kart")
 def reveal_pins(c, r):
-    """A location question: the answer, and every player's pin, scored."""
+    """End a location question nobody got right: the answer, and every player's pin."""
     game = current_game()
     with game.lock:
         run(game, RevealPins(tile=Tile(c, r), turn=request.form.get("turn", "")))

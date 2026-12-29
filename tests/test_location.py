@@ -11,6 +11,7 @@ from app import create_app
 from kviss.config import OSM_TILES, map_tiles
 from kviss.game import (
     GUEST,
+    AdjustScore,
     CloseLobby,
     Forbidden,
     Judge,
@@ -67,38 +68,65 @@ def reveal(game):
 
 
 class RulesTest(unittest.TestCase):
-    def test_everyone_answers_and_all_are_scored_at_once(self):
+    def test_the_first_pin_inside_the_circle_wins_and_ends_the_question(self):
         game = apply(play(("Ada", "Bo", "Cy", "Di")), Show(tile=HERE), ctx())
-        game = pin(pin(pin(game, 0, NEAR), 1, NEARER), 2, FAR)
-        self.assertEqual(game.state.scores, [0] * 4)
-        game = reveal(game)
-        self.assertEqual(game.state.scores, [400, 400, -400, 0])  # Di didn't answer
-        self.assertEqual(game.winner(HERE), 1)  # the closest, who also chooses next
-        self.assertEqual(game.next_picker(), 1)
-        self.assertEqual(game.wrong_players(HERE), [2])
+        turn = game.live.turn
+        game = pin(game, 2, FAR)
+        self.assertEqual(game.state.scores, [0, 0, -400, 0])  # at once, and the others go on
+        self.assertEqual((game.live.turn, game.live.revealed, game.is_used(HERE)), (turn, False, False))
+        game = pin(game, 0, NEAR)
+        self.assertEqual(game.state.scores, [400, 0, -400, 0])
+        self.assertEqual((game.winner(HERE), game.next_picker(), game.wrong_players(HERE)), (0, 0, [2]))
+        self.assertEqual((game.live.turn, game.live.revealed, game.live.current.tile), (None, True, HERE))
+        with self.assertRaises(Stale):  # closer, but later
+            pin(game, 1, NEARER, turn)
+        with self.assertRaises(Stale):  # the host tapped Vis svar at the same moment
+            apply(game, RevealPins(tile=HERE, turn=turn), ctx())
         self.assertEqual([(r.player, r.right, r.points) for r in game.pin_results(HERE)],
-                         [(1, True, 400), (0, True, 400), (2, False, -400)])
+                         [(0, True, 400), (2, False, -400)])
 
-    def test_nobody_right_or_nobody_answering_closes_the_question(self):
+    def test_the_edge_of_the_circle(self):
+        opened = apply(play(), Show(tile=HERE), ctx())
+        degree = distance_km(Pin(60, 10), Pin(61, 10))
+        for km, winner in ((99.9, 0), (100.1, None)):
+            self.assertEqual(pin(opened, 0, (60 + km / degree, 10.0)).winner(HERE), winner)
+
+    def test_it_ends_when_everybody_has_missed(self):
+        game = apply(play(), Show(tile=HERE), ctx())
+        for player in range(3):
+            self.assertFalse(game.is_used(HERE))
+            game = pin(game, player, FAR)
+        self.assertEqual(game.state.scores, [-400] * 3)
+        self.assertTrue(game.is_used(HERE) and game.live.revealed)
+        self.assertIsNone(game.winner(HERE))
+
+    def test_the_host_can_end_it_without_a_winner(self):
         opened = apply(play(), Show(tile=HERE), ctx())
         for game, scores in ((reveal(opened), [0, 0, 0]), (reveal(pin(opened, 2, FAR)), [0, 0, -400])):
             self.assertEqual(game.state.scores, scores)
             self.assertTrue(game.is_used(HERE))
             self.assertIsNone(game.winner(HERE))
 
+    def test_a_miss_counts_when_the_question_is_opened_again(self):
+        game = pin(apply(play(), Show(tile=HERE), ctx()), 0, FAR)
+        game = apply(apply(game, Show(expected=HERE), ctx()), Show(tile=HERE), ctx())
+        self.assertEqual(game.pinned_players(), [0])
+        with self.assertRaises(Stale):
+            pin(game, 0, NEAR)
+        self.assertEqual(pin(game, 1, NEAR).state.scores, [-400, 400, 0])
+
     def test_a_pin_is_locked_and_belongs_to_the_open_turn(self):
         game = apply(play(), Show(tile=HERE), ctx())
         old = game.live.turn
-        game = pin(game, 0, NEAR)
+        game = pin(game, 0, FAR)
         with self.assertRaises(Stale):
             pin(game, 0, NEARER)
         with self.assertRaises(Forbidden):  # for another player, and by the host
             apply(game, PlacePin(player=1, turn=old, lat=1, lng=1), ctx(player_actor(0)))
         with self.assertRaises(Forbidden):
             apply(game, PlacePin(player=1, turn=old, lat=1, lng=1), ctx())
-        # Back to the board and in again: a fresh question, without the old pins.
+        # Back to the board and in again: a new turn.
         game = apply(apply(game, Show(expected=HERE), ctx()), Show(tile=HERE), ctx())
-        self.assertEqual(game.live.pins, {})
         with self.assertRaises(Stale):
             pin(game, 1, NEAR, old)
         with self.assertRaises(Stale):
@@ -117,7 +145,7 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(allowed_actions(game, player_actor(0)), {"place_pin"})
         self.assertIn("reveal_pins", allowed_actions(game))
         self.assertNotIn("judge", allowed_actions(game))
-        game = pin(game, 0, NEAR)
+        game = pin(game, 0, FAR)
         self.assertEqual(allowed_actions(game, player_actor(0)), set())
         self.assertNotIn("reveal_pins", allowed_actions(reveal(game)))
 
@@ -129,18 +157,47 @@ class RulesTest(unittest.TestCase):
         with self.assertRaises(Stale):
             pin(game, 0, NEAR)
         self.assertEqual(game.buzz_status(0)["pin"]["only"], "Bo")
-        self.assertEqual(reveal(pin(game, 1, NEAR)).state.scores, [0, 250, 0])
-        self.assertEqual(reveal(pin(game, 1, FAR)).state.scores, [0, -250, 0])
+        self.assertFalse(game.buzz_status(1)["pin"]["race"])
+        for place, score in ((NEAR, 250), (FAR, -250)):  # one pin ends it
+            answered = pin(game, 1, place)
+            self.assertEqual(answered.state.scores, [0, score, 0])
+            self.assertTrue(answered.is_used(HERE) and answered.live.revealed)
+            self.assertEqual(answered.next_picker(), 1)
         lost = reveal(game)  # no answer loses the bet
         self.assertEqual(lost.state.scores, [0, -250, 0])
         self.assertEqual([(r.player, r.pin, r.points) for r in lost.pin_results(HERE)], [(1, None, -250)])
 
     def test_undo_and_the_stored_state(self):
-        game = reveal(pin(apply(play(), Show(tile=HERE), ctx()), 0, NEAR))
-        self.assertEqual(State.from_json(game.state.to_json()), game.state)
-        self.assertEqual(game.state.pins, {HERE: {0: Pin(*NEAR)}})
-        game = apply(game, Undo(), ctx())
-        self.assertEqual((game.state.scores, game.state.pins, game.state.used), ([0, 0, 0], {}, {}))
+        opened = apply(play(), Show(tile=HERE), ctx())
+        missed = pin(pin(opened, 1, FAR), 2, FAR)
+        for game in (missed, pin(missed, 0, NEAR), reveal(missed)):  # one step, however many pins
+            self.assertEqual(State.from_json(game.state.to_json()), game.state)
+            game = apply(game, Undo(), ctx())
+            self.assertEqual((game.state.scores, game.state.pins, game.state.wrong, game.state.used),
+                             ([0, 0, 0], {}, {}, {}))
+            self.assertFalse(game.can_undo())
+        # What the host does in between is a step of its own.
+        game = pin(apply(missed, AdjustScore(player=1, delta=50), ctx()), 0, NEAR)
+        for scores in ([0, -350, -400], [0, -400, -400], [0, 0, 0]):
+            game = apply(game, Undo(), ctx())
+            self.assertEqual(game.state.scores, scores)
+
+    def test_the_undo_steps_of_two_questions_are_apart(self):
+        quiz = copy.deepcopy(QUIZ)
+        quiz["categories"][0]["questions"][1]["location"] = PLACE
+        game = play()
+        game = GameData({**quiz, "players": game.players}, game.state)
+        for tile in (HERE, THERE):
+            game = pin(apply(game, Show(tile=tile), ctx()), 0, FAR)
+        self.assertEqual(game.state.scores[0], -500)
+        self.assertEqual(apply(game, Undo(), ctx()).state.scores[0], -400)
+
+    def test_a_game_from_before_the_race_keeps_its_results(self):
+        game = play()
+        game.state.used[HERE] = 1
+        game.state.pins[HERE] = {0: Pin(*NEAR), 1: Pin(*NEARER), 2: Pin(*FAR)}
+        game.state.wrong[HERE] = [2]
+        self.assertEqual([(r.player, r.points) for r in game.pin_results(HERE)], [(1, 400), (0, 400), (2, -400)])
 
     def test_without_devices_the_host_judges_as_usual(self):
         game = GameData({**QUIZ, "players": ["Ada", "Bo"]}, State.fresh(2))
@@ -150,14 +207,19 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(apply(game, Judge(tile=HERE, result="correct", player=1), ctx()).state.scores, [0, 400])
 
     def test_a_device_learns_nothing_before_the_reveal(self):
-        game = pin(apply(play(), Show(tile=HERE), ctx()), 0, NEAR)
+        game = pin(apply(play(), Show(tile=HERE), ctx()), 0, FAR)
         status = game.buzz_status(1)["pin"]
-        self.assertEqual(status, {"turn": game.live.turn, "only": None, "mine": None, "area": None, "result": None})
-        self.assertEqual(game.buzz_status(0)["pin"]["mine"], {"lat": 60.5, "lng": 10.0})
-        game = reveal(game)
-        result = game.buzz_status(0)["pin"]["result"]
+        self.assertEqual(status, {"turn": game.live.turn, "only": None, "race": True, "mine": None, "area": None,
+                                  "result": None})
+        mine = game.buzz_status(0)["pin"]  # out, and no wiser about where it is
+        self.assertEqual((mine["turn"], mine["mine"], mine["result"]), (None, {"lat": 0.0, "lng": 0.0}, None))
+        self.assertEqual(game.pin_results(HERE), [])
+        game = pin(game, 1, NEAR)
+        result = game.buzz_status(1)["pin"]["result"]
         self.assertEqual((result["lat"], result["right"], result["distance"], result["points"]), (60.0, True, "56 km", 400))
-        self.assertIsNone(game.buzz_status(1)["pin"]["result"]["right"])
+        self.assertFalse(game.buzz_status(0)["pin"]["result"]["right"])
+        late = game.buzz_status(2)["pin"]["result"]
+        self.assertEqual((late["right"], late["winner"]), (None, "Bo"))
 
     def test_distances(self):
         self.assertAlmostEqual(distance_km(Pin(59.91, 10.75), Pin(60.39, 5.32)), 305, delta=3)  # Oslo to Bergen
@@ -231,23 +293,29 @@ class PagesTest(unittest.TestCase):
         self.assertEqual(self.app.test_client().post(self.invite + "/plassering", data=entry).status_code, 403)
         for bad in ({"lat": "91"}, {"lng": "nan"}, {"lat": "x"}):
             self.assertEqual(ada.post(self.invite + "/plassering", data={**entry, **bad}).status_code, 400)
-        self.assertIsNone(ada.post(self.invite + "/plassering", data=entry).json["pin"]["turn"])
-        live = self.host.get(f"/api/games/{self.game.code}/live").json
-        self.assertEqual((live["turn"], live["pinned"]), (turn, [0]))
+        self.assertIsNone(bo.post(self.invite + "/plassering", data={**entry, "lat": "7.25"}).json["pin"]["turn"])
+        live_url = f"/api/games/{self.game.code}/live"
+        live = self.host.get(live_url).json
+        self.assertEqual((live["turn"], live["revealed"], live["pinned"]), (turn, False, [1]))
         snapshot = self.host.get(f"/api/games/{self.game.code}")
-        self.assertEqual(snapshot.json["pinned"], [0])
-        self.assertNotIn("60.5", snapshot.text)
+        self.assertEqual(snapshot.json["pinned"], [1])
         panel = self.host.get(self.room + "/vert/panel").get_data(as_text=True)
-        self.assertIn("1 av 2 har svart", panel)
-        self.assertNotIn("60.5", panel)
-        bo.post(self.invite + "/plassering", data={**entry, "lat": "0"})
-        shown = self.host.post(question + "/vis-kart", data={"turn": turn}, follow_redirects=True)
-        self.assertEqual(shown.request.path, question)
-        page = shown.get_data(as_text=True)
-        for text in ("Et sted", "data-place", "data-pins", "56 km", "✓ +400", "✗ −400"):
+        self.assertIn("1 av 2 har bommet", panel)
+        page = self.host.get(question).get_data(as_text=True)
+        self.assertIn("1 av 2 har bommet", page)
+        for text in (snapshot.text, panel, page, ada.get(self.invite + "/status").text):
+            self.assertNotIn("7.25", text)  # nobody else learns where the miss was
+        self.assertNotIn("data-place", page)
+        # The first one right ends it, without the host.
+        self.assertTrue(ada.post(self.invite + "/plassering", data=entry).json["pin"]["result"]["right"])
+        live = self.host.get(live_url).json
+        self.assertEqual((live["turn"], live["revealed"]), (None, True))
+        page = self.host.get(question).get_data(as_text=True)
+        for text in ("Et sted", "data-place", "data-pins", "56 km", "✓ +400", "✗ −400", "Ada var først!"):
             self.assertIn(text, page)
         self.assertEqual(self.game.state.scores, [400, -400])
-        self.host.post(question + "/vis-kart", data={"turn": turn})  # a double tap
+        shown = self.host.post(question + "/vis-kart", data={"turn": turn}, follow_redirects=True)  # a tap too late
+        self.assertEqual(shown.request.path, question)
         self.assertEqual(self.game.state.scores, [400, -400])
         self.assertIn("56 km", self.host.get(self.room + "/vert/panel").get_data(as_text=True))
         # The result stays on the phones until the host goes back to the board.
@@ -255,19 +323,18 @@ class PagesTest(unittest.TestCase):
         self.host.post(question + "/tilbake", data={"turn": ""})
         self.assertNotIn("pin", ada.get(self.invite + "/status").json)
 
-    def test_several_right_answers_count_in_the_results_and_the_statistics(self):
+    def test_the_race_in_the_results_and_the_statistics(self):
         phones = self.start("Ada", "Bo", "Cy")
         self.host.post(self.room + "/sporsmal/0/0")
         turn = self.game.turn
-        for phone, lat in zip(phones, ("60.5", "60.1", "0")):
+        for phone, lat in zip(phones, ("0", "60.5", "60.1")):
             phone.post(self.invite + "/plassering", data={"turn": turn, "lat": lat, "lng": "10"})
-        self.host.post(self.room + "/sporsmal/0/0/vis-kart", data={"turn": turn})
         results = " ".join(self.host.get(self.room + "/resultat").get_data(as_text=True).split())
-        self.assertIn("✓ Bo, Ada", results)
-        self.assertIn("✗ Cy", results)
+        self.assertIn("✓ Bo<", results)
+        self.assertIn("✗ Ada<", results)
         facts = parse_game(self.app.config["KVISS"].store.game_by_code(self.game.code))
         self.assertEqual([[(a.points, a.correct) for a in p.answers] for p in facts.players],
-                         [[(400, True)], [(400, True)], [(400, False)]])
+                         [[(400, False)], [(400, True)], []])
 
     def test_the_final_is_not_hidden_behind_the_last_question(self):
         phones = self.start("Ada")

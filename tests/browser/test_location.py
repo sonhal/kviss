@@ -6,6 +6,7 @@ import base64
 import json
 import re
 
+from kviss.game import Tile
 from tests.browser.support import BrowserTest
 
 TILE = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOs+M9QDwAEiAF/sB8kLwAAAABJRU5ErkJggg==")
@@ -56,6 +57,10 @@ class LocationTest(BrowserTest):
         self.page.goto(self.room + "/brett")
         self.page.locator("button.cell", has_text="100").click()
 
+    def pins(self):
+        """The pins on the first question."""
+        return self.game.state.pins[Tile(0, 0)]
+
     def tap(self, phone, x, y):
         """Tap the map, x and y as shares of its size."""
         phone.wait_for_selector(".pin-map .leaflet-tile-loaded", state="attached")
@@ -66,8 +71,8 @@ class LocationTest(BrowserTest):
         self.start(dynamic="yes")
         liv, bo = self.join("Liv"), self.join("Bo")
         self.open_question()
-        self.page.locator("[data-pin-count]").filter(has_text="0 av 2 har svart").wait_for()
-        liv.locator(".pin-status").filter(has_text="Trykk på kartet").wait_for()
+        self.page.locator("[data-pin-count]").filter(has_text="0 av 2 har bommet").wait_for()
+        liv.locator(".pin-status").filter(has_text="Første riktige svar vinner").wait_for()
         self.assertFalse(liv.locator(".buzzer").is_visible())
         self.assertTrue(liv.locator(".pin-send").is_disabled())
         self.assertLessEqual(liv.evaluate("document.documentElement.scrollWidth"), 390)
@@ -75,17 +80,18 @@ class LocationTest(BrowserTest):
         self.tap(liv, 0.3, 0.7)
         self.tap(liv, 0.6, 0.6)
         self.assertEqual(liv.locator(".map-pin-mine").count(), 1)
-        self.assertEqual(self.game.live.pins, {})
+        self.assertEqual(self.game.state.pins, {})
         liv.click(".pin-send")
-        liv.locator(".pin-status").filter(has_text="Svaret er låst").wait_for()
+        liv.locator(".pin-status").filter(has_text="✗ Feil sted").wait_for()
         self.assertFalse(liv.locator(".pin-send").is_visible())
-        self.page.locator("[data-pin-count]").filter(has_text="1 av 2 har svart").wait_for()
-        locked = self.game.live.pins[0]
+        self.page.locator("[data-pin-count]").filter(has_text="1 av 2 har bommet").wait_for()
+        self.assertEqual(self.page.locator(".pin-player.missed").text_content().strip(), "Liv")
+        locked = self.pins()[0]
         self.tap(liv, 0.2, 0.2)
         # A reload shows the locked pin.
         liv.reload()
-        liv.wait_for_selector(".map-pin-mine")
-        self.assertEqual(self.game.live.pins, {0: locked})
+        liv.wait_for_selector(".map-pin-wrong")
+        self.assertEqual(self.pins(), {0: locked})
         # The TV has nothing to give away until the host shows the answer.
         self.assertNotIn("Oslo", self.page.content())
         self.assertEqual(self.page.locator(".map-pin").count(), 0)
@@ -104,6 +110,37 @@ class LocationTest(BrowserTest):
         liv.locator(".buzzer:enabled").wait_for()
         self.assertFalse(liv.locator(".pin-map").is_visible())
 
+    def test_the_first_one_right_ends_it_on_every_screen(self):
+        area = {"south": 59.0, "west": 9.9, "north": 60.8, "east": 11.6}  # Oslo is in the middle
+        quiz = json.loads(json.dumps(QUIZ))
+        quiz["categories"][0]["questions"][0]["location"] = {**OSLO, "radius_km": 25, "area": area}
+        for final in (False, True):  # with a final, the last question is followed by another kind of answer to the TV
+            with self.subTest(final=final):
+                quiz["title"] = f"Kart {final}"
+                if final:
+                    quiz["categories"][0]["questions"].pop()
+                    quiz["final"] = {"category": "Slutt", "question": "Hva?", "answer": "Det"}
+                self.api_save(quiz)
+                self.client.post(f"/nytt/kart-{str(final).lower()}", data={"dynamic": "yes", "final_seconds": "30"},
+                                 headers=self.auth)
+                self.game = self.app.config["KVISS"].latest()
+                self.room = f"/rom/{self.game.code}"
+                liv, bo, cy = self.join("Liv"), self.join("Bo"), self.join("Cy")
+                self.open_question()
+                self.tap(cy, 0.1, 0.8)
+                cy.click(".pin-send")
+                self.page.locator(".pin-player.missed").wait_for()
+                self.tap(liv, 0.5, 0.5)
+                self.tap(bo, 0.5, 0.5)  # not locked yet
+                liv.click(".pin-send")
+                liv.locator(".pin-status").filter(has_text="✓ Riktig, og du var først!").wait_for()
+                bo.locator(".pin-status").filter(has_text="Liv var først! Riktig svar: Oslo").wait_for()
+                self.assertFalse(bo.locator(".pin-send").is_visible())
+                self.page.wait_for_selector(".map-pin-place")  # the host did nothing
+                self.assertIn("Liv var først!", self.page.locator("footer").text_content())
+                self.assertEqual(self.page.locator(".map-name").all_text_contents(), ["Oslo", "Liv", "Cy"])
+                self.assertEqual(self.game.state.scores, [100, 0, -100])
+
     def test_the_place_is_where_the_player_put_it(self):
         self.start(dynamic="yes")
         phone = self.join("Liv")
@@ -113,8 +150,8 @@ class LocationTest(BrowserTest):
         phone.focus(".pin-map")
         phone.keyboard.press("Enter")
         phone.click(".pin-send")
-        phone.locator(".pin-status").filter(has_text="låst").wait_for()
-        pin = self.game.live.pins[0]
+        phone.locator(".pin-status").filter(has_text="✗ Feil.").wait_for()
+        pin = self.pins()[0]
         self.assertAlmostEqual(pin.lng, 0, delta=3)  # the world is in the middle of the map
         self.assertTrue(-10 < pin.lat < 50, pin)
 
@@ -152,14 +189,13 @@ class LocationTest(BrowserTest):
         self.open_question()
         self.tap(phone, 0.5, 0.5)
         phone.click(".pin-send")
-        phone.locator(".pin-status").filter(has_text="låst").wait_for()
-        pin = self.game.live.pins[0]
+        phone.locator(".pin-status").filter(has_text="✗ Feil.").wait_for()
+        pin = self.pins()[0]
         self.assertAlmostEqual(pin.lat, 59.925, delta=0.01)
         self.assertAlmostEqual(pin.lng, 10.74, delta=0.01)
         phone.reload()  # still in the city, with the locked pin in view
-        phone.locator(".map-pin-mine").wait_for()
-        self.assertTrue(phone.locator(".map-pin-mine").bounding_box()["x"] > 0)
-        self.page.click(".reveal")
+        phone.locator(".map-pin-wrong").wait_for()
+        self.assertTrue(phone.locator(".map-pin-wrong").bounding_box()["x"] > 0)
         phone.locator(".pin-status").filter(has_text=re.compile(r"✗ Feil\. 1,\d km fra Oslo")).wait_for()
 
     def test_a_failed_lock_can_be_tried_again(self):
@@ -171,7 +207,7 @@ class LocationTest(BrowserTest):
         phone.click(".pin-send")
         phone.locator(".form-error").filter(has_text="kom ikke fram").wait_for()
         phone.click(".pin-send:enabled")
-        phone.locator(".pin-status").filter(has_text="låst").wait_for()
+        phone.locator(".pin-status").filter(has_text="✗ Feil.").wait_for()
 
     def test_the_tile_server_never_sees_the_invitation(self):
         self.start(dynamic="yes")

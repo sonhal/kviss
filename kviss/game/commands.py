@@ -83,7 +83,8 @@ class Buzz(_Command):
 
 
 class PlacePin(_Command):
-    """A player's device answers a location question with a pin on the map. It can't be moved afterwards.
+    """A player's device answers a location question with a pin on the map. The first one inside the
+    question's radius wins the points and ends the question; one outside loses them. It can't be moved afterwards.
     turn: the token of the turn the player saw."""
 
     kind: Literal["place_pin"] = "place_pin"
@@ -94,8 +95,8 @@ class PlacePin(_Command):
 
 
 class RevealPins(_Command):
-    """Show the right place and every pin on the TV, and score them all at once: a pin inside the question's radius is
-    right, one outside is wrong. turn: the turn the host saw."""
+    """End a location question nobody has got right: show the right place and every pin on the TV.
+    turn: the turn the host saw."""
 
     kind: Literal["reveal_pins"] = "reveal_pins"
     tile: Tile

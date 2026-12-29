@@ -17,7 +17,7 @@
   {% if current.q.image %}<img class="host-image" src="{{ url_for('board.media', name=current.q.image) }}"
                                alt="Bilde til spørsmålet">{% endif %}
   {% if current.q.location %}
-  <p class="host-music">📍 {% if current.pin_players %}Svarene kommer på kartet.{% else %}Hvor er dette?{% endif %}
+  <p class="host-music">📍 {% if current.pin_players %}Første riktige svar vinner.{% else %}Hvor er dette?{% endif %}
     Riktig innen {{ current.q.location.radius_km|distance }}.</p>
   {% endif %}
   {% if current.q.youtube or current.q.audio %}
@@ -39,10 +39,11 @@
     {% endfor %}
   </ul>
   {% elif current.pin_players and not current.used %}
-  <p class="host-status">{{ game.live.pins|length }} av {{ current.pin_players|length }} har svart</p>
+  {% set missed = game.pinned_players() %}
+  <p class="host-status">{{ missed|length }} av {{ current.pin_players|length }} har bommet</p>
   <ul class="host-final">
     {% for p in current.pin_players %}
-    <li>{{ quiz.players[p] }}: {% if p in game.live.pins %}<span class="gold">✓ Levert</span>{% else %}Venter{% endif %}</li>
+    <li>{{ quiz.players[p] }}: {% if p in missed %}✗ Bom{% else %}Venter{% endif %}</li>
     {% endfor %}
   </ul>
   {% elif current.used %}

@@ -224,7 +224,7 @@ class State:
     """Everything about a game that is saved after each action."""
 
     scores: list[int]
-    used: dict[Tile, Player | None] = field(default_factory=dict)  # played tiles -> who was right (the closest pin), or None
+    used: dict[Tile, Player | None] = field(default_factory=dict)  # played tiles -> who was right, or None
     wrong: dict[Tile, list[Player]] = field(default_factory=dict)  # tiles -> who answered wrong, in order
     daily_doubles: list[Tile] = field(default_factory=list)  # hidden until the tile is opened
     wagers: dict[Tile, Wager] = field(default_factory=dict)  # bets on Daily Doubles
@@ -236,7 +236,8 @@ class State:
     awards: bool = False  # the game ends with awards (awards.py), after the podium
     awards_shown: int = 0  # how many of them the TV has revealed
     buzzes: dict[Tile, BuzzTime] = field(default_factory=dict)  # players' devices: the first buzz on each question
-    # Location questions played on devices -> every pin, once they are revealed. Those not in `wrong` were right.
+    # Location questions played on devices -> every pin so far. Those not in `wrong` were right. Where they are is a
+    # secret until the tile is in `used`.
     pins: dict[Tile, dict[Player, Pin]] = field(default_factory=dict)
 
     @classmethod
@@ -335,7 +336,7 @@ class Live:
     buzzer: Player | None = None  # who buzzed first in this turn
     buzz_ms: int = 0  # how long after the turn opened
     revealed: bool = False  # the answer to the current question is showing
-    pins: dict[Player, Pin] = field(default_factory=dict)  # a location question's pins so far; secret until revealed
+    pin_step: bool = False  # the last undo step holds this turn's pins, so the next pin belongs to it too
 
 
 def _used_from_json(data: dict[str, Player | None]) -> dict[Tile, Player | None]:

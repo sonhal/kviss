@@ -166,8 +166,8 @@ The rules are in `schemas.py` (Pydantic models).
 
 ## Location questions
 
-"Hvor er dette?": every player gets a map on their own device, and puts a pin on it. A pin close enough to the right place
-wins the question's points, and one too far away loses them. See
+"Hvor er dette?": every player gets a map on their own device, and puts a pin on it. The first pin close enough to the
+right place wins the question's points, and one too far away loses them. See
 [Location questions](playing.md#location-questions) for how it plays.
 
 ```json

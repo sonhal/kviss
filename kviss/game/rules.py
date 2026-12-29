@@ -280,8 +280,8 @@ class Queries:
         """Your whole score, or the highest value on the board if that is more (as on the TV show)."""
         return max(self.state.scores[player], self.top_value())
 
-    # Location questions. On the players' devices everyone puts a pin on the map; without devices they are
-    # answered out loud and judged like any other question.
+    # Location questions. On the players' devices they are a race: the first pin inside the circle wins, and one outside
+    # it is a wrong answer. Without devices they are answered out loud and judged like any other question.
 
     def pin_question(self, tile: Tile) -> bool:
         """Answered with pins, not with the buzzer."""
@@ -298,10 +298,16 @@ class Queries:
         bet = self.wager(tile)
         return [bet.player] if bet else []
 
+    def pinned_players(self) -> list[Player]:
+        """Who has answered the location question on the TV. While it is open, they all missed."""
+        current = self.live.current
+        return [] if current is None or current.test else sorted(self.state.pins.get(current.tile, {}))
+
     def pin_results(self, tile: Tile) -> list[PinResult]:
-        """Every player who scored or lost points on a revealed location question, the closest first."""
+        """Every player who scored or lost points on a location question, the closest first. Empty until it is over:
+        the others could learn from where a pin missed. Games from before the race can have several who were right."""
         q, pins = self.question(tile), self.state.pins.get(tile)
-        if pins is None or q is None:
+        if pins is None or q is None or not self.is_used(tile):
             return []
         where = Pin(q["location"]["lat"], q["location"]["lng"])
         bet, wrong = self.wager(tile), self.wrong_players(tile)
@@ -312,26 +318,30 @@ class Queries:
         return results + [PinResult(p, None, None, False, -points) for p in wrong if p not in pins]
 
     def _pin_status(self, player: Player) -> dict[str, Any] | None:
-        """The location question on the TV as this player's device shows it: never the right place, or how anyone
-        else did, before the reveal. None while there is no such question."""
+        """The location question on the TV as this player's device shows it: never the right place, or where anyone
+        else's pin is, before it is over. A pin in "mine" without a "result" missed. None while there is no such
+        question."""
         shown, live = self.live.current, self.live
         if shown is None or shown.test or not self.pin_question(shown.tile):
             return None
         tile, players, q = shown.tile, self.pin_players(shown.tile), self.question(shown.tile)
         if q is None or not players:  # a Daily Double nobody has bet on yet
             return None
-        mine = self.state.pins.get(tile, live.pins).get(player)
+        mine = self.state.pins.get(tile, {}).get(player)
         status: dict[str, Any] = {
             "turn": live.turn if player in players and mine is None else None,
             "only": None if player in players else self.players[players[0]],
+            "race": not self.is_daily_double(tile),  # the first one right wins, so it pays to be quick
             "mine": None if mine is None else {"lat": mine.lat, "lng": mine.lng},
             "area": q["location"].get("area"),  # the part of the map to start with: the author's hint to everyone
             "result": None,
         }
         if live.revealed:
             result = next((r for r in self.pin_results(tile) if r.player == player), None)
+            winner = self.winner(tile)
             status["result"] = {
                 **{k: q["location"][k] for k in ("lat", "lng", "radius_km")}, "answer": q["answer"], "right": result.right if result else None,
+                "winner": None if winner is None else self.players[winner],
                 "distance": distance_text(result.km) if result and result.km is not None else None,
                 "points": result.points if result else 0,
             }
@@ -527,6 +537,15 @@ def _check_actor(command: Command, actor: Actor) -> None:
 def _checkpoint(game: GameData, ctx: Context) -> None:
     """Make the coming change an undo step, recorded as taken by ctx.actor."""
     game.state.history = (game.state.history + [game.state.snapshot(ctx.actor)])[-UNDO_LIMIT:]
+    game.live.pin_step = False
+
+
+def _pin_checkpoint(game: GameData, ctx: Context) -> None:
+    """One undo step for all the pins of a turn, so the host takes back the question and not one miss at a time.
+    Anything else that was done in between has its own step, and the pins after it start a new one."""
+    if not game.live.pin_step:
+        _checkpoint(game, ctx)
+        game.live.pin_step = True
 
 
 def _new_turn(game: GameData, ctx: Context) -> None:
@@ -537,7 +556,7 @@ def _new_turn(game: GameData, ctx: Context) -> None:
     live.buzzer = None
     live.turn = None
     live.turn_at = None
-    live.pins = {}
+    live.pin_step = False
     if game.room and live.current and not game.waiting:
         tile = live.current.tile
         for_devices = game.pin_players(tile) if game.pin_question(tile) else not game.is_daily_double(tile)
@@ -617,38 +636,50 @@ def _buzz(game: GameData, cmd: Buzz, ctx: Context) -> None:
 
 
 def _place_pin(game: GameData, cmd: PlacePin, ctx: Context) -> None:
-    live = game.live
+    """Judged at once. Inside the circle wins and ends the question; outside it costs the points, and the others go on.
+    Commands are applied one at a time, so the first to arrive is the first."""
+    state, live = game.state, game.live
     if not cmd.turn or cmd.turn != live.turn or live.current is None or not game.pin_question(live.current.tile):
         raise Stale("no location question is open")
-    if cmd.player not in game.pin_players(live.current.tile) or cmd.player in live.pins:
+    tile = live.current.tile
+    q, players, pins = game.question(tile), game.pin_players(tile), state.pins.get(tile, {})
+    if q is None or cmd.player not in players or cmd.player in pins:
         raise Stale("not this player's question, or the pin is already placed")
-    live.pins = {**live.pins, cmd.player: Pin(cmd.lat, cmd.lng)}
+    _pin_checkpoint(game, ctx)
+    pin, where = Pin(cmd.lat, cmd.lng), Pin(q["location"]["lat"], q["location"]["lng"])
+    bet = game.wager(tile)
+    points: int = bet.amount if bet else q["value"]
+    state.pins[tile] = {**pins, cmd.player: pin}
+    if distance_km(pin, where) <= q["location"]["radius_km"]:
+        state.scores[cmd.player] += points
+        state.picker = cmd.player
+        _end_pins(game, tile, cmd.player, ctx)
+    else:
+        state.scores[cmd.player] -= points
+        state.wrong.setdefault(tile, []).append(cmd.player)
+        if all(p in state.pins[tile] for p in players):
+            _end_pins(game, tile, None, ctx)
+
+
+def _end_pins(game: GameData, tile: Tile, winner: Player | None, ctx: Context) -> None:
+    """The location question is over. It stays on the TV with its answer, so everyone sees where the pins were."""
+    game.state.used[tile] = winner
+    _new_turn(game, ctx)
+    game.live.revealed = True
 
 
 def _reveal_pins(game: GameData, cmd: RevealPins, ctx: Context) -> None:
-    """Judge every pin at once. A player without one neither wins nor loses, except on a Daily Double, where the bet is
-    lost. The question stays on the TV with its answer, so everyone sees where the pins were."""
+    """The host gives up waiting: nobody was right. A player without a pin loses nothing, except on a Daily Double,
+    where the bet is lost."""
     tile, state, live = cmd.tile, game.state, game.live
-    q = game.question(tile)
-    if q is None or not game.pin_question(tile) or live.current != Shown(tile) or not cmd.turn or cmd.turn != live.turn:
+    if not game.pin_question(tile) or live.current != Shown(tile) or not cmd.turn or cmd.turn != live.turn:
         raise Stale("this location question isn't open")
-    _checkpoint(game, ctx)
-    where = Pin(q["location"]["lat"], q["location"]["lng"])
-    km = {p: distance_km(pin, where) for p, pin in live.pins.items()}
-    right = sorted((p for p in km if km[p] <= q["location"]["radius_km"]), key=lambda p: (km[p], p))
-    wrong = sorted(p for p in km if p not in right)
-    if game.is_daily_double(tile):
-        wrong = [p for p in game.pin_players(tile) if p not in right]
-    state.pins[tile] = live.pins
-    if wrong:
-        state.wrong[tile] = wrong
-    state.used[tile] = right[0] if right else None
-    if right:
-        state.picker = right[0]
-    for result in game.pin_results(tile):
-        state.scores[result.player] += result.points
-    _new_turn(game, ctx)
-    live.revealed = True
+    _pin_checkpoint(game, ctx)
+    state.pins.setdefault(tile, {})
+    if bet := game.wager(tile):
+        state.wrong[tile] = [bet.player]
+        state.scores[bet.player] -= bet.amount
+    _end_pins(game, tile, None, ctx)
 
 
 def _place_wager(game: GameData, cmd: PlaceWager, ctx: Context) -> None:
