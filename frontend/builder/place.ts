@@ -22,7 +22,7 @@ function suggestedRadius(shown: L.LatLngBounds): string {
 export function placeFields(q: FormQuestion, path: string): HTMLElement {
   return h("div", { class: "builder-place" },
     h("p", { class: "muted builder-place-help",
-      text: "Trykk på kartet der det riktige stedet er. Alle spillerne setter hver sin nål på sin egen enhet." }),
+      text: "Trykk på kartet der det riktige stedet er. Den første spilleren som setter nåla innenfor sirkelen, vinner." }),
     h("div", { class: "builder-place-map map", "data-tiles": page.map.tiles, "data-credit": page.map.credit }),
     h("div", { class: "builder-place-area" },
       h("input", { type: "hidden", "data-path": `${path}.area`, value: q.area }),

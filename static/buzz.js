@@ -120,17 +120,20 @@
         : turn ? "Trykk for å svare!" : "Venter på neste spørsmål …";
       if (status.textContent !== message) status.textContent = message;
     } else {
+      const count = view.querySelector("[data-pin-count]");
+      // Somebody found the place, or everybody missed: show the result. After the last question of a game with a
+      // final, the answer is about the final instead (data.phase).
+      if (count && data.turn !== view.dataset.turn && (data.revealed || data.phase)) return location.reload();
       // Stop polling a superseded turn. The host may still be reading this tab.
       if (data.turn !== view.dataset.turn || data.revealed !== (view.dataset.revealed === "yes")) {
         view.textContent = "Spørsmålet er endret. Gå tilbake til brettet.";
         return false;
       }
-      const count = view.querySelector("[data-pin-count]");
-      if (count) { // a location question: who has answered, never where
-        const message = data.pinned.length + " av " + count.dataset.of + " har svart";
+      if (count) { // a location question: who has missed, never where
+        const message = data.pinned.length + " av " + count.dataset.of + " har bommet";
         if (count.textContent !== message) count.textContent = message;
         view.querySelectorAll("[data-pin-player]").forEach((el) => {
-          el.classList.toggle("sent", data.pinned.includes(Number(el.dataset.pinPlayer)));
+          el.classList.toggle("missed", data.pinned.includes(Number(el.dataset.pinPlayer)));
         });
         return;
       }

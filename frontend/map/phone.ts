@@ -8,9 +8,10 @@ import { addPin, addPlace, createMap, nearest, onPick, showAll, showArea, type A
 interface PinStatus {
   turn: string | null; // names the open turn while this player can answer
   only: string | null; // a Daily Double: the player who answers, when that is somebody else
-  mine: Point | null; // the locked pin
+  race: boolean; // the first one right wins; not on a Daily Double
+  mine: Point | null; // the locked pin; without a result, it missed
   area: Area | null; // where the map starts
-  result: (Place & { answer: string; right: boolean | null; distance: string | null; points: number }) | null;
+  result: (Place & { answer: string; winner: string | null; right: boolean | null; distance: string | null; points: number }) | null;
 }
 
 interface Status {
@@ -22,11 +23,16 @@ function message(pin: PinStatus): string {
   const { result } = pin;
   if (result) {
     const where = result.distance ? `${result.distance} fra ${result.answer}` : `Riktig svar: ${result.answer}`;
-    if (result.right === null) return pin.only ? where : `Du svarte ikke. ${where}`;
-    return `${result.right ? "✓ Riktig!" : "✗ Feil."} ${where}. ${result.points > 0 ? "+" : "−"}${Math.abs(result.points)} poeng`;
+    if (result.right === null) {
+      if (pin.only) return where;
+      return `${result.winner ? `${result.winner} var først!` : "Du svarte ikke."} ${where}`;
+    }
+    const right = pin.race ? "✓ Riktig, og du var først!" : "✓ Riktig!";
+    return `${result.right ? right : "✗ Feil."} ${where}. ${result.points > 0 ? "+" : "−"}${Math.abs(result.points)} poeng`;
   }
   if (pin.only) return `Dagens dobbel: ${pin.only} svarer`;
-  return pin.mine ? "Svaret er låst. Se på skjermen!" : "Hvor er dette? Trykk på kartet.";
+  if (pin.mine) return "✗ Feil sted. De andre kan fortsatt svare.";
+  return `Hvor er dette? Trykk på kartet.${pin.race ? " Første riktige svar vinner!" : ""}`;
 }
 
 export function setupPhone(panel: HTMLElement): void {
@@ -76,7 +82,7 @@ export function setupPhone(panel: HTMLElement): void {
       if (mine) addPin(layer, nearest(mine, result), result.right ? "right" : "wrong");
       showAll(open(), result, mine ? [mine] : []);
     } else if (mine) {
-      addPin(layer, mine, "mine");
+      addPin(layer, mine, "wrong");
     }
   };
 

@@ -103,7 +103,7 @@ def parse_game(row, tz=UTC):
         cat = categories[c]["name"]
         winner, wrong = state["used"].get(tile), state["wrong"].get(tile, [])
         right = set() if winner is None else {winner}
-        if tile in state["pins"]:  # a location question on the players' devices: several can be right
+        if tile in state["pins"]:  # a location question on the players' devices: before they became a race, several could be right
             right = {int(p) for p in state["pins"][tile]} - set(wrong)
         for p in sorted(right):
             if player(p):

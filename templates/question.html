@@ -17,7 +17,7 @@
   <h1>{{ category }} · <span class="gold">{{ q.value }}</span></h1>
   {% endif %}
   <nav>
-    {# After the pins are revealed the question is still the live one, until the host leaves it. #}
+    {# When a location question is over, it is still the live one, until the host leaves it. #}
     {% if test or (game.is_used(tile(c, r)) and game.current != (c, r, false)) %}
     <a class="tool" href="{{ url_for('board.board') }}">← Brett</a>
     {% else %}
@@ -61,7 +61,7 @@
   {% endif %}
   {# The answer is always in the page; app.js reveals it in place. The form also works without JavaScript.
      The answer's picture is part of it, and takes the question's picture's place (style.css).
-     Not with pins: revealing also scores them, so the server answers with the whole page. #}
+     Not with pins: revealing also ends the question, so the server answers with the whole page. #}
   {% if reveal or not pins %}
   <p class="clue-answer"{% if not reveal %} hidden{% endif %}>{{ q.answer }}
     {%- if q.answer_image %}<img class="clue-image" src="{{ url_for('board.media', name=q.answer_image) }}"
@@ -85,6 +85,10 @@
 </footer>
 {% elif pin_results %}
 <footer class="judge done">
+  {% if not bet %}
+  {% set w = game.winner(tile(c, r)) %}
+  <p>{% if w is not none %}{{ quiz.players[w] }} var først!{% else %}Ingen fant stedet.{% endif %}</p>
+  {% endif %}
   <ul class="pin-results">
     {% for p in pin_results %}
     <li class="player {{ 'right' if p.right else 'wrong' }}"><span class="player-name">{{ quiz.players[p.player] }}</span>
@@ -104,12 +108,14 @@
   {% endif %}
 </footer>
 {% elif pins %}
+{# A race: buzz.js marks those who miss, and loads the page again when it is over. #}
 {% set players = game.pin_players(tile(c, r)) %}
+{% set missed = game.pinned_players() %}
 <footer class="judge" data-live-url="{{ url_for('game_api.board_live') }}" data-turn="{{ game.turn }}" data-revealed="no">
   <p data-connection role="alert" hidden></p>
-  <p class="player" role="status"><span data-pin-count data-of="{{ players|length }}">{{ game.live.pins|length }} av {{ players|length }} har svart</span></p>
+  <p class="player" role="status"><span data-pin-count data-of="{{ players|length }}">{{ missed|length }} av {{ players|length }} har bommet</span></p>
   {% for p in players %}
-  <span class="player pin-player{% if p in game.live.pins %} sent{% endif %}" data-pin-player="{{ p }}">
+  <span class="player pin-player{% if p in missed %} missed{% endif %}" data-pin-player="{{ p }}">
     <span class="player-name">{{ quiz.players[p] }}</span></span>
   {% endfor %}
 </footer>

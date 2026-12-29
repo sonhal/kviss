@@ -25,20 +25,22 @@ players keep their places and scores, but the host needs to reopen the question 
 
 ### Location questions
 
-On a [location question](quizzes.md#location-questions) (**Hvor er dette?**) the buzzer is replaced by a map, and everyone
-answers at the same time. Tap the map to place the pin, tap again to move it, and **Lås svaret** to answer; after that it
-can't be moved. The TV and **Vertsvisning** show who has answered, but not where.
+On a [location question](quizzes.md#location-questions) (**Hvor er dette?**) the buzzer is replaced by a map, and it is a
+race: the first player to place a pin inside the correct area wins. Tap the map to place the pin, tap again to move it,
+and **Lås svaret** to answer; after that it can't be moved. Each pin is judged the moment it is locked:
 
-**Vis svar** ends the question when the host decides, whether or not everyone has answered. The TV shows the right place,
-the circle around it that counts as right, and every pin, and the scores change at once:
+- **Inside the circle** around the right place: the player gets the question's points, chooses the next question, and the
+  question is over. The TV shows the place, the circle and every pin by itself.
+- **Outside it**: the player loses the points and is out of this question, as after a wrong answer on the buzzer. The
+  others go on. The TV and **Vertsvisning** show who missed, but not where.
+- A player who hasn't locked a pin when the question ends neither gets nor loses points.
 
-- A pin inside the circle gets the question's points, however many players that is.
-- A pin outside it loses them, as a wrong answer does.
-- A player who hasn't locked a pin neither gets nor loses points.
-- The closest of those who were right chooses the next question.
+The question also ends when everyone has missed. **Vis svar** ends it earlier, with no winner, if nobody finds the place.
+Going back to the board keeps the misses: a player who is out stays out if the question is opened again.
 
 Each device shows how far away its own pin was until the host goes back to the board. **Angre** takes back the whole
-question. On a Daily Double only the player who bet answers, and loses the bet without a locked pin.
+question, misses included, unless the host did something else in between. On a Daily Double only the player who bet
+answers, and loses the bet with a miss, or if the host taps **Vis svar** first.
 
 In a game without players' devices, the TV shows the map or the picture, players answer out loud, and the host judges with
 ✓ and ✗ as usual. The map needs internet access on every device, see [The map](deploy.md#the-map).
